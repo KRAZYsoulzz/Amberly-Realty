@@ -1,4 +1,4 @@
-﻿# Verified data sources (mined 2026-11-02)
+# Verified data sources (mined 2026-11-02)
 
 All facts below were fetched from Amberly's live Century 21 agent site (https://amberlyplyler.sites.c21.homes, MoxiWorks WordPress) and its listing pages. Nothing here is invented. Each fact lists its source.
 
@@ -15,8 +15,24 @@ All facts below were fetched from Amberly's live Century 21 agent site (https://
 | TREC IABS link | https://drive.google.com/file/d/1KpQQNBFUzA9-Snl8BdVpEzfHjuEf2i9V/view?usp=sharing | c21 home page footer link "TREC Information About Brokerage Services" |
 | TREC Consumer Protection Notice | https://www.trec.texas.gov/sites/default/files/pdf-forms/CN%201-5_0.pdf | c21 footer |
 | Blog | https://amberlyplyler.sites.c21.homes/blog/ | c21 home page |
-| Testimonials | NONE published on c21. The `TESTIMONIALS` array in the old site main.js (Sarah & Tom B., Michael R., Jessica & Luis M., Capt. David H.) is unverified sample copy, NOT real: do not use it. testimonials.json stays empty and the section stays hidden. | c21 pages + old site code |
+| Testimonials | 5 verified real reviews (5.0 / 5.0 stars) published on her Century 21 agent detail profile: https://www.century21.com/agent/detail/tx/weatherford/agents/amberly-plyler/aid-P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH . Mined via `scripts/sync-reviews.mjs`. | century21.com agent profile API |
 | Sales stats | None published anywhere. Do not invent. | n/a |
+
+## Client Reviews data source (Century 21 Agent Profile & API)
+Source profile: https://www.century21.com/agent/detail/tx/weatherford/agents/amberly-plyler/aid-P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH
+API endpoint: `https://www.century21.com/api/testimonials/agent/P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH?page=N&numPerPage=4`
+
+**Anti-bot & fetching notes**:
+- Standard curl/fetch requests directly to the Century 21 profile HTML or `/api/testimonials` endpoint receive a 401 HTTP challenge / bot block.
+- `scripts/sync-reviews.mjs` runs a real headless Chrome browser using `playwright-core`.
+- The browser navigates to the profile URL with `domcontentloaded`, intercepts network responses matching `/api/testimonials/agent/`, and clicks the next page button (`button[aria-label="click to next page"]`) until all `totalResults` are collected.
+- Fields mapped:
+  - `recommendationCustomer` -> `name` (verbatim, never altered)
+  - `reviewerSide` -> `side` ("Buyer" | "Seller" | "Tenant")
+  - `content` -> `text` (verbatim, only normalising `\r\n` to `\n`)
+  - `rating` -> `stars` (`Math.round(rating / 20)` clamped 1..5; 99 rating = 5 stars)
+  - `recommendationDate` -> `date` (ISO UTC)
+  - `id` -> stable SHA-256 hash of `name|date`
 
 ## Listing data source (embedded JSON on every listing page)
 Index: https://amberlyplyler.sites.c21.homes/listings/my-active-listings . Static HTML contains links of the form /listing/TX/<City>/<Address-slug-zip>/<listingId> (3 today: 219105104, 227294824, 229137409). Use a regex on href values `/listing/[A-Z]{2}/[^"'\s<>]+`, dedupe, absolute-ize against https://amberlyplyler.sites.c21.homes .

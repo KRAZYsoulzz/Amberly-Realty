@@ -22,19 +22,20 @@ This installs Vite, Sharp (for local image processing), and self-hosted `@fontso
 ```bash
 npm run dev
 ```
-Synchronizes live listings from Century 21, runs the static listing page generator, and starts the Vite development server with hot module replacement (HMR).
+Synchronizes live listings and client reviews from Century 21, validates data schemas, runs the static listing page generator, and starts the Vite development server with hot module replacement (HMR).
 
 ### 3. Build for Production
 ```bash
 npm run build
 ```
 Executes the full static site generation pipeline:
-1. `prebuild` hook triggers `node scripts/sync-listings.mjs` to pull live active listings from Century 21.
-2. Validates `src/data/listings.json` and `src/data/testimonials.json` schema (`src/js/validate-data.js`).
-3. Reconciles disk directories against active slugs, immediately deleting delisted property directories (`scripts/build-listings.mjs`).
-4. Generates physical static HTML pages for each active listing at `/listings/<slug>/index.html` with hardcoded `<title>`, canonical `<link>`, Open Graph tags, accessible `<dialog>` lightbox photo gallery, and JSON-LD structured data.
-5. Injects active listing cards and live portfolio stats into `index.html` and `listings.html`.
-6. Bundles optimized HTML, CSS, JavaScript, self-hosted fonts, and WebP assets into the `dist/` directory via Vite/Rollup.
+1. `node scripts/sync-listings.mjs` pulls live active listings from Century 21.
+2. `node scripts/sync-reviews.mjs` pulls real client reviews from Amberly's Century 21 profile via headless Chrome (falling back safely to cached data on hosts without Chrome).
+3. Validates `src/data/listings.json` and `src/data/testimonials.json` schema (`src/js/validate-data.js`).
+4. Reconciles disk directories against active slugs, immediately deleting delisted property directories (`scripts/build-listings.mjs`).
+5. Generates physical static HTML pages for each active listing at `/listings/<slug>/index.html` with hardcoded `<title>`, canonical `<link>`, Open Graph tags, accessible `<dialog>` lightbox photo gallery, and JSON-LD structured data.
+6. Injects active listing cards, live portfolio stats, and client reviews into `index.html` and `about.html`.
+7. Bundles optimized HTML, CSS, JavaScript, self-hosted fonts, and WebP assets into the `dist/` directory via Vite/Rollup.
 
 ### 4. Preview Production Build
 ```bash
@@ -48,11 +49,17 @@ npm run sync
 ```
 Runs `node scripts/sync-listings.mjs` independently without triggering a full build.
 
-### 6. Validate Data Only
+### 6. Manually Sync Client Reviews
+```bash
+npm run sync:reviews
+```
+Runs `node scripts/sync-reviews.mjs` to fetch Amberly's 5-star client reviews from her official Century 21 profile using a headless Chrome browser.
+
+### 7. Validate Data Only
 ```bash
 npm run validate
 ```
-Checks property records in `src/data/listings.json` for missing required fields, slug uniqueness, and URL formatting.
+Checks property records in `src/data/listings.json` and client reviews in `src/data/testimonials.json` for schema completeness and validity.
 
 ---
 
@@ -69,6 +76,19 @@ Property inventory is synchronized directly from Amberly's official Century 21 w
    - On any network, HTTP, or parsing exception, the script logs a warning, retains the last-known-good `src/data/listings.json`, and exits with code 0 so static site builds never crash.
    - Zero-Listing Guard: If the scraper discovers 0 listings, it retains the last-known-good file unless `SYNC_ALLOW_EMPTY=1` is explicitly set in environment variables.
    - Simulated Network Testing: Set `SYNC_OFFLINE_TEST=1` to simulate a network outage and verify that `listings.json` remains intact and the build succeeds.
+
+---
+
+## Live Century 21 Client Reviews Sync
+
+Amberly's client reviews are published on her official [Century 21 agent profile](https://www.century21.com/agent/detail/tx/weatherford/agents/amberly-plyler/aid-P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH) ("Client Reviews (5)", 5.0 out of 5 stars).
+
+### How Reviews Sync Works
+- **Headless Chrome Execution**: The Century 21 profile HTML and `/api/testimonials` endpoint return 401/bot-challenge to standard `fetch` or `curl`, but load smoothly in a real browser. The sync script (`scripts/sync-reviews.mjs`) uses `playwright-core` to drive an installed Chrome or Chromium browser locally.
+- **Network Response Interception**: Listens to network responses matching `/api/testimonials/agent/`, extracts review payload pages, clicks next-page buttons until all reviews are collected, and maps data into `src/data/testimonials.json` and `src/data/reviews-meta.json`.
+- **Environment Fallback (Netlify / CI Hosts)**: Live scraping requires Chrome/Chromium locally (or `CHROME_PATH`). On build hosts without Chrome (e.g. Netlify's standard build environment), the sync script logs a warning, keeps the last committed copies of `src/data/testimonials.json` and `src/data/reviews-meta.json`, and exits with code 0 without breaking the build.
+- **Pre-Deploy Refresh**: Run `npm run sync:reviews` locally before deploying and commit the updated JSON files to version control so static site builds always have the latest reviews.
+- **Fail-Safe Offline Simulation**: Set `SYNC_OFFLINE_TEST=1 node scripts/sync-reviews.mjs` to verify that offline failures preserve existing data and exit 0.
 
 ---
 

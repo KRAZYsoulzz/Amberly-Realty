@@ -96,7 +96,27 @@ if (fs.existsSync(testimonialsPath)) {
     if (!Array.isArray(testimonials)) {
       throw new Error('testimonials.json must be an array.');
     }
-    console.log(`✅ testimonials.json valid: ${testimonials.length} testimonials.`);
+
+    if (testimonials.length > 0) {
+      testimonials.forEach((testimonial, index) => {
+        if (!testimonial.name || typeof testimonial.name !== 'string' || testimonial.name.trim() === '') {
+          throw new Error(`Testimonial at index ${index} missing required field: name.`);
+        }
+        if (!testimonial.text || typeof testimonial.text !== 'string' || testimonial.text.trim() === '') {
+          throw new Error(`Testimonial at index ${index} missing required field: text.`);
+        }
+        if (
+          typeof testimonial.stars !== 'number' ||
+          !Number.isInteger(testimonial.stars) ||
+          testimonial.stars < 1 ||
+          testimonial.stars > 5
+        ) {
+          throw new Error(`Testimonial at index ${index} field stars must be an integer between 1 and 5.`);
+        }
+      });
+    }
+
+    console.log(`✅ testimonials.json valid: ${testimonials.length} testimonials checked.`);
   } catch (err) {
     console.error('❌ testimonials.json validation failed:', err.message);
     process.exit(1);

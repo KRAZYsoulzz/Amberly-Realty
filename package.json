@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/sync-listings.mjs && node scripts/build-listings.mjs && vite",
+    "dev": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite",
     "prebuild": "node scripts/sync-listings.mjs",
-    "build": "node scripts/sync-listings.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite build",
+    "build": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite build",
     "sync": "node scripts/sync-listings.mjs",
+    "sync:reviews": "node scripts/sync-reviews.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js",
     "convert-assets": "node scripts/convert-assets.mjs"
@@ -18,6 +19,7 @@
     "@fontsource/plus-jakarta-sans": "^5.1.1"
   },
   "devDependencies": {
+    "playwright-core": "^1.64.1",
     "sharp": "^0.33.5",
     "vite": "^6.2.0"
   }

@@ -7,8 +7,11 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '../');
 
 const listingsPath = path.join(rootDir, 'src/data/listings.json');
+const testimonialsPath = path.join(rootDir, 'src/data/testimonials.json');
+const reviewsMetaPath = path.join(rootDir, 'src/data/reviews-meta.json');
 const listingsDir = path.join(rootDir, 'listings');
 const indexPath = path.join(rootDir, 'index.html');
+const aboutPath = path.join(rootDir, 'about.html');
 const listingsCatalogPath = path.join(rootDir, 'listings.html');
 
 console.log('🏗️ Generating static listing pages and injecting live data...');
@@ -19,6 +22,24 @@ if (!fs.existsSync(listingsPath)) {
 }
 
 const listings = JSON.parse(fs.readFileSync(listingsPath, 'utf8'));
+
+let testimonials = [];
+if (fs.existsSync(testimonialsPath)) {
+  try {
+    testimonials = JSON.parse(fs.readFileSync(testimonialsPath, 'utf8'));
+  } catch (e) {
+    console.warn('⚠️ Could not parse testimonials.json:', e.message);
+  }
+}
+
+let reviewsMeta = null;
+if (fs.existsSync(reviewsMetaPath)) {
+  try {
+    reviewsMeta = JSON.parse(fs.readFileSync(reviewsMetaPath, 'utf8'));
+  } catch (e) {
+    console.warn('⚠️ Could not parse reviews-meta.json:', e.message);
+  }
+}
 
 // 1. Reconcile and prune stale listing directories on disk
 if (fs.existsSync(listingsDir)) {
@@ -128,6 +149,86 @@ function renderPortfolioStats(listingsList) {
             <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-ink-muted);">Regional Focus</div>
           </div>
         </div>`;
+}
+
+function formatReviewDateUtc(isoDate) {
+  const d = new Date(isoDate);
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+  return `${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+function renderStarSvg() {
+  return `<svg class="review-star-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="#D4A017" stroke="#D4A017" stroke-width="1" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+}
+
+function renderReviewCard(review) {
+  const paragraphs = (review.text || '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
+    .join('\n              ');
+
+  const starCount = review.stars || 5;
+  const starsHtml = Array.from({ length: starCount }, renderStarSvg).join('');
+  const sideLabel = `${escapeHtml(review.side || 'Client')} review`;
+  const dateFormatted = formatReviewDateUtc(review.date);
+
+  return `          <article class="review-card">
+            <div class="review-card-header">
+              <div class="review-stars" role="img" aria-label="${starCount} out of 5 stars">
+                ${starsHtml}
+              </div>
+              <span class="badge badge-outline review-side-chip">${sideLabel}</span>
+            </div>
+            <blockquote class="review-quote">
+              ${paragraphs}
+            </blockquote>
+            <div class="review-card-footer">
+              <div class="review-author-meta">
+                <cite class="review-author-name">${escapeHtml(review.name)}</cite>
+                <time class="review-date" datetime="${escapeHtml(review.date)}">${dateFormatted}</time>
+              </div>
+              <div class="review-source">Source: Century 21</div>
+            </div>
+          </article>`;
+}
+
+function renderReviewsSection(testimonialsList, meta) {
+  if (!testimonialsList || testimonialsList.length === 0) {
+    return '';
+  }
+
+  const count = meta?.count || testimonialsList.length;
+  const avg = Number(meta?.average || 5).toFixed(1);
+  const sourceUrl = meta?.sourceUrl || 'https://www.century21.com/agent/detail/tx/weatherford/agents/amberly-plyler/aid-P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH';
+
+  const cardsHtml = testimonialsList.map(renderReviewCard).join('\n\n');
+
+  return `    <!-- Client Reviews Section -->
+    <section id="client-reviews" class="section reviews-section" aria-labelledby="client-reviews-heading">
+      <div class="container">
+        <div class="section-header text-center">
+          <div class="eyebrow eyebrow-warm">Client Reviews</div>
+          <h2 id="client-reviews-heading">What clients say about working with Amberly</h2>
+          <div class="reviews-aggregate">
+            <span class="reviews-aggregate-stat">${avg} out of 5 · ${count} reviews on Century 21</span>
+            <span class="reviews-aggregate-sep" aria-hidden="true">·</span>
+            <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener" class="reviews-c21-link">
+              <span>Read them on century21.com</span>
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="reviews-grid">
+${cardsHtml}
+        </div>
+      </div>
+    </section>`;
 }
 
 function generateListingHtml(listing) {
@@ -836,9 +937,15 @@ for (const listing of listings) {
   console.log(`✅ Generated: /listings/${listing.slug}/index.html`);
 }
 
-// 3. Inject active listing cards into index.html and listings.html
+// 3. Inject active listing cards and reviews into index.html, about.html, and listings.html
 const listingCardsHtml = listings.map(renderListingCard).join('\n\n');
 const portfolioStatsHtml = renderPortfolioStats(listings);
+
+const reviewsSectionHtml = renderReviewsSection(testimonials, reviewsMeta);
+const reviewsReplacement = reviewsSectionHtml
+  ? `<!-- INJECT:REVIEWS_START -->\n${reviewsSectionHtml}\n    <!-- INJECT:REVIEWS_END -->`
+  : `<!-- INJECT:REVIEWS_START -->\n    <!-- INJECT:REVIEWS_END -->`;
+const reviewsRegex = /<!-- INJECT:REVIEWS_START -->[\s\S]*?<!-- INJECT:REVIEWS_END -->/;
 
 // Inject into index.html
 if (fs.existsSync(indexPath)) {
@@ -862,8 +969,23 @@ if (fs.existsSync(indexPath)) {
     );
   }
 
+  // Inject client reviews
+  if (reviewsRegex.test(indexContent)) {
+    indexContent = indexContent.replace(reviewsRegex, reviewsReplacement);
+  }
+
   fs.writeFileSync(indexPath, indexContent, 'utf8');
-  console.log(`✅ Injected active listings and live stats into index.html`);
+  console.log(`✅ Injected active listings, live stats, and reviews into index.html`);
+}
+
+// Inject into about.html
+if (fs.existsSync(aboutPath)) {
+  let aboutContent = fs.readFileSync(aboutPath, 'utf8');
+  if (reviewsRegex.test(aboutContent)) {
+    aboutContent = aboutContent.replace(reviewsRegex, reviewsReplacement);
+    fs.writeFileSync(aboutPath, aboutContent, 'utf8');
+    console.log(`✅ Injected client reviews into about.html`);
+  }
 }
 
 // Inject into listings.html
