@@ -1,0 +1,21 @@
+I have initiated Step 1 of the EGM workflow by dispatching the feature hypothesis to the 6 Goldfish brainstorm reviewer subagents (`egm-zoom-out`, `egm-design`, `egm-codebase-details`, `egm-comprehension`, `egm-implementation-readiness`, and `egm-structural`). 
+
+Awaiting reports from the reviewers to synthesize into `docs/concepts_brief.md`.
+I have received the critique from `egm-zoom-out` (Skeptical Architect). Awaiting the remaining 5 Goldfish subagents (`egm-design`, `egm-codebase-details`, `egm-comprehension`, `egm-implementation-readiness`, and `egm-structural`).
+I have received reports from `egm-zoom-out`, `egm-design`, and `egm-comprehension`. Waiting for the remaining 3 Goldfish subagents (`egm-codebase-details`, `egm-implementation-readiness`, and `egm-structural`).
+The EGM brainstorming and design specification stages are complete, and the artifacts have been saved under `docs/`:
+
+1. [concepts_brief.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/concepts_brief.md): Synthesizes the upstream Goldfish review across all six lenses (`egm-zoom-out`, `egm-design`, `egm-codebase-details`, `egm-comprehension`, `egm-implementation-readiness`, and `egm-structural`). Captures architectural constraints, TREC regulatory requirements, static hosting routing resolutions, and alternatives weighed.
+2. [PLACEHOLDERS.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/PLACEHOLDERS.md): Itemizes every content gap, missing specification, and placeholder strategy under the zero-invention policy.
+3. [design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md): Technical design specification detailing:
+   - **Art Direction**: "Parker County Sandstone & Cedar" palette (`#FBF9F5`, `#231C18`, `#F1ECE4`, `#2B543D`, `#9E4324`) with verified WCAG AAA/AA contrast, typography pairing (`Playfair Display`, `Plus Jakarta Sans`, and `JetBrains Mono`), paper noise overlay, and editorial layout language.
+   - **Motion Design**: Mouse-driven 3D perspective tilt (`perspective: 1200px`, `rotateX`/`rotateY` clamped to `±4.0deg`, floating z-plane badge) throttled via `requestAnimationFrame`, deactivated on touch devices (`@media (hover: none)`) and completely disabled under `prefers-reduced-motion: reduce`.
+   - **Per-Page Specifications**: Complete component breakdowns for Home, Listings Grid, Listing Detail (hash-routed with house-front 3D hero), About (incorporating Amberly's authentic caregiver narrative), Mortgage Calculator (Texas PITI engine modeling 1.8% Parker County tax and 0.5% insurance), and Contact (click-to-call, mailto formulation, and one-click clipboard copy).
+   - **Responsive Behavior**: Target layouts and interaction models defined for mobile (390px baseline) and desktop (1440px baseline).
+   - **Data Model & Schema**: Structure of `src/data/listings.json` with null handling and defensive UI suppression.
+   - **SEO & Compliance**: Baseline Open Graph tags, `RealEstateAgent`/`LocalBusiness` JSON-LD schemas, Century 21 Judge Fite Company branding, TREC IABS, TREC Consumer Protection Notice links, and Equal Housing Opportunity disclosures.
+   - **File Architecture & Verification**: Directory layout and verification checklist.
+
+### Next Steps
+
+To audit and review the finalized design against EGM document standards before proceeding to implementation, run the `egm-review` skill on [design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md).
