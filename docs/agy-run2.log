@@ -1,0 +1,35 @@
+I have launched the Goldfish reviewer subagents (`egm-zoom-out`, `egm-comprehension`, `egm-design`, `egm-structural`, `egm-style`, `egm-implementation-readiness`, and `egm-codebase-details`) in fresh contexts to audit [design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md) against the project brief and owner requirements. Standing by for their reports.
+I have received the Comprehension Test report from `egm-comprehension`. Standing by for the remaining reviewer subagents to complete their audits.
+I have received the Initial Zoom Out review from `egm-zoom-out`. Standing by for the remaining subagent reports.
+I have received reports from `egm-implementation-readiness` and `egm-structural`. Standing by for `egm-design`, `egm-style`, and `egm-codebase-details` to complete their reviews.
+I have received the Design Critic Goldfish report. Standing by for `egm-style` and `egm-codebase-details` to complete their audits.
+I have received the Technical Style report from `egm-style`. Standing by for `egm-codebase-details` to complete its audit.
+I have invoked `egm-synthesizer` to compile the consolidated review report, deduplicate findings, and build the traceability matrix. Standing by for its response.
+The `egm-review` protocol and post-review resolution workflow have been completed for [docs/design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md).
+
+### Summary of Actions Taken
+
+1. **Executed Full Goldfish Review Swarm**:
+   - Launched seven specialized subagent personas (`egm-zoom-out`, `egm-comprehension`, `egm-structural`, `egm-design`, `egm-style`, `egm-implementation-readiness`, and `egm-codebase-details`) in fresh contexts to audit [docs/design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md).
+   - Invoked `egm-synthesizer` to normalize, deduplicate, and compile the consolidated review findings across all lenses.
+
+2. **Generated Review Artifact ([docs/design-review.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design-review.md))**:
+   - Documented the consolidated review list (3 🔴 Blockers, 4 🟡 Majors, 1 🟢 Nit), a complete Traceability Matrix, and the raw reports and severity ratings from all 7 reviewers.
+
+3. **Remediated Specifications In-Place ([docs/design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md))**:
+   - **Static Listing Page Generation (Owner Requirement 1)**: Replaced client-side hash routing (`router.js`) with build-time Static Site Generation (SSG via `scripts/build-listings.mjs`). Every listing now receives its own static URL (`/listings/<slug>/index.html`) serving pre-rendered `<title>`, canonical `<link>`, Open Graph `<meta>`, and `SingleFamilyResidence` JSON-LD schema in the raw HTML payload.
+   - **Zero-Invention & Editable Assumptions (Owner Requirement 2)**: Purged unverified real-world trivia ("Peach Capital of Texas", "historic 1886 Parker County Courthouse"). Labeled calculator tax (`1.80%`), insurance (`0.50%`), and interest (`6.50%`) rates as editable user estimates in the UI and documentation.
+   - **Distinctive Art Direction (Owner Requirement 3)**: Replaced the generic `Playfair Display` serif-on-cream cliché with **`Fraunces`** variable display serif (Google Fonts with `font-display: swap` and optical sizing), supported by rich architectural mineral and cedar tones (`#1C1613`, `#20382B`, `#A44222` on `#F7F4EE` canvas) meeting WCAG AAA/AA contrast.
+   - **Aspect-Ratio-Resilient 3D Depth & Fallback (Owner Requirement 4)**: Specified responsive clamp-height containers with `object-fit: cover`, an internal `scale(1.08)` bleed buffer to eliminate corner margin leaks during `±4deg` 3D rotation, and an automatic `onerror` fallback swapping to `src/assets/images/listing-fallback.svg` while unbinding mouse listeners.
+   - **Added Mandatory Sections**: Added Section 4 (`## Alternatives Considered`) and Section 5 (`## Technical Risks & Mitigations`).
+   - **Cleaned Asset Pipeline & Headshot References**: Omitted the dead headshot URL from structured data and configured `referrerpolicy="no-referrer"` for remote CDN photos.
+
+4. **Updated Assumption Registry ([docs/PLACEHOLDERS.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/PLACEHOLDERS.md))**:
+   - Registered the default property tax rate (`1.80%`), default homeowners insurance rate (`0.50%`), and default mortgage interest rate (`6.50%`) as customizable assumptions with explicit UI handling rules.
+
+5. **Documented Dispositions ([docs/design-review-resolution.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design-review-resolution.md))**:
+   - Listed every finding, its disposition (`Accept` or `Adapt`) with a one-line rationale, and a precise account of what changed in [docs/design.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.md).
+
+6. **Constraint Verification**:
+   - [docs/design.v1.md](file:///C:/Users/gagee/.gemini/antigravity/scratch/amberly-realty-2026/docs/design.v1.md) was kept completely untouched (verified via SHA-256 hash).
+   - Only files under `docs/` were modified or created. Zero application code was written.

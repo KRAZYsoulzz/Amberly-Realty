@@ -1,0 +1,10 @@
+﻿Context: docs/brief.md is the project brief (pre-approved answers; no human available; run non-interactively). docs/design.md is the draft design for the Amberly Plyler site.
+
+Task: run the egm-review skill (fresh-context Goldfish reviewers via subagents) on docs/design.md. Save the combined review output to docs/design-review.md (include each reviewer's findings, severity, and the synthesizer's consolidated list). Then resolve the findings: update docs/design.md in place (use the egm-resolve approach: accept, adapt, or reject each finding with a one-line reason), and write docs/design-review-resolution.md listing every finding and its disposition and what changed in design.md. Keep docs/design.v1.md untouched as the before copy.
+
+Additional owner requirements the review must check and design.md must satisfy:
+1) Every listing must have its own real static URL generated at build time (e.g. /listings/<slug>/index.html) so per-listing title, canonical, Open Graph and JSON-LD are in the served HTML (not injected by JS after load and not hash-routed). Listings load from one JSON file; the build generates the pages (a small Vite plugin or a node script run before/after build is fine).
+2) Any number that is an assumption rather than a fact (for example the property tax rate 1.8% and insurance 0.5% used as calculator defaults, default interest rate) must be labelled as an editable estimate in the UI and in docs/PLACEHOLDERS.md; do not present them as Parker County facts. Check every real-world claim in the doc (courthouse year, Peach Capital, etc.) and drop anything not verifiable from the brief.
+3) The art direction must be genuinely distinctive and not a generic serif-on-cream real-estate look; push the typography (consider a distinctive display face beyond Playfair Display, self-hosted or via Google Fonts with font-display swap), imagery treatment, and layout language, while keeping WCAG AA and the performance budget.
+4) The listing-detail hero depth effect must work with a single remote photo of unknown aspect ratio and must degrade gracefully if the image fails to load.
+Only edit files under docs/. Do not write application code yet.

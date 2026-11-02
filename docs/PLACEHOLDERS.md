@@ -1,9 +1,9 @@
 # Content Gaps & Placeholder Registry
 
 **Project:** Amberly Plyler Realty Website (2026)  
-**Governing Policy:** Strict Zero-Invention Rule. No fabricated metrics, testimonials, quotes, awards, or property specifications.
+**Governing Policy:** Strict Zero-Invention Rule. No fabricated metrics, testimonials, quotes, awards, or property specifications. All unverified figures and model assumptions must be treated as editable estimates.
 
-| Item | Current State | Missing Information | In-Code Placeholder Strategy | UI Handling Strategy |
+| Item | Current State | Missing Information / Assumption Basis | In-Code Placeholder Strategy | UI Handling Strategy |
 | :--- | :--- | :--- | :--- | :--- |
 | **Agent Headshot** | Atmosphere mood images only (`source-assets/hero.png`, `about.png`) | High-resolution professional portrait of Amberly Plyler | Image asset placeholder `src/assets/images/amberly-headshot-placeholder.svg` | Renders styled monogram avatar or atmospheric Parker County scenery image until portrait is supplied |
 | **Listing 219105104** (7101 Horseshoe Bend Trail) | Address, Price ($499,900), Moxi Image, C21 Link | Beds, Baths, Sqft, Year Built, Property Description, Features | `"beds": null`, `"baths": null`, `"sqft": null`, `"description": null` in `listings.json` | Stat badges hidden entirely; detail card shows "Inquire with Amberly for property specifications and private showing" |
@@ -12,4 +12,7 @@
 | **TREC License Number** | Verified Century 21 Judge Fite affiliation | Amberly's individual TREC sales agent license number | Placeholder comment in footer config: `TREC License #[Pending]` | Displays "Licensed Texas REALTOR® | Century 21 Judge Fite Company" without claiming an unverified number |
 | **TREC IABS Form** | Affiliated office known | Direct link to Amberly's pre-filled, signed IABS PDF | `href="https://www.trec.texas.gov/sites/default/files/pdf-forms/IABS%201-0.pdf"` with placeholder comment | Displays mandatory Texas Real Estate Commission Information About Brokerage Services link |
 | **Performance Stats** | None verified | Homes sold, transaction volume, career years | None created | Omit stat counter sections entirely. Focus on personal story, caregiving roots, and Parker County local expertise |
-| **Remote Photo Fallback** | Remote Moxi CDN URLs | Offline / broken link fallback | Local SVG/CSS fallback texture in `src/assets/images/listing-fallback.svg` | Displayed if remote CDN image fails `onerror` check |
+| **Remote Photo Fallback** | Remote Moxi CDN URLs | Offline / broken link fallback | Local SVG/CSS fallback texture in `src/assets/images/listing-fallback.svg` | Displayed if remote CDN image fails `onerror` check; unbinds 3D tilt |
+| **Default Property Tax Rate** | `1.80%` baseline default | Assumption only; actual ad valorem taxes vary widely across Parker County school, county, and municipal districts | `DEFAULT_TAX_RATE = 1.80` in `src/js/calculator.js` | Labeled explicitly in the UI as **"Estimated Tax Rate (Editable Estimate)"**; not presented as an official statutory rate |
+| **Default Homeowners Insurance Rate** | `0.50%` baseline default | Assumption only; actual premiums vary by property age, coverage, and insurer underwriting | `DEFAULT_INSURANCE_RATE = 0.50` in `src/js/calculator.js` | Labeled explicitly in the UI as **"Estimated Insurance (Editable Estimate)"**; not presented as a fixed fact |
+| **Default Mortgage Interest Rate** | `6.50%` baseline default | Market assumption; daily mortgage rates fluctuate and depend on borrower credit score and lender terms | `DEFAULT_INTEREST_RATE = 6.50` in `src/js/calculator.js` | Labeled explicitly in the UI as **"Estimated Interest Rate (Editable Estimate)"** accompanied by statutory credit disclaimer |
