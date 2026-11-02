@@ -164,37 +164,29 @@ function renderStarSvg() {
   return `<svg class="review-star-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="#D4A017" stroke="#D4A017" stroke-width="1" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 }
 
-function renderReviewCard(review) {
-  const paragraphs = (review.text || '')
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${escapeHtml(p)}</p>`)
-    .join('\n              ');
-
+function renderReviewCard(review, idx, variant = 'grid') {
+  const text = String(review.text || '').replace(/\r\n/g, '\n').trim();
   const starCount = review.stars || 5;
   const starsHtml = Array.from({ length: starCount }, renderStarSvg).join('');
-  const sideLabel = `${escapeHtml(review.side || 'Client')} review`;
+  const sideLabel = escapeHtml(review.side || 'Client') + ' review';
   const dateFormatted = formatReviewDateUtc(review.date);
+  const quoteId = 'review-quote-' + idx;
+  const isFeatured = variant === 'featured';
 
-  return `          <article class="review-card">
-            <div class="review-card-header">
-              <div class="review-stars" role="img" aria-label="${starCount} out of 5 stars">
-                ${starsHtml}
-              </div>
-              <span class="badge badge-outline review-side-chip">${sideLabel}</span>
-            </div>
-            <blockquote class="review-quote">
-              ${paragraphs}
-            </blockquote>
-            <div class="review-card-footer">
-              <div class="review-author-meta">
-                <cite class="review-author-name">${escapeHtml(review.name)}</cite>
-                <time class="review-date" datetime="${escapeHtml(review.date)}">${dateFormatted}</time>
-              </div>
-              <div class="review-source">Source: Century 21</div>
-            </div>
-          </article>`;
+  return '          <article class="review-card' + (isFeatured ? ' review-card-featured' : '') + '"' + (isFeatured ? '' : ' data-review-clamp') + '>\n' +
+    '            <div class="review-card-header">\n' +
+    '              <div class="review-stars" role="img" aria-label="' + starCount + ' out of 5 stars">' + starsHtml + '</div>\n' +
+    '              <span class="review-side-chip">' + sideLabel + '</span>\n' +
+    '            </div>\n' +
+    '            <blockquote class="review-quote">\n' +
+    '              <p id="' + quoteId + '" class="review-text">' + escapeHtml(text) + '</p>\n' +
+    '            </blockquote>\n' +
+    (isFeatured ? '' : '            <button type="button" class="review-toggle" aria-expanded="false" aria-controls="' + quoteId + '" hidden>Read more</button>\n') +
+    '            <footer class="review-card-footer">\n' +
+    '              <cite class="review-author-name">' + escapeHtml(review.name) + '</cite>\n' +
+    '              <div class="review-meta-line"><time class="review-date" datetime="' + escapeHtml(review.date) + '">' + dateFormatted + '</time><span class="review-source">Century 21</span></div>\n' +
+    '            </footer>\n' +
+    '          </article>';
 }
 
 function renderReviewsSection(testimonialsList, meta) {
@@ -206,29 +198,35 @@ function renderReviewsSection(testimonialsList, meta) {
   const avg = Number(meta?.average || 5).toFixed(1);
   const sourceUrl = meta?.sourceUrl || 'https://www.century21.com/agent/detail/tx/weatherford/agents/amberly-plyler/aid-P00200000000034ez7URLcNXcaD2tX2GVNnFAAxH';
 
-  const cardsHtml = testimonialsList.map(renderReviewCard).join('\n\n');
+  // Featured review: the newest one that reads comfortably in full (<= 900 chars), else the newest.
+  let featuredIdx = testimonialsList.findIndex((r) => String(r.text || '').length <= 900);
+  if (featuredIdx < 0) featuredIdx = 0;
+  const featured = testimonialsList[featuredIdx];
+  const others = testimonialsList.filter((_, i) => i !== featuredIdx);
 
-  return `    <!-- Client Reviews Section -->
-    <section id="client-reviews" class="section reviews-section" aria-labelledby="client-reviews-heading">
-      <div class="container">
-        <div class="section-header text-center">
-          <div class="eyebrow eyebrow-warm">Client Reviews</div>
-          <h2 id="client-reviews-heading">What clients say about working with Amberly</h2>
-          <div class="reviews-aggregate">
-            <span class="reviews-aggregate-stat">${avg} out of 5 · ${count} reviews on Century 21</span>
-            <span class="reviews-aggregate-sep" aria-hidden="true">·</span>
-            <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener" class="reviews-c21-link">
-              <span>Read them on century21.com</span>
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            </a>
-          </div>
-        </div>
+  const featuredHtml = renderReviewCard(featured, 0, 'featured');
+  const othersHtml = others.map((r, i) => renderReviewCard(r, i + 1, 'grid')).join('\n\n');
+  const gridClass = 'reviews-grid' + (others.length === 0 ? ' is-empty' : '');
 
-        <div class="reviews-grid">
-${cardsHtml}
-        </div>
-      </div>
-    </section>`;
+  return '    <!-- Client Reviews Section -->\n' +
+    '    <section id="client-reviews" class="section reviews-section" aria-labelledby="client-reviews-heading">\n' +
+    '      <div class="container">\n' +
+    '        <div class="section-header text-center">\n' +
+    '          <div class="eyebrow eyebrow-warm">Client Reviews</div>\n' +
+    '          <h2 id="client-reviews-heading">What clients say about working with Amberly</h2>\n' +
+    '          <div class="reviews-aggregate">\n' +
+    '            <span class="reviews-aggregate-stat">' + avg + ' out of 5 \u00B7 ' + count + ' reviews on Century 21</span>\n' +
+    '            <span class="reviews-aggregate-sep" aria-hidden="true">\u00B7</span>\n' +
+    '            <a href="' + escapeHtml(sourceUrl) + '" target="_blank" rel="noopener" class="reviews-c21-link"><span>Read them on century21.com</span>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>\n' +
+    '          </div>\n' +
+    '        </div>\n\n' +
+    '        <div class="reviews-layout' + (others.length === 0 ? ' reviews-layout-solo' : '') + '">\n' +
+    featuredHtml + '\n' +
+    (others.length ? '          <div class="' + gridClass + '">\n' + othersHtml + '\n          </div>\n' : '') +
+    '        </div>\n' +
+    '      </div>\n' +
+    '    </section>';
 }
 
 function generateListingHtml(listing) {

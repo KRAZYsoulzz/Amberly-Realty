@@ -542,3 +542,7 @@
     align-items: flex-start;
   }
 }
+
+/* Keep anchored sections clear of the sticky header */
+html { scroll-padding-top: 6rem; }
+.reviews-section { scroll-margin-top: 5rem; }

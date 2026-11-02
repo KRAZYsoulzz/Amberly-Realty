@@ -15,6 +15,7 @@ import { initCalculator } from './calculator.js';
 import { initTiltHero } from './tilt.js';
 import { initCopyButtons, initContactForm } from './contact.js';
 import { initLightbox } from './lightbox.js';
+import { initReviews } from './reviews.js';
 
 function initHeaderScroll() {
   const header = document.querySelector('.site-header');
@@ -218,4 +219,5 @@ document.addEventListener('DOMContentLoaded', () => {
   initTiltHero();
   initContactForm();
   initLightbox();
+  initReviews();
 });
