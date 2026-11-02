@@ -229,13 +229,29 @@
 /* Listings Grid */
 .listings-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+@media (max-width: 1099px) {
+  .listings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* A lone last card sits centred under the pair instead of leaving a hole */
+  .listings-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc(50% - clamp(0.75rem, 1.5vw, 1.25rem));
+  }
 }
 
 @media (max-width: 768px) {
   .listings-grid {
     grid-template-columns: 1fr;
+  }
+  .listings-grid > :last-child:nth-child(odd) {
+    width: auto;
+    justify-self: stretch;
   }
 }
 
@@ -805,4 +821,254 @@ input[type="range"]::-moz-range-thumb {
 /* Decorative glyph only where there is room for it */
 @media (max-width: 992px) {
   .review-card-featured::after { display: none; }
+}
+
+/* About: sponsoring brokerage panel */
+.broker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-xl);
+  align-items: center;
+}
+.broker-grid > * { min-width: 0; }
+.broker-grid a, .broker-grid div { overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .broker-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+}
+
+/* ---------------------------------------------------------------
+   Floor plan in 3D (lazy three.js viewer; image is the baseline)
+   --------------------------------------------------------------- */
+.floorplan-section {
+  scroll-margin-top: 5rem;
+}
+
+.fp3d {
+  margin-top: var(--space-md);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: 4px 4px 0 var(--color-surface-subtle);
+  overflow: hidden;
+}
+
+.fp3d-toolbar {
+  display: none;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fp3d-js .fp3d-toolbar {
+  display: flex;
+}
+
+.fp3d-group {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  overflow: hidden;
+}
+
+.fp3d-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: 600 0.8rem/1 var(--font-body, inherit);
+  letter-spacing: 0.02em;
+  padding: 0 0.95rem;
+  min-height: 40px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.fp3d-btn + .fp3d-btn {
+  border-left: 1px solid var(--color-border);
+}
+
+.fp3d-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--color-surface);
+}
+
+.fp3d-btn[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: var(--color-canvas);
+}
+
+.fp3d-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fp3d-btn:focus-visible,
+.fp3d-zoom-btn:focus-visible,
+.fp3d-canvas:focus-visible {
+  outline: 3px solid var(--color-accent-warm);
+  outline-offset: -3px;
+}
+
+.fp3d-stage {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  background:
+    radial-gradient(ellipse at 50% 40%, #fbf9f4 0%, var(--color-canvas) 60%, var(--color-surface) 100%);
+}
+
+.fp3d-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+
+.fp3d-image[hidden],
+.fp3d-canvas[hidden] {
+  display: none;
+}
+
+.fp3d-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -3px;
+}
+
+.fp3d-canvas:active {
+  cursor: grabbing;
+}
+
+.fp3d-gl {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+.fp3d-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.fp3d-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-2px);
+  padding: 2px 7px 3px;
+  background: rgba(247, 244, 238, 0.86);
+  border: 1px solid rgba(32, 56, 43, 0.22);
+  border-radius: 6px;
+  color: var(--color-ink);
+  text-align: center;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.fp3d-label-name {
+  font: 700 0.68rem/1.15 var(--font-body, inherit);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.fp3d-label-dims {
+  font: 500 0.64rem/1.15 var(--font-mono, monospace);
+  color: var(--color-ink-muted);
+}
+
+.fp3d-zoom {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fp3d[data-mode="3d"].fp3d-js .fp3d-zoom {
+  display: flex;
+}
+
+.fp3d-zoom-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font: 600 1.25rem/1 var(--font-body, inherit);
+  cursor: pointer;
+  box-shadow: 0 1px 0 var(--color-surface-subtle);
+}
+
+.fp3d-zoom-btn:hover {
+  background: var(--color-surface);
+}
+
+.fp3d-status {
+  position: absolute;
+  left: 50%;
+  bottom: 0.9rem;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 2rem);
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(28, 22, 19, 0.82);
+  color: var(--color-canvas);
+  font: 500 0.78rem/1.3 var(--font-body, inherit);
+  text-align: center;
+}
+
+.fp3d-status[hidden] {
+  display: none;
+}
+
+.fp3d-credit {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .fp3d-toolbar {
+    padding: var(--space-sm);
+    gap: var(--space-xs);
+  }
+  .fp3d-btn {
+    padding: 0 0.7rem;
+    font-size: 0.76rem;
+  }
+  .fp3d-stage {
+    aspect-ratio: 4 / 5;
+    max-height: 70vh;
+  }
+  .fp3d-label {
+    padding: 1px 4px 2px;
+  }
+  .fp3d-label-name {
+    font-size: 0.56rem;
+  }
+  .fp3d-label-dims {
+    font-size: 0.54rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp3d-btn {
+    transition: none;
+  }
 }

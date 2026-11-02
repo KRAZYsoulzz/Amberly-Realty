@@ -160,6 +160,78 @@ function formatReviewDateUtc(isoDate) {
   return `${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+const floorplansDir = path.join(rootDir, 'src/data/floorplans');
+
+/**
+ * Interactive 3D floor plan section. Data lives in src/data/floorplans/<id>.json
+ * (hand-curated trace; the listing sync never touches it). Listings without a
+ * plan file, or whose gallery no longer has the plan photo, get no section.
+ */
+function loadFloorplan(listing) {
+  const file = path.join(floorplansDir, `${listing.id}.json`);
+  if (!fs.existsSync(file)) return null;
+  try {
+    const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const photo = (listing.photos || [])[plan.source.photoIndex];
+    if (!photo) {
+      console.warn(`Floor plan for ${listing.id}: photo index ${plan.source.photoIndex} not in gallery, skipping.`);
+      return null;
+    }
+    const want = String(plan.source.rawUrl).match(/\/(\d+_\d+)_raw\.jpg/);
+    if (want && !String(photo.fullUrl).includes(`/${want[1]}_`)) {
+      console.warn(`Floor plan for ${listing.id}: gallery photo ${plan.source.photoIndex} changed since it was traced. Re-check src/data/floorplans/${listing.id}.json.`);
+    }
+    return plan;
+  } catch (e) {
+    console.warn(`Floor plan for ${listing.id} unreadable: ${e.message}`);
+    return null;
+  }
+}
+
+function renderFloorplanSection(listing) {
+  const plan = loadFloorplan(listing);
+  if (!plan) return '';
+  const rooms = plan.floors.reduce((n, f) => n + (f.rooms || []).filter((r) => r.label !== 'Open to below').length, 0);
+  const multi = plan.floors.length > 1;
+  const floorButtons = multi
+    ? `<div class="fp3d-group" role="group" aria-label="Floor">
+          <button type="button" class="fp3d-btn" data-floor="all" data-needs-3d aria-pressed="true">All floors</button>
+          ${plan.floors.map((f) => `<button type="button" class="fp3d-btn" data-floor="${escapeHtml(f.id)}" data-needs-3d aria-pressed="false">${escapeHtml(f.name)}</button>`).join('\n          ')}
+        </div>`
+    : '';
+  return `
+          <!-- Interactive 3D floor plan -->
+          <section class="floorplan-section" id="floor-plan-3d" aria-labelledby="floor-plan-3d-heading">
+            <h2 id="floor-plan-3d-heading" style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-xs);">Floor Plan in 3D</h2>
+            <p class="text-sm text-muted">Drag to turn the model, pinch or Ctrl + scroll to zoom, and use two fingers or right-drag to move it. Walls are drawn from the published floor plan; room sizes are the printed ones.</p>
+            <div class="fp3d" data-plan-id="${escapeHtml(String(listing.id))}" data-mode="2d">
+              <div class="fp3d-toolbar" role="toolbar" aria-label="Floor plan view controls">
+                <div class="fp3d-group" role="group" aria-label="View">
+                  <button type="button" class="fp3d-btn" data-mode="3d" aria-pressed="false">3D model</button>
+                  <button type="button" class="fp3d-btn" data-mode="2d" aria-pressed="true">Original plan</button>
+                </div>
+                ${floorButtons}
+                <div class="fp3d-group" role="group" aria-label="Model controls">
+                  <button type="button" class="fp3d-btn" data-action="rotate" data-needs-3d aria-pressed="false">Auto-rotate</button>
+                  <button type="button" class="fp3d-btn" data-action="labels" data-needs-3d aria-pressed="true">Labels</button>
+                  <button type="button" class="fp3d-btn" data-action="reset" data-needs-3d>Reset view</button>
+                </div>
+              </div>
+              <div class="fp3d-stage">
+                <img class="fp3d-image" src="${escapeHtml(plan.source.rawUrl)}" width="${plan.source.width}" height="${plan.source.height}" loading="lazy" alt="Floor plan of ${escapeHtml(listing.address)} with ${rooms} labelled rooms and their dimensions">
+                <div class="fp3d-canvas" hidden tabindex="0" role="group" aria-label="Interactive 3D model of the floor plan, ${rooms} rooms. Drag to rotate. Arrow keys move the view, plus and minus zoom."></div>
+                <div class="fp3d-zoom" data-needs-3d-wrap>
+                  <button type="button" class="fp3d-zoom-btn" data-action="zoom-in" data-needs-3d aria-label="Zoom in">+</button>
+                  <button type="button" class="fp3d-zoom-btn" data-action="zoom-out" data-needs-3d aria-label="Zoom out">&minus;</button>
+                </div>
+                <p class="fp3d-status" role="status" hidden></p>
+              </div>
+              <p class="fp3d-credit text-sm text-muted">${escapeHtml(plan.source.credit)} The 3D model is an approximation (9&nbsp;ft walls assumed) and is not a survey.</p>
+            </div>
+          </section>
+`;
+}
+
 function renderStarSvg() {
   return `<svg class="review-star-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="#D4A017" stroke="#D4A017" stroke-width="1" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 }
@@ -577,6 +649,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
             </div>
           </section>
 
+${renderFloorplanSection(listing)}
           <!-- Verified Property Specifications Table -->
           <h2 style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-xs);">Property Summary</h2>
           <table class="listing-specs-table">
