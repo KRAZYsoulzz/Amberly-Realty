@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/build-listings.mjs && vite",
-    "build": "node src/js/validate-data.js && node scripts/build-listings.mjs && vite build",
+    "dev": "node scripts/sync-listings.mjs && node scripts/build-listings.mjs && vite",
+    "prebuild": "node scripts/sync-listings.mjs",
+    "build": "node scripts/sync-listings.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite build",
+    "sync": "node scripts/sync-listings.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js",
     "convert-assets": "node scripts/convert-assets.mjs"

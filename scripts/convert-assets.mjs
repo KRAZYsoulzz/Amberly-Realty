@@ -12,8 +12,10 @@ const outputDir = path.join(rootDir, 'src/assets/images');
 
 fs.mkdirSync(outputDir, { recursive: true });
 
+const HEADSHOT_URL = 'https://i3.moxi.onl/img-pr/a/5642be06-9084-452e-b32c-5f021a442e0c/0_7_full.jpg';
+
 async function convert() {
-  console.log('🖼️ Converting mood assets to WebP...');
+  console.log('🖼️ Converting assets to WebP...');
 
   const heroSource = path.join(sourceDir, 'hero.png');
   const heroDest = path.join(outputDir, 'hero-bg.webp');
@@ -35,10 +37,32 @@ async function convert() {
     console.log(`✅ Converted about.png -> ${aboutDest}`);
   }
 
+  // Headshot asset
+  const headshotDest = path.join(outputDir, 'amberly-plyler.webp');
+  if (!fs.existsSync(headshotDest)) {
+    console.log(`📥 Downloading agent portrait from ${HEADSHOT_URL}...`);
+    const res = await fetch(HEADSHOT_URL, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+      }
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to download headshot: HTTP ${res.status}`);
+    }
+    const buffer = Buffer.from(await res.arrayBuffer());
+    await sharp(buffer)
+      .resize({ width: 800, withoutEnlargement: true })
+      .webp({ quality: 85, effort: 6 })
+      .toFile(headshotDest);
+    console.log(`✅ Created optimized headshot: ${headshotDest}`);
+  } else {
+    console.log(`ℹ️ Headshot already exists at ${headshotDest}`);
+  }
+
   console.log('✨ Image conversion completed.');
 }
 
-convert().catch(err => {
+convert().catch((err) => {
   console.error('❌ Image conversion failed:', err);
   process.exit(1);
 });

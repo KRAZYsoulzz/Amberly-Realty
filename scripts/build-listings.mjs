@@ -7,8 +7,11 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '../');
 
 const listingsPath = path.join(rootDir, 'src/data/listings.json');
+const listingsDir = path.join(rootDir, 'listings');
+const indexPath = path.join(rootDir, 'index.html');
+const listingsCatalogPath = path.join(rootDir, 'listings.html');
 
-console.log('🏗️ Generating static listing pages...');
+console.log('🏗️ Generating static listing pages and injecting live data...');
 
 if (!fs.existsSync(listingsPath)) {
   console.error(`❌ Cannot find ${listingsPath}`);
@@ -16,6 +19,20 @@ if (!fs.existsSync(listingsPath)) {
 }
 
 const listings = JSON.parse(fs.readFileSync(listingsPath, 'utf8'));
+
+// 1. Reconcile and prune stale listing directories on disk
+if (fs.existsSync(listingsDir)) {
+  const activeSlugs = new Set(listings.map((l) => l.slug));
+  const existingDirs = fs.readdirSync(listingsDir, { withFileTypes: true });
+
+  for (const entry of existingDirs) {
+    if (entry.isDirectory() && !activeSlugs.has(entry.name)) {
+      const stalePath = path.join(listingsDir, entry.name);
+      console.log(`🧹 Pruning stale listing directory: ${stalePath}`);
+      fs.rmSync(stalePath, { recursive: true, force: true });
+    }
+  }
+}
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -27,16 +44,123 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+function renderListingCard(listing) {
+  const heroPhoto = (listing.photos && listing.photos[listing.heroIndex]) || (listing.photos && listing.photos[0]) || {
+    galleryUrl: '/listing-fallback.svg',
+    width: 600,
+    height: 400
+  };
+
+  const badges = [];
+  if (listing.bedrooms) {
+    badges.push(`<span class="badge badge-outline">${listing.bedrooms} Beds</span>`);
+  }
+  if (listing.bathrooms) {
+    badges.push(`<span class="badge badge-outline">${listing.bathrooms} Baths</span>`);
+  }
+  if (listing.sqft) {
+    badges.push(`<span class="badge badge-outline">${listing.sqft.toLocaleString()} Sq Ft</span>`);
+  }
+
+  const snippet = escapeHtml((listing.description || '').slice(0, 150));
+
+  return `          <article class="listing-card">
+            <div class="listing-card-media">
+              <img
+                src="${escapeHtml(heroPhoto.galleryUrl)}"
+                alt="Exterior view of ${escapeHtml(listing.address)} in ${escapeHtml(listing.city)}, Texas"
+                class="listing-card-img"
+                loading="lazy"
+                decoding="async"
+                width="${heroPhoto.width || 600}"
+                height="${heroPhoto.height || 400}"
+                referrerpolicy="no-referrer"
+                onerror="this.onerror=null; this.src='/listing-fallback.svg';"
+              >
+              ${listing.priceReduced ? `<span class="badge badge-warm listing-card-badge">Price Reduced</span>` : ''}
+            </div>
+            <div class="listing-card-body">
+              <div class="listing-card-price tabular-nums">${escapeHtml(listing.priceFormatted)}</div>
+              <h3 class="listing-card-address">${escapeHtml(listing.address)}</h3>
+              <div class="listing-card-location">${escapeHtml(listing.city)}, ${escapeHtml(listing.state)} ${escapeHtml(listing.zip)} · ${escapeHtml(listing.county)}</div>
+              ${badges.length > 0 ? `<div style="display:flex; gap:0.4rem; margin:var(--space-xs) 0 var(--space-sm); flex-wrap:wrap;">${badges.join('')}</div>` : ''}
+              <p class="text-sm text-muted" style="margin-bottom:var(--space-md); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;">
+                ${snippet}...
+              </p>
+              <div class="listing-card-footer">
+                <span class="badge badge-outline">${escapeHtml(listing.propertyType || listing.category || 'Residential')}</span>
+                <a href="/listings/${listing.slug}/" class="listing-card-link-text">
+                  <span>View Details</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </a>
+              </div>
+            </div>
+          </article>`;
+}
+
+function renderPortfolioStats(listingsList) {
+  const count = listingsList.length;
+  const countText = count > 0 ? `${count} Active ${count === 1 ? 'Property' : 'Properties'}` : 'Currently Updating Portfolio';
+
+  const prices = listingsList.map((l) => l.price).filter((p) => typeof p === 'number' && p > 0);
+  let priceRangeText = '';
+  if (prices.length > 0) {
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    priceRangeText = minPrice === maxPrice
+      ? `$${minPrice.toLocaleString('en-US')}`
+      : `$${minPrice.toLocaleString('en-US')} – $${maxPrice.toLocaleString('en-US')}`;
+  }
+
+  return `        <div class="portfolio-stats-bar">
+          <div class="stat-item">
+            <div style="font-family:var(--font-mono); font-size:1.4rem; font-weight:700; color:var(--color-accent);">${countText}</div>
+            <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-ink-muted);">Portfolio Status</div>
+          </div>
+          ${priceRangeText ? `
+          <div class="stat-item">
+            <div style="font-family:var(--font-mono); font-size:1.4rem; font-weight:700; color:var(--color-ink);">${priceRangeText}</div>
+            <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-ink-muted);">Price Range</div>
+          </div>
+          ` : ''}
+          <div class="stat-item">
+            <div style="font-family:var(--font-display); font-size:1.4rem; font-weight:700; color:var(--color-ink);">Parker County &amp; Greater DFW</div>
+            <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--color-ink-muted);">Regional Focus</div>
+          </div>
+        </div>`;
+}
+
 function generateListingHtml(listing) {
   const pageTitle = `${listing.priceFormatted} - ${listing.address}, ${listing.city} TX | Amberly Plyler Realty`;
   const metaDesc = `Residential property at ${listing.address} in ${listing.city}, TX. Listed at ${listing.priceFormatted}. Contact Amberly Plyler with Century 21 Judge Fite Company for private showings.`;
   const canonicalUrl = `https://amberlyplyler.com/listings/${listing.slug}/`;
 
+  const heroIndex = Number.isInteger(listing.heroIndex) && listing.heroIndex >= 0 && listing.heroIndex < listing.photos.length
+    ? listing.heroIndex
+    : 0;
+  const heroPhoto = listing.photos[heroIndex] || listing.photos[0] || {
+    fullUrl: '/listing-fallback.svg',
+    galleryUrl: '/listing-fallback.svg',
+    width: 1200,
+    height: 800
+  };
+
   // JSON-LD Schemas
   const agentSchema = {
     "@context": "https://schema.org",
     "@type": "RealEstateAgent",
-    "name": "Amberly Plyler, REALTOR®",
+    "name": "Amberly Plyler, Real Estate Salesperson",
+    "jobTitle": "Real Estate Salesperson",
+    "image": "https://amberlyplyler.com/src/assets/images/amberly-plyler.webp",
+    "hasCredential": {
+      "@type": "EducationalOccupationalCredential",
+      "credentialCategory": "license",
+      "recognizedBy": {
+        "@type": "AdministrativeArea",
+        "name": "Texas"
+      },
+      "identifier": "0844490"
+    },
     "telephone": "+1-682-803-9296",
     "email": "amberlyplyler@judgefite.com",
     "url": "https://amberlyplyler.com",
@@ -81,16 +205,110 @@ function generateListingHtml(listing) {
     }
   };
 
-  // Optional badge markup using Null-Suppression Principle
-  const badgesHtml = [];
-  if (listing.beds !== null && listing.beds !== undefined) {
-    badgesHtml.push(`<span class="badge badge-outline">${listing.beds} Beds</span>`);
+  if (listing.bedrooms) residenceSchema.numberOfRooms = listing.bedrooms;
+  if (listing.sqft) {
+    residenceSchema.floorSize = {
+      "@type": "QuantitativeValue",
+      "value": listing.sqft,
+      "unitCode": "FTK"
+    };
   }
-  if (listing.baths !== null && listing.baths !== undefined) {
-    badgesHtml.push(`<span class="badge badge-outline">${listing.baths} Baths</span>`);
+
+  // Badges markup
+  const badgesHtml = [];
+  if (listing.status) {
+    badgesHtml.push(`<span class="badge badge-active">${escapeHtml(listing.status)}</span>`);
+  }
+  if (listing.priceReduced) {
+    badgesHtml.push(`<span class="badge badge-warm">Reduced $${listing.priceDropAmount.toLocaleString()} (from ${listing.originalPriceFormatted})</span>`);
+  }
+  if (listing.bedrooms !== null && listing.bedrooms !== undefined) {
+    badgesHtml.push(`<span class="badge badge-outline">${listing.bedrooms} Beds</span>`);
+  }
+  if (listing.bathrooms !== null && listing.bathrooms !== undefined) {
+    badgesHtml.push(`<span class="badge badge-outline">${listing.bathrooms} Baths</span>`);
   }
   if (listing.sqft !== null && listing.sqft !== undefined) {
     badgesHtml.push(`<span class="badge badge-outline">${Number(listing.sqft).toLocaleString()} Sq Ft</span>`);
+  }
+
+  // Description paragraphs
+  const descParagraphs = (listing.description || '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p style="margin-bottom:var(--space-md); line-height:1.7;">${escapeHtml(p)}</p>`)
+    .join('\n');
+
+  // Down payment default 20%
+  const downPaymentAmount = Math.round(listing.price * 0.2).toLocaleString('en-US');
+
+  // Photo gallery thumbnails (display up to 8 with "+X more" on the last)
+  const maxThumbnails = 8;
+  const totalPhotos = listing.photos.length;
+  const galleryItemsHtml = listing.photos.slice(0, maxThumbnails).map((photo, idx) => {
+    const isLastWithMore = idx === maxThumbnails - 1 && totalPhotos > maxThumbnails;
+    const remainingCount = totalPhotos - maxThumbnails + 1;
+
+    return `          <button type="button" class="gallery-item" data-gallery-index="${idx}" aria-label="View photo ${idx + 1} of ${totalPhotos}">
+            <img
+              src="${escapeHtml(photo.galleryUrl)}"
+              alt="${escapeHtml(listing.address)} - Photo ${idx + 1}"
+              class="gallery-thumb-img"
+              width="${photo.width || 1200}"
+              height="${photo.height || 800}"
+              loading="lazy"
+              decoding="async"
+              referrerpolicy="no-referrer"
+              onerror="this.onerror=null; this.src='/listing-fallback.svg';"
+            >
+            ${isLastWithMore ? `
+              <div class="gallery-view-more-overlay">
+                <span>+${remainingCount} More</span>
+                <span style="font-size:0.85rem; font-weight:500;">View All ${totalPhotos}</span>
+              </div>
+            ` : ''}
+          </button>`;
+  }).join('\n');
+
+  // Categorized features
+  let featuresHtml = '';
+  if (Array.isArray(listing.features) && listing.features.length > 0) {
+    featuresHtml = `
+          <h2 style="font-size:1.45rem; margin-top:var(--space-2xl); margin-bottom:var(--space-xs);">Property Features &amp; Amenities</h2>
+          <div class="features-grid">
+            ${listing.features.map((f) => `
+              <div class="feature-category">
+                <h3>${escapeHtml(f.category)}</h3>
+                <ul>
+                  ${(f.items || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')}
+                </ul>
+              </div>
+            `).join('\n')}
+          </div>`;
+  }
+
+  // Price history table
+  let priceHistoryHtml = '';
+  if (Array.isArray(listing.priceHistory) && listing.priceHistory.length > 1) {
+    priceHistoryHtml = `
+          <h3 style="font-size:1.25rem; margin-top:var(--space-xl); margin-bottom:var(--space-xs);">Price History</h3>
+          <table class="listing-specs-table" style="margin-bottom:var(--space-xl);">
+            <thead>
+              <tr>
+                <th scope="col" style="text-align:left; background-color:var(--color-surface); font-weight:700;">Date</th>
+                <th scope="col" style="text-align:right; background-color:var(--color-surface); font-weight:700;">Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${listing.priceHistory.map((ph) => `
+                <tr>
+                  <td>${escapeHtml(ph.date)}</td>
+                  <td class="tabular-nums" style="text-align:right; font-weight:600; color:var(--color-ink);">$${Number(ph.price).toLocaleString()}</td>
+                </tr>
+              `).join('\n')}
+            </tbody>
+          </table>`;
   }
 
   return `<!DOCTYPE html>
@@ -108,13 +326,13 @@ function generateListingHtml(listing) {
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${escapeHtml(listing.image)}">
+  <meta property="og:image" content="${escapeHtml(heroPhoto.galleryUrl)}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${escapeHtml(listing.image)}">
+  <meta name="twitter:image" content="${escapeHtml(heroPhoto.galleryUrl)}">
 
   <!-- JSON-LD Structured Data -->
   <script type="application/ld+json">
@@ -133,7 +351,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
     <div class="container header-inner">
       <a href="/" class="site-logo" aria-label="Amberly Plyler Realty - Home">
         <span class="logo-name">AMBERLY PLYLER</span>
-        <span class="logo-sub">REALTOR® · Century 21 Judge Fite Company</span>
+        <span class="logo-sub">Real Estate Salesperson · Century 21 Judge Fite Company</span>
       </a>
 
       <nav class="desktop-nav" aria-label="Main Navigation">
@@ -165,7 +383,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
       <div class="drawer-header">
         <div class="site-logo">
           <span class="logo-name">AMBERLY PLYLER</span>
-          <span class="logo-sub">REALTOR® · C21 Judge Fite</span>
+          <span class="logo-sub">Real Estate Salesperson · C21 Judge Fite</span>
         </div>
         <button type="button" class="drawer-close btn-sm" aria-label="Close navigation menu">✕</button>
       </div>
@@ -205,8 +423,10 @@ ${JSON.stringify(residenceSchema, null, 2)}
         <div class="hero-depth-inner">
           <img
             class="hero-depth-image"
-            src="${escapeHtml(listing.image)}"
+            src="${escapeHtml(heroPhoto.fullUrl || heroPhoto.galleryUrl)}"
             alt="Exterior view of ${escapeHtml(listing.address)} in ${escapeHtml(listing.city)}, Texas"
+            width="${heroPhoto.width || 1200}"
+            height="${heroPhoto.height || 800}"
             referrerpolicy="no-referrer"
             loading="eager"
             fetchpriority="high"
@@ -226,10 +446,10 @@ ${JSON.stringify(residenceSchema, null, 2)}
       <div class="hero-caption-bar">
         <span class="hero-caption-text">
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-          Photo: listing gallery image via Century 21
+          Photo ${heroIndex + 1} of ${totalPhotos} via Century 21
         </span>
         <a href="${escapeHtml(listing.c21Link)}" target="_blank" rel="noopener noreferrer" class="hero-c21-link">
-          <span>View full listing and gallery on Century 21</span>
+          <span>View full listing sheet on Century 21</span>
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </a>
       </div>
@@ -238,53 +458,100 @@ ${JSON.stringify(residenceSchema, null, 2)}
       <div class="listing-detail-layout">
         <!-- Left Column: Specs & Embedded Calculator -->
         <div class="listing-main-content">
-          <div class="eyebrow">${escapeHtml(listing.category)}</div>
+          <div class="eyebrow">${escapeHtml(listing.propertyType || listing.category || 'Residential')}</div>
           <h1 style="margin-bottom: var(--space-xs);">${escapeHtml(listing.address)}</h1>
           <p class="text-lead text-muted" style="margin-bottom: var(--space-lg);">
-            ${escapeHtml(listing.city)}, Texas ${escapeHtml(listing.zip)} · Parker County
+            ${escapeHtml(listing.city)}, ${escapeHtml(listing.state)} ${escapeHtml(listing.zip)} · ${escapeHtml(listing.county)}
           </p>
 
-          ${badgesHtml.length > 0 ? `<div style="display:flex; gap:0.5rem; margin-bottom:var(--space-lg);">${badgesHtml.join('')}</div>` : ''}
+          ${badgesHtml.length > 0 ? `<div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:var(--space-lg);">${badgesHtml.join('')}</div>` : ''}
+
+          <!-- Photo Gallery Preview Section -->
+          <section class="gallery-section" aria-label="Property Gallery Preview">
+            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:var(--space-xs); flex-wrap:wrap; gap:0.5rem;">
+              <h2 style="font-size: 1.45rem; margin:0;">Property Photos (${totalPhotos})</h2>
+              <button type="button" class="btn btn-outline btn-sm view-all-photos-btn">View All ${totalPhotos} Photos</button>
+            </div>
+            <p class="text-sm text-muted">Click any image to launch the full-screen photo gallery.</p>
+            <div class="gallery-grid">
+              ${galleryItemsHtml}
+            </div>
+          </section>
 
           <!-- Verified Property Specifications Table -->
-          <h2 style="font-size: 1.45rem; margin-top: var(--space-xl); margin-bottom: var(--space-xs);">Property Summary</h2>
+          <h2 style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-xs);">Property Summary</h2>
           <table class="listing-specs-table">
             <tbody>
               ${listing.status ? `<tr><th scope="row">Status</th><td><span class="badge badge-active">${escapeHtml(listing.status)}</span></td></tr>` : ''}
               <tr>
-                <th scope="row">Property Type</th>
-                <td>${escapeHtml(listing.category)}</td>
+                <th scope="row">Offering Price</th>
+                <td class="tabular-nums" style="font-weight:700; color:var(--color-accent-warm);">
+                  ${escapeHtml(listing.priceFormatted)}
+                  ${listing.priceReduced ? `<span style="font-size:0.85rem; font-weight:normal; color:var(--color-ink-muted); margin-left:0.5rem;">(Original: ${escapeHtml(listing.originalPriceFormatted)})</span>` : ''}
+                </td>
               </tr>
               <tr>
-                <th scope="row">Offering Price</th>
-                <td class="tabular-nums" style="font-weight:700; color:var(--color-accent-warm);">${escapeHtml(listing.priceFormatted)}</td>
+                <th scope="row">MLS Number</th>
+                <td class="tabular-nums">${escapeHtml(listing.mlsNumber || '—')}</td>
+              </tr>
+              <tr>
+                <th scope="row">Bedrooms</th>
+                <td>${listing.bedrooms ? `${listing.bedrooms} Beds` : '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Bathrooms</th>
+                <td>${listing.bathrooms ? `${listing.bathrooms} Baths (${listing.bathsFull || 0} Full${listing.bathsHalf ? `, ${listing.bathsHalf} Half` : ''})` : '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Living Area</th>
+                <td class="tabular-nums">${listing.sqft ? `${listing.sqft.toLocaleString()} sq ft` : '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Lot Size</th>
+                <td>${listing.lotAcreage ? `${listing.lotAcreage} ${Number(listing.lotAcreage) === 1 ? 'Acre' : 'Acres'}` : ''}${listing.lotSqft ? ` (${listing.lotSqft.toLocaleString()} sq ft)` : (listing.lotAcreage ? '' : '—')}</td>
+              </tr>
+              <tr>
+                <th scope="row">Year Built</th>
+                <td class="tabular-nums">${listing.yearBuilt || '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Garage Spaces</th>
+                <td>${listing.garageSpaces ? `${listing.garageSpaces}-Car Garage` : 'None / Not Specified'}</td>
+              </tr>
+              <tr>
+                <th scope="row">HOA Dues</th>
+                <td>${listing.hoaFee > 0 ? `$${listing.hoaFee.toLocaleString()} / Annually` : 'None'}</td>
+              </tr>
+              <tr>
+                <th scope="row">School District</th>
+                <td>${listing.schoolDistrict ? `${escapeHtml(listing.schoolDistrict)}${listing.elementarySchool ? ` · ${escapeHtml(listing.elementarySchool)} Elementary` : ''}` : '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Subdivision</th>
+                <td>${escapeHtml(listing.subdivision || '—')}</td>
               </tr>
               <tr>
                 <th scope="row">Location</th>
                 <td>${escapeHtml(listing.address)}, ${escapeHtml(listing.city)}, ${escapeHtml(listing.state)} ${escapeHtml(listing.zip)}</td>
               </tr>
-              <tr>
-                <th scope="row">MLS Verification</th>
-                <td>
-                  <a href="${escapeHtml(listing.c21Link)}" target="_blank" rel="noopener noreferrer" style="color:var(--color-accent); text-decoration:underline; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
-                    View Official Century 21 Property Sheet
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                  </a>
-                </td>
-              </tr>
             </tbody>
           </table>
 
-          <!-- Content Policy Note regarding missing fields -->
-          <div style="background-color:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:1.25rem; margin-bottom:var(--space-2xl);">
-            <h3 style="font-size:1.1rem; margin-bottom:0.35rem; color:var(--color-ink);">Interested in Detailed Property Specifications or Private Showing?</h3>
-            <p class="text-sm text-muted" style="margin-bottom:0.75rem;">
-              Complete property specifications, boundary surveys, and private viewing times are coordinated directly with Amberly Plyler.
-            </p>
-            <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
-              <a href="/contact.html?property=${encodeURIComponent(listing.address)}" class="btn btn-primary btn-sm">Request Private Showing</a>
-              <button type="button" class="btn btn-outline btn-sm" data-copy-text="${escapeHtml(listing.address)}, ${escapeHtml(listing.city)} TX (${listing.priceFormatted})" data-copy-label="Property address copied!">Copy Address</button>
-            </div>
+          ${priceHistoryHtml}
+
+          <!-- Narrative Description -->
+          <h2 style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-md);">About This Property</h2>
+          <div style="font-size: 1.05rem; color: var(--color-ink); margin-bottom: var(--space-xl);">
+            ${descParagraphs}
+          </div>
+
+          ${featuresHtml}
+
+          <!-- NTREIS Attribution & Regulatory Disclosures -->
+          <div class="mls-attribution-box" style="margin-top: var(--space-2xl); padding: var(--space-md); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 0.82rem; color: var(--color-ink-muted); line-height: 1.55;">
+            <p style="font-weight: 700; margin-bottom: 0.35rem; color: var(--color-ink);">${escapeHtml(listing.attribution.credit)}</p>
+            <p style="margin-bottom: 0.25rem;">MLS #: <strong>${escapeHtml(listing.mlsNumber)}</strong></p>
+            <p style="margin-bottom: 0;">${escapeHtml(listing.attribution.disclaimer)}</p>
           </div>
 
           <!-- Embedded Payment Estimator -->
@@ -313,8 +580,8 @@ ${JSON.stringify(residenceSchema, null, 2)}
               <!-- Down Payment Input -->
               <div class="form-group">
                 <label for="calc-down-text" class="form-label">
-                  <span>Down Payment</span>
-                  <span id="calc-down-display" class="tabular-nums" style="font-weight:700; color:var(--color-accent);">$99,980</span>
+                  <span>Down Payment (20%)</span>
+                  <span id="calc-down-display" class="tabular-nums" style="font-weight:700; color:var(--color-accent);">$${downPaymentAmount}</span>
                 </label>
                 <div class="form-input-affix-wrapper">
                   <input type="number" id="calc-down-text" class="form-input form-input-with-suffix tabular-nums" value="20" min="0" max="100" step="1">
@@ -389,7 +656,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
               </div>
 
               <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:var(--color-ink-muted);">
-                <span>P&I: <strong id="calc-out-pi" class="tabular-nums" style="color:var(--color-ink);">$0</strong></span>
+                <span>P&amp;I: <strong id="calc-out-pi" class="tabular-nums" style="color:var(--color-ink);">$0</strong></span>
                 <span>Taxes: <strong id="calc-out-tax" class="tabular-nums" style="color:var(--color-ink);">$0</strong></span>
                 <span>Insurance: <strong id="calc-out-ins" class="tabular-nums" style="color:var(--color-ink);">$0</strong></span>
               </div>
@@ -407,10 +674,10 @@ ${JSON.stringify(residenceSchema, null, 2)}
         <!-- Right Column: Sticky Showing Inquiry Card -->
         <aside class="showing-card" aria-label="Showing Inquiry Card">
           <div class="showing-agent-info">
-            <img src="/src/assets/images/amberly-headshot-placeholder.svg" alt="Amberly Plyler Monogram Avatar" class="showing-agent-avatar" width="60" height="60">
+            <img src="/src/assets/images/amberly-plyler.webp" alt="Amberly Plyler, Real Estate Salesperson" class="showing-agent-avatar" width="60" height="60" style="object-fit:cover;">
             <div>
               <div style="font-family:var(--font-display); font-size:1.15rem; font-weight:700; color:var(--color-ink);">Amberly Plyler</div>
-              <div style="font-size:0.8rem; font-weight:600; color:var(--color-accent); text-transform:uppercase; letter-spacing:0.06em;">REALTOR®</div>
+              <div style="font-size:0.8rem; font-weight:600; color:var(--color-accent); text-transform:uppercase; letter-spacing:0.06em;">Real Estate Salesperson</div>
               <div style="font-size:0.75rem; color:var(--color-ink-muted);">Century 21 Judge Fite Company</div>
             </div>
           </div>
@@ -438,12 +705,31 @@ ${JSON.stringify(residenceSchema, null, 2)}
 
           <div style="font-size:0.8rem; color:var(--color-ink-muted); line-height:1.45; border-top:1px solid var(--color-border); padding-top:var(--space-md);">
             <strong>Office:</strong> 1880 Santa Fe Drive, Suite 100, Weatherford, TX 76086.<br>
-            Licensed Texas REALTOR® affiliated with Century 21 Judge Fite Company.
+            Real Estate Salesperson affiliated with Century 21 Judge Fite Company.<br>
+            <span style="font-weight:600; color:var(--color-accent);">Licensed in TX: 0844490</span>
           </div>
         </aside>
       </div>
     </div>
   </main>
+
+  <!-- Photo Gallery Accessible Lightbox Dialog -->
+  <dialog id="gallery-lightbox" class="lightbox-dialog" aria-label="Property Photo Gallery" data-address="${escapeHtml(listing.address)}">
+    <button type="button" class="lightbox-close" aria-label="Close photo gallery">✕</button>
+    <button type="button" class="lightbox-nav-btn lightbox-prev" aria-label="Previous photo">‹</button>
+    <button type="button" class="lightbox-nav-btn lightbox-next" aria-label="Next photo">›</button>
+    <div class="lightbox-content-wrap">
+      <div class="lightbox-img-container">
+        <img id="lightbox-img" src="${escapeHtml(heroPhoto.fullUrl || heroPhoto.galleryUrl)}" alt="${escapeHtml(listing.address)} - Photo 1 of ${totalPhotos}" width="${heroPhoto.width || 1200}" height="${heroPhoto.height || 800}">
+      </div>
+      <div id="lightbox-counter" class="lightbox-counter" aria-live="polite">Photo 1 of ${totalPhotos}</div>
+    </div>
+  </dialog>
+
+  <!-- Embedded Gallery Data for Lightbox -->
+  <script id="gallery-data" type="application/json">
+${JSON.stringify(listing.photos)}
+  </script>
 
   <!-- Sticky Mobile Action Bar -->
   <aside class="mobile-action-bar" aria-label="Quick Actions">
@@ -466,10 +752,10 @@ ${JSON.stringify(residenceSchema, null, 2)}
         <div class="footer-brand">
           <div class="site-logo">
             <span class="logo-name">AMBERLY PLYLER</span>
-            <span class="logo-sub">Century 21 Judge Fite Company</span>
+            <span class="logo-sub">Real Estate Salesperson · Century 21 Judge Fite Company</span>
           </div>
           <p>
-            Serving Weatherford, Aledo, Benbrook, and Parker County with heart and trusted guidance. Former caregiver turned REALTOR®, dedicated to protecting your family's dreams.
+            Serving Weatherford, Aledo, Benbrook, and Parker County with heart and trusted guidance. Former caregiver turned Real Estate Salesperson, dedicated to protecting your family's dreams.
           </p>
         </div>
 
@@ -522,14 +808,13 @@ ${JSON.stringify(residenceSchema, null, 2)}
           <span>·</span>
           <span>Century 21 Judge Fite Company Brokerage Attribution</span>
           <span>·</span>
-          <!-- TREC License #[Pending] per docs/PLACEHOLDERS.md -->
-          <span>Licensed Texas REALTOR®</span>
+          <span>Licensed in TX: 0844490</span>
         </div>
 
         <div class="footer-legal-links">
-          <a href="https://www.trec.texas.gov/sites/default/files/pdf-forms/IABS%201-0.pdf" target="_blank" rel="noopener noreferrer">Texas Real Estate Commission Information About Brokerage Services</a>
+          <a href="https://drive.google.com/file/d/1KpQQNBFUzA9-Snl8BdVpEzfHjuEf2i9V/view?usp=sharing" target="_blank" rel="noopener noreferrer">Texas Real Estate Commission Information About Brokerage Services</a>
           <span>·</span>
-          <a href="https://www.trec.texas.gov/forms/consumer-protection-notice" target="_blank" rel="noopener noreferrer">TREC Consumer Protection Notice</a>
+          <a href="https://www.trec.texas.gov/sites/default/files/pdf-forms/CN%201-5_0.pdf" target="_blank" rel="noopener noreferrer">TREC Consumer Protection Notice</a>
         </div>
       </div>
     </div>
@@ -541,6 +826,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
 `;
 }
 
+// 2. Generate static listing detail pages
 for (const listing of listings) {
   const dirPath = path.join(rootDir, 'listings', listing.slug);
   fs.mkdirSync(dirPath, { recursive: true });
@@ -550,4 +836,50 @@ for (const listing of listings) {
   console.log(`✅ Generated: /listings/${listing.slug}/index.html`);
 }
 
-console.log('✨ All static listing pages built successfully.');
+// 3. Inject active listing cards into index.html and listings.html
+const listingCardsHtml = listings.map(renderListingCard).join('\n\n');
+const portfolioStatsHtml = renderPortfolioStats(listings);
+
+// Inject into index.html
+if (fs.existsSync(indexPath)) {
+  let indexContent = fs.readFileSync(indexPath, 'utf8');
+
+  // Inject featured listings
+  const featuredRegex = /<!-- INJECT:FEATURED_LISTINGS_START -->[\s\S]*?<!-- INJECT:FEATURED_LISTINGS_END -->/;
+  if (featuredRegex.test(indexContent)) {
+    indexContent = indexContent.replace(
+      featuredRegex,
+      `<!-- INJECT:FEATURED_LISTINGS_START -->\n${listingCardsHtml}\n          <!-- INJECT:FEATURED_LISTINGS_END -->`
+    );
+  }
+
+  // Inject portfolio stats
+  const statsRegex = /<!-- INJECT:PORTFOLIO_STATS_START -->[\s\S]*?<!-- INJECT:PORTFOLIO_STATS_END -->/;
+  if (statsRegex.test(indexContent)) {
+    indexContent = indexContent.replace(
+      statsRegex,
+      `<!-- INJECT:PORTFOLIO_STATS_START -->\n${portfolioStatsHtml}\n        <!-- INJECT:PORTFOLIO_STATS_END -->`
+    );
+  }
+
+  fs.writeFileSync(indexPath, indexContent, 'utf8');
+  console.log(`✅ Injected active listings and live stats into index.html`);
+}
+
+// Inject into listings.html
+if (fs.existsSync(listingsCatalogPath)) {
+  let catalogContent = fs.readFileSync(listingsCatalogPath, 'utf8');
+
+  const catalogRegex = /<!-- INJECT:CATALOG_GRID_START -->[\s\S]*?<!-- INJECT:CATALOG_GRID_END -->/;
+  if (catalogRegex.test(catalogContent)) {
+    catalogContent = catalogContent.replace(
+      catalogRegex,
+      `<!-- INJECT:CATALOG_GRID_START -->\n${listingCardsHtml}\n        <!-- INJECT:CATALOG_GRID_END -->`
+    );
+  }
+
+  fs.writeFileSync(listingsCatalogPath, catalogContent, 'utf8');
+  console.log(`✅ Injected active listings catalog into listings.html`);
+}
+
+console.log('✨ All static listing pages and injected templates built successfully.');

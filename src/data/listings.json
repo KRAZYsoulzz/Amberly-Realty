@@ -1,40 +1,1316 @@
 [
   {
     "id": "219105104",
+    "mlsNumber": "21102922",
     "slug": "7101-horseshoe-bend-trail",
     "address": "7101 Horseshoe Bend Trail",
     "city": "Weatherford",
     "state": "TX",
     "zip": "76087",
-    "price": 499900,
-    "priceFormatted": "$499,900",
-    "category": "Residential",
-    "status": null,
-    "image": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg",
+    "county": "Parker County",
+    "price": 399900,
+    "priceFormatted": "$399,900",
+    "originalPrice": 575000,
+    "originalPriceFormatted": "$575,000",
+    "priceReduced": true,
+    "priceDropAmount": 175100,
+    "status": "Active",
+    "propertyType": "Residential",
+    "bedrooms": 4,
+    "bathrooms": 2,
+    "bathsFull": 2,
+    "bathsHalf": 0,
+    "sqft": 2500,
+    "lotSqft": 43560,
+    "lotAcreage": "1",
+    "yearBuilt": 1972,
+    "garageSpaces": 2,
+    "hoaFee": 0,
+    "subdivision": "Horseshoe Bend",
+    "schoolDistrict": "Weatherford Isd",
+    "elementarySchool": "Wright",
+    "location": {
+      "latitude": 32.5756203,
+      "longitude": -97.8675472
+    },
+    "description": "Escape to your own private haven in this 4-bedroom, 2-bath log cabin nestled on an acre of peaceful riverfront property. Steeped in character, this home is a rare blend of timeless craftsmanship and tranquil living.\n\nStep inside to find warm wood tones, open beams, and an inviting layout that tells a story in every corner.  The family room area is perfect for gathering by the fireplace, while the large windows frame sweeping views of the river.\n\nEnjoy coffee on the covered back patio as the morning sun dances across the water—or unwind in the evening listening to the gentle flow of the river. With plenty of space outdoors for entertaining, gardening, or simply soaking in the serenity, this property feels like a world away yet remains conveniently close to town.\n\nWhether you’re dreaming of a full-time residence, vacation getaway, or income-producing retreat, this cabin offers the perfect mix of rustic comfort and natural beauty.\n\nSeller has updated septic system on 1-13-2026",
+    "features": [
+      {
+        "category": "Utilities",
+        "items": [
+          "Asphalt",
+          "Septic"
+        ]
+      },
+      {
+        "category": "Lot Features",
+        "items": [
+          "Acreage",
+          "Lrg. Backyard Grass",
+          "Cleared",
+          "Few Trees",
+          "Waterfront"
+        ]
+      },
+      {
+        "category": "Occupied By",
+        "items": [
+          "Owner"
+        ]
+      },
+      {
+        "category": "Interior Features",
+        "items": [
+          "Cable Tv Available",
+          "Multiple Staircases",
+          "Loft",
+          "Dishwasher",
+          "Refrigerator",
+          "Washer",
+          "Dryer",
+          "Electric Cooktop",
+          "Vaulted Ceiling(s)",
+          "Laundry: Electric Dryer Hookup",
+          "Laundry: Washer Hookup",
+          "Eat-In Kitchen",
+          "Granite Counters",
+          "Natural Woodwork",
+          "Laundry: Dryer Hookup"
+        ]
+      },
+      {
+        "category": "Fireplace Information",
+        "items": [
+          "2",
+          "Family Room"
+        ]
+      },
+      {
+        "category": "Flooring",
+        "items": [
+          "Ceramic Tile",
+          "Laminate"
+        ]
+      },
+      {
+        "category": "Foundation Information",
+        "items": [
+          "Slab"
+        ]
+      },
+      {
+        "category": "Number Of Stories",
+        "items": [
+          "2"
+        ]
+      },
+      {
+        "category": "Roof Description",
+        "items": [
+          "Metal"
+        ]
+      },
+      {
+        "category": "Construction Information",
+        "items": [
+          "Log"
+        ]
+      },
+      {
+        "category": "Terms Information",
+        "items": [
+          "Conventional",
+          "Cash",
+          "Fha",
+          "Va Loan"
+        ]
+      },
+      {
+        "category": "Parking Description",
+        "items": [
+          "Covered",
+          "Garage",
+          "Concrete",
+          "Boat"
+        ]
+      },
+      {
+        "category": "Building Style",
+        "items": [
+          "Early American"
+        ]
+      },
+      {
+        "category": "Heating Description",
+        "items": [
+          "Central",
+          "Electric",
+          "Central Air",
+          "Ceiling Fan(s)"
+        ]
+      },
+      {
+        "category": "Features Information",
+        "items": [
+          "Covered Patio/Porch",
+          "Patio / Porch: Covered",
+          "Community Features: Club House",
+          "Community Features: Golf",
+          "Patio / Porch: Deck",
+          "Community Features: Airport/Runway",
+          "Community Features: Restaurant"
+        ]
+      },
+      {
+        "category": "Waterfront Information",
+        "items": [
+          "River Front"
+        ]
+      },
+      {
+        "category": "Garage Description",
+        "items": [
+          "Garage"
+        ]
+      },
+      {
+        "category": "Showing Instructions",
+        "items": [
+          "1 Hour Notice -&#X0d;\nContact Homeowner"
+        ]
+      }
+    ],
+    "priceHistory": [
+      {
+        "date": "2026-10-20T15:17:59.000-07:00",
+        "price": 399900
+      },
+      {
+        "date": "2026-10-01T14:29:20.000-07:00",
+        "price": 430000
+      },
+      {
+        "date": "2026-09-01T09:19:50.000-07:00",
+        "price": 435000
+      },
+      {
+        "date": "2026-08-01T09:09:00.000-07:00",
+        "price": 440000
+      },
+      {
+        "date": "2026-07-01T10:02:15.000-07:00",
+        "price": 445000
+      },
+      {
+        "date": "2026-05-01T06:24:20.000-07:00",
+        "price": 450000
+      },
+      {
+        "date": "2026-04-15T06:40:05.000-07:00",
+        "price": 474000
+      },
+      {
+        "date": "2026-03-02T10:12:24.000-08:00",
+        "price": 475000
+      },
+      {
+        "date": "2025-11-16T10:35:05.000-08:00",
+        "price": 499900
+      },
+      {
+        "date": "2025-11-04T10:10:26.000-08:00",
+        "price": 575000
+      }
+    ],
+    "heroIndex": 7,
+    "photos": [
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_4_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_4_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/1_4_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/1_4_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/1_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/2_4_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/2_4_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/2_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/3_4_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/3_4_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/3_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/4_4_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/4_4_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/4_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/5_4_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/5_4_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/5_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/6_4_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/6_4_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/6_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/7_4_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/7_4_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/7_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/8_4_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/8_4_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/8_4_thumb.jpg",
+        "width": 1024,
+        "height": 767
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/9_4_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/9_4_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/9_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/10_4_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/10_4_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/10_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/11_4_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/11_4_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/11_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/12_4_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/12_4_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/12_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/13_4_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/13_4_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/13_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/14_4_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/14_4_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/14_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/15_4_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/15_4_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/15_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/16_4_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/16_4_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/16_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/17_4_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/17_4_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/17_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/18_4_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/18_4_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/18_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/19_4_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/19_4_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/19_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/20_4_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/20_4_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/20_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/21_4_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/21_4_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/21_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/22_4_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/22_4_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/22_4_thumb.jpg",
+        "width": 1024,
+        "height": 683
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/23_4_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/23_4_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/23_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/24_4_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/24_4_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/24_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/25_4_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/25_4_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/25_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/26_4_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/26_4_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/26_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/27_4_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/27_4_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/27_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/28_4_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/28_4_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/28_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/29_4_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/29_4_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/29_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/30_4_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/30_4_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/30_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/31_4_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/31_4_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/31_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/32_4_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/32_4_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/32_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/33_4_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/33_4_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/33_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/34_4_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/34_4_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/34_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/35_4_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/35_4_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/35_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/36_4_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/36_4_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/36_4_thumb.jpg",
+        "width": 1022,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/37_4_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/37_4_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/37_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/38_4_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/38_4_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/38_4_thumb.jpg",
+        "width": 1022,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/39_4_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/39_4_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/39_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      }
+    ],
+    "image": "https://i7.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/7_4_gallery.jpg",
     "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Weatherford/7101-Horseshoe-Bend-Trail-76087/219105104",
-    "beds": null,
-    "baths": null,
-    "sqft": null,
-    "description": null,
-    "features": []
+    "c21Url": "https://amberlyplyler.sites.c21.homes/listing/TX/Weatherford/7101-Horseshoe-Bend-Trail-76087/219105104",
+    "category": "Residential",
+    "beds": 4,
+    "baths": 2,
+    "attribution": {
+      "listingAgent": "Amberly Plyler",
+      "listingOffice": "Century 21 Judge Fite Company",
+      "credit": "NTREIS / Listed By: Amberly Plyler, Century 21 Judge Fite Company",
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 12:47"
+    }
   },
   {
-    "id": "221744303",
-    "slug": "112-del-rio-avenue",
-    "address": "112 Del Rio Avenue",
-    "city": "Benbrook",
+    "id": "227294824",
+    "mlsNumber": "21256648",
+    "slug": "2856-fox-trail-lane",
+    "address": "2856 Fox Trail Lane",
+    "city": "Fort Worth",
     "state": "TX",
-    "zip": "76126",
-    "price": 299900,
-    "priceFormatted": "$299,900",
+    "zip": "76108",
+    "county": "Tarrant County",
+    "price": 339000,
+    "priceFormatted": "$339,000",
+    "originalPrice": 349000,
+    "originalPriceFormatted": "$349,000",
+    "priceReduced": true,
+    "priceDropAmount": 10000,
+    "status": "Active",
+    "propertyType": "Residential",
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "bathsFull": 2,
+    "bathsHalf": 0,
+    "sqft": 1924,
+    "lotSqft": 5750,
+    "lotAcreage": "0.13",
+    "yearBuilt": 2022,
+    "garageSpaces": 2,
+    "hoaFee": 500,
+    "subdivision": "Palmilla Springs",
+    "schoolDistrict": "Fort Worth Isd",
+    "elementarySchool": "Waverlypar",
+    "location": {
+      "latitude": 32.731528,
+      "longitude": -97.5206049
+    },
+    "description": "**SELLER OFFERING $5000 TOWARDS CLOSING COST. This stunning single-story home blends modern design with everyday comfort. Featuring 3 bedrooms and 2 bathrooms, this residence sits in a sought-after neighborhood within the Fort Worth Independent School District. Step inside to find a bright, open-concept layout with stylish wood-look flooring throughout the main living areas. The beautiful kitchen is the heart of the home, complete with large island with seating and ample cabinet space. Perfect for entertaining, the kitchen flows seamlessly into the dining and living areas. The private owner’s suite offers a peaceful retreat with an ensuite bathroom and walk-in closet, the other additional bedrooms provide flexibility for family, guests, or a home office. Outdoors, enjoy a spacious backyard with a covered patio, ideal for relaxing or hosting BBQs. The fenced yard provides plenty of room for kids, pets, or future landscaping projects. Additional highlights include a two-car garage, energy-efficient features, and a prime location with easy access to major highways, shopping, dining, and entertainment.",
+    "features": [
+      {
+        "category": "Utilities",
+        "items": [
+          "City Sewer",
+          "City Water"
+        ]
+      },
+      {
+        "category": "Occupied By",
+        "items": [
+          "Owner"
+        ]
+      },
+      {
+        "category": "Roof Description",
+        "items": [
+          "Composition"
+        ]
+      },
+      {
+        "category": "Flooring",
+        "items": [
+          "Carpet",
+          "Tile"
+        ]
+      },
+      {
+        "category": "Number Of Stories",
+        "items": [
+          "1"
+        ]
+      },
+      {
+        "category": "Construction Information",
+        "items": [
+          "Brick"
+        ]
+      },
+      {
+        "category": "Fireplace Information",
+        "items": [
+          "0"
+        ]
+      },
+      {
+        "category": "Foundation Information",
+        "items": [
+          "Slab"
+        ]
+      },
+      {
+        "category": "Showing Instructions",
+        "items": [
+          "Please Remove Shoes",
+          "Turn Off All Lights",
+          "Lock Doors Behind You",
+          "And Be Courteous As the Family Lives In the Home."
+        ]
+      },
+      {
+        "category": "Terms Information",
+        "items": [
+          "Conventional",
+          "Cash",
+          "Fha",
+          "Va Loan"
+        ]
+      },
+      {
+        "category": "Interior Features",
+        "items": [
+          "Dishwasher",
+          "Electric Range",
+          "Laundry: Washer Hookup",
+          "Pantry",
+          "Open Floorplan",
+          "Eat-In Kitchen",
+          "Kitchen Island",
+          "Walk-In Closet(s)",
+          "Double Vanity",
+          "Laundry: Dryer Hookup"
+        ]
+      },
+      {
+        "category": "Lot Features",
+        "items": [
+          "Cleared"
+        ]
+      },
+      {
+        "category": "Heating Description",
+        "items": [
+          "Electric"
+        ]
+      },
+      {
+        "category": "Features Information",
+        "items": [
+          "Patio / Porch: Covered",
+          "Community Features: Park",
+          "Assoc. Inclusions: Maintenance Grounds",
+          "Fencing: Wood",
+          "Fencing: Fenced"
+        ]
+      },
+      {
+        "category": "Parking Description",
+        "items": [
+          "Concrete"
+        ]
+      }
+    ],
+    "priceHistory": [
+      {
+        "date": "2026-08-05T07:47:40.000-07:00",
+        "price": 339000
+      },
+      {
+        "date": "2026-07-01T08:42:58.000-07:00",
+        "price": 344000
+      },
+      {
+        "date": "2026-05-08T10:17:52.000-07:00",
+        "price": 349000
+      }
+    ],
+    "heroIndex": 16,
+    "photos": [
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/0_4_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/0_4_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/0_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/1_4_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/1_4_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/1_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/2_4_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/2_4_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/2_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/3_4_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/3_4_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/3_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/4_4_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/4_4_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/4_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/5_4_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/5_4_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/5_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/6_4_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/6_4_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/6_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/7_4_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/7_4_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/7_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/8_4_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/8_4_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/8_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/9_4_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/9_4_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/9_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/10_4_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/10_4_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/10_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/11_4_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/11_4_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/11_4_thumb.jpg",
+        "width": 1024,
+        "height": 683
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/12_4_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/12_4_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/12_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/13_4_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/13_4_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/13_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/14_4_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/14_4_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/14_4_thumb.jpg",
+        "width": 1024,
+        "height": 683
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/15_4_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/15_4_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/15_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/16_4_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/16_4_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/16_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/17_4_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/17_4_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/17_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/18_4_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/18_4_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/18_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/19_4_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/19_4_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/19_4_thumb.jpg",
+        "width": 1024,
+        "height": 683
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/20_4_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/20_4_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/20_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/21_4_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/21_4_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/21_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/22_4_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/22_4_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/22_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/23_4_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/23_4_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/23_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/24_4_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/24_4_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/24_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/25_4_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/25_4_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/25_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/26_4_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/26_4_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/26_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/27_4_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/27_4_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/27_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/28_4_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/28_4_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/28_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/29_4_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/29_4_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/29_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/30_4_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/30_4_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/30_4_thumb.jpg",
+        "width": 1024,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/31_4_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/31_4_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/31_4_thumb.jpg",
+        "width": 1022,
+        "height": 768
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/32_4_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/32_4_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/32_4_thumb.jpg",
+        "width": 1024,
+        "height": 681
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/33_4_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/33_4_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/33_4_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      }
+    ],
+    "image": "https://i9.moxi.onl/img-pr-002272/ntr/ddd34bee81406c90b3a99181b134b27cf3907776/16_4_gallery.jpg",
+    "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Fort-Worth/2856-Fox-Trail-Lane-76108/227294824",
+    "c21Url": "https://amberlyplyler.sites.c21.homes/listing/TX/Fort-Worth/2856-Fox-Trail-Lane-76108/227294824",
     "category": "Residential",
-    "status": null,
-    "image": "https://i10.moxi.onl/img-pr-002217/ntr/249d7a9d72bb0b31a3ec79528302461422c727cb/0_2_gallery.jpg",
-    "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Benbrook/112-Del-Rio-Avenue-a-Amp-B-76126/221744303",
-    "beds": null,
-    "baths": null,
-    "sqft": null,
-    "description": null,
-    "features": []
+    "beds": 3,
+    "baths": 2,
+    "attribution": {
+      "listingAgent": "Amberly Plyler",
+      "listingOffice": "Century 21 Judge Fite Company",
+      "credit": "NTREIS / Listed By: Amberly Plyler, Century 21 Judge Fite Company",
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 12:47"
+    }
+  },
+  {
+    "id": "229137409",
+    "mlsNumber": "21293155",
+    "slug": "605-28th-avenue",
+    "address": "605 28th Avenue",
+    "city": "Mineral Wells",
+    "state": "TX",
+    "zip": "76067",
+    "county": "Palo Pinto County",
+    "price": 265000,
+    "priceFormatted": "$265,000",
+    "originalPrice": 275000,
+    "originalPriceFormatted": "$275,000",
+    "priceReduced": true,
+    "priceDropAmount": 10000,
+    "status": "Active",
+    "propertyType": "Residential",
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "bathsFull": 2,
+    "bathsHalf": 0,
+    "sqft": 1600,
+    "lotSqft": 7797,
+    "lotAcreage": "0.18",
+    "yearBuilt": 1965,
+    "garageSpaces": 2,
+    "hoaFee": 0,
+    "subdivision": "La Grand",
+    "schoolDistrict": "Mineral Wells Isd",
+    "elementarySchool": "Travis",
+    "location": {
+      "latitude": 32.8065844,
+      "longitude": -98.0848132
+    },
+    "description": "SELLER OFFERING UP TO $2500 IN CLOSING COST. Fresh, clean, and move-in ready! This light-filled 3-bedroom, 2-bath home offers the perfect blend of style, functionality, and efficiency. Updates include gray eng wood flooring throughout, solid-surface countertops, black hardware and fixtures, upscale bathroom finishes, and abundant built-in storage. Matching kitchen applicance convey with the home! A dedicated private office space provides the ideal setting for remote work, online meetings, or creative projects. Enjoy added value with a new metal roof installed June 1, 2026, and solar panels that will be paid off at closing, giving the new owner the opportunity to benefit from lower utility costs without a monthly solar payment. Step outside to a large backyard with plenty of room for gardening, entertaining, recreation, or simply relaxing. With modern updates, flexible living spaces, and energy-conscious improvements, this Mineral Wells home is ready for its next chapter.",
+    "features": [
+      {
+        "category": "Utilities",
+        "items": [
+          "City Sewer",
+          "City Water"
+        ]
+      },
+      {
+        "category": "Number Of Stories",
+        "items": [
+          "1"
+        ]
+      },
+      {
+        "category": "Fireplace Information",
+        "items": [
+          "0"
+        ]
+      },
+      {
+        "category": "Interior Features",
+        "items": [
+          "High Speed Internet Available",
+          "Dishwasher",
+          "Gas Water Heater",
+          "Refrigerator",
+          "Electric Range",
+          "Eat-In Kitchen",
+          "Built-In Features"
+        ]
+      },
+      {
+        "category": "Roof Description",
+        "items": [
+          "Metal"
+        ]
+      },
+      {
+        "category": "Terms Information",
+        "items": [
+          "Conventional",
+          "Cash",
+          "Fha",
+          "Va Assumable"
+        ]
+      },
+      {
+        "category": "Heating Description",
+        "items": [
+          "Central",
+          "Electric",
+          "Central Air"
+        ]
+      },
+      {
+        "category": "Energy Features",
+        "items": [
+          "Solar"
+        ]
+      },
+      {
+        "category": "Parking Description",
+        "items": [
+          "Garage Faces Front",
+          "Driveway"
+        ]
+      },
+      {
+        "category": "Garage Description",
+        "items": [
+          "Garage Faces Front"
+        ]
+      },
+      {
+        "category": "Showing Instructions",
+        "items": [
+          "Appt Required. 2 Hour Notice Preferred."
+        ]
+      },
+      {
+        "category": "Flooring",
+        "items": [
+          "Engineered Wood"
+        ]
+      }
+    ],
+    "priceHistory": [
+      {
+        "date": "2026-09-04T09:24:43.000-07:00",
+        "price": 265000
+      },
+      {
+        "date": "2026-06-11T17:16:52.000-07:00",
+        "price": 275000
+      }
+    ],
+    "heroIndex": 9,
+    "photos": [
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/0_3_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/0_3_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/0_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/1_3_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/1_3_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/1_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/2_3_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/2_3_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/2_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/3_3_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/3_3_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/3_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/4_3_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/4_3_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/4_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/5_3_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/5_3_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/5_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/6_3_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/6_3_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/6_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/7_3_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/7_3_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/7_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/8_3_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/8_3_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/8_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/9_3_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/9_3_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/9_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/10_3_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/10_3_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/10_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/11_3_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/11_3_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/11_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/12_3_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/12_3_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/12_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/13_3_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/13_3_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/13_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/14_3_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/14_3_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/14_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/15_3_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/15_3_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/15_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/16_3_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/16_3_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/16_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/17_3_full.jpg",
+        "galleryUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/17_3_gallery.jpg",
+        "thumbUrl": "https://i9.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/17_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/18_3_full.jpg",
+        "galleryUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/18_3_gallery.jpg",
+        "thumbUrl": "https://i10.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/18_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/19_3_full.jpg",
+        "galleryUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/19_3_gallery.jpg",
+        "thumbUrl": "https://i11.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/19_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/20_3_full.jpg",
+        "galleryUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/20_3_gallery.jpg",
+        "thumbUrl": "https://i12.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/20_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/21_3_full.jpg",
+        "galleryUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/21_3_gallery.jpg",
+        "thumbUrl": "https://i13.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/21_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/22_3_full.jpg",
+        "galleryUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/22_3_gallery.jpg",
+        "thumbUrl": "https://i14.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/22_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/23_3_full.jpg",
+        "galleryUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/23_3_gallery.jpg",
+        "thumbUrl": "https://i15.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/23_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/24_3_full.jpg",
+        "galleryUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/24_3_gallery.jpg",
+        "thumbUrl": "https://i16.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/24_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/25_3_full.jpg",
+        "galleryUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/25_3_gallery.jpg",
+        "thumbUrl": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/25_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/26_3_full.jpg",
+        "galleryUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/26_3_gallery.jpg",
+        "thumbUrl": "https://i2.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/26_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/27_3_full.jpg",
+        "galleryUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/27_3_gallery.jpg",
+        "thumbUrl": "https://i3.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/27_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/28_3_full.jpg",
+        "galleryUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/28_3_gallery.jpg",
+        "thumbUrl": "https://i4.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/28_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/29_3_full.jpg",
+        "galleryUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/29_3_gallery.jpg",
+        "thumbUrl": "https://i5.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/29_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/30_3_full.jpg",
+        "galleryUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/30_3_gallery.jpg",
+        "thumbUrl": "https://i6.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/30_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/31_3_full.jpg",
+        "galleryUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/31_3_gallery.jpg",
+        "thumbUrl": "https://i7.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/31_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      },
+      {
+        "fullUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/32_3_full.jpg",
+        "galleryUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/32_3_gallery.jpg",
+        "thumbUrl": "https://i8.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/32_3_thumb.jpg",
+        "width": 1024,
+        "height": 682
+      }
+    ],
+    "image": "https://i1.moxi.onl/img-pr-002291/ntr/4aa91e1139a4898195c94cb21e5de021ccd9954a/9_3_gallery.jpg",
+    "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Mineral-Wells/605-28th-Avenue-76067/229137409",
+    "c21Url": "https://amberlyplyler.sites.c21.homes/listing/TX/Mineral-Wells/605-28th-Avenue-76067/229137409",
+    "category": "Residential",
+    "beds": 3,
+    "baths": 2,
+    "attribution": {
+      "listingAgent": "Jennifer Grimes",
+      "listingOffice": "Century 21 Judge Fite Co.",
+      "credit": "NTREIS / Listed By: Jennifer Grimes, Century 21 Judge Fite Company; Amberly Plyler, Judge Fite Company",
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 12:47"
+    }
   }
 ]

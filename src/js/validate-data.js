@@ -27,9 +27,9 @@ try {
   const slugSet = new Set();
 
   listings.forEach((listing, index) => {
-    const requiredFields = ['id', 'slug', 'address', 'city', 'state', 'zip', 'price', 'image', 'c21Link'];
+    const requiredFields = ['id', 'slug', 'address', 'city', 'state', 'zip', 'price'];
     for (const field of requiredFields) {
-      if (!listing[field]) {
+      if (listing[field] === undefined || listing[field] === null || listing[field] === '') {
         throw new Error(`Listing at index ${index} missing required field: ${field}`);
       }
     }
@@ -47,8 +47,36 @@ try {
       throw new Error(`Listing at index ${index} price must be a positive number.`);
     }
 
-    // Check nullable attributes
-    ['beds', 'baths', 'sqft', 'description', 'status'].forEach(field => {
+    // Validate photos
+    if (!Array.isArray(listing.photos) || listing.photos.length < 1) {
+      throw new Error(`Listing at index ${index} must have photos array with length >= 1.`);
+    }
+
+    for (let pIdx = 0; pIdx < listing.photos.length; pIdx++) {
+      const p = listing.photos[pIdx];
+      if (!p.fullUrl || !p.galleryUrl || !p.thumbUrl) {
+        throw new Error(`Listing at index ${index} photo ${pIdx} missing fullUrl, galleryUrl, or thumbUrl.`);
+      }
+    }
+
+    // Validate backward compatibility aliases
+    const aliasFields = ['image', 'c21Link', 'c21Url'];
+    for (const field of aliasFields) {
+      if (!listing[field]) {
+        throw new Error(`Listing at index ${index} missing backward compatibility alias: ${field}`);
+      }
+    }
+
+    // Check beds and baths aliases
+    if (listing.beds !== undefined && listing.beds !== null && typeof listing.beds !== 'number') {
+      throw new Error(`Listing at index ${index} field beds must be null or number.`);
+    }
+    if (listing.baths !== undefined && listing.baths !== null && typeof listing.baths !== 'number') {
+      throw new Error(`Listing at index ${index} field baths must be null or number.`);
+    }
+
+    // Check other nullable attributes
+    ['sqft', 'description', 'status'].forEach((field) => {
       if (listing[field] !== null && listing[field] !== undefined && typeof listing[field] !== 'number' && typeof listing[field] !== 'string') {
         throw new Error(`Listing at index ${index} field ${field} must be null or valid value.`);
       }
