@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Featured Properties &amp; Listings | Amberly Plyler Realty Weatherford TX</title>
-  <meta name="description" content="Explore active residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler, Century 21 Judge Fite Company.">
+  <meta name="description" content="Explore featured residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler, Century 21 Judge Fite Company.">
   <link rel="canonical" href="https://amberlyplyler.com/listings.html">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 
@@ -12,13 +12,13 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://amberlyplyler.com/listings.html">
   <meta property="og:title" content="Featured Properties &amp; Listings | Amberly Plyler Realty">
-  <meta property="og:description" content="Explore active residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler.">
+  <meta property="og:description" content="Explore featured residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler.">
   <meta property="og:image" content="https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Featured Properties &amp; Listings | Amberly Plyler Realty">
-  <meta name="twitter:description" content="Explore active residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler.">
+  <meta name="twitter:description" content="Explore featured residential properties in Weatherford, Benbrook, and Parker County, Texas represented by Amberly Plyler.">
   <meta name="twitter:image" content="https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg">
 
   <!-- JSON-LD -->
@@ -72,7 +72,7 @@
           <span>(682) 803-9296</span>
         </a>
         <a href="/contact.html" class="btn btn-outline btn-sm">Inquire</a>
-        <button type="button" class="mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+        <button type="button" class="mobile-toggle" id="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-menu">
           <span></span>
           <span></span>
           <span></span>
@@ -82,7 +82,7 @@
   </header>
 
   <!-- Mobile Drawer -->
-  <div class="mobile-drawer" aria-hidden="true">
+  <div class="mobile-drawer" id="mobile-nav-menu" role="dialog" aria-modal="true" aria-label="Mobile Navigation Menu" aria-hidden="true">
     <div class="drawer-panel">
       <div class="drawer-header">
         <div class="site-logo">
@@ -99,8 +99,13 @@
         <a href="/contact.html" class="drawer-link">Contact</a>
       </nav>
       <div class="drawer-footer">
-        <a href="tel:16828039296" class="btn btn-primary btn-block">Call (682) 803-9296</a>
-        <a href="mailto:amberlyplyler@judgefite.com" class="btn btn-outline btn-block">Email Amberly</a>
+        <a href="tel:16828039296" class="btn btn-primary btn-block drawer-call-btn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Call (682) 803-9296</span>
+        </a>
+        <a href="/contact.html" class="btn btn-outline btn-block drawer-inquire-btn">
+          <span>Inquire with Amberly</span>
+        </a>
       </div>
     </div>
   </div>
@@ -119,11 +124,11 @@
           <div class="eyebrow">Curated Collection</div>
           <h1>Parker County Featured Portfolio</h1>
           <p class="text-lead text-muted" style="margin-top:0.35rem;">
-            Active residential properties represented by Amberly Plyler in Weatherford and surrounding North Texas communities.
+            Featured residential properties represented by Amberly Plyler in Weatherford and surrounding North Texas communities.
           </p>
         </div>
         <div>
-          <span class="badge badge-active" style="padding:0.4rem 0.8rem; font-size:0.82rem;">2 Active Properties</span>
+          <span class="badge badge-outline" style="padding:0.4rem 0.8rem; font-size:0.82rem;">Parker County</span>
         </div>
       </div>
 
@@ -132,7 +137,6 @@
         <!-- Listing 1 -->
         <article class="listing-card">
           <div class="listing-card-media">
-            <span class="badge badge-active listing-card-badge">Active</span>
             <img
               src="https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg"
               alt="Exterior view of 7101 Horseshoe Bend Trail in Weatherford, Texas"
@@ -140,7 +144,7 @@
               loading="lazy"
               decoding="async"
               referrerpolicy="no-referrer"
-              onerror="this.onerror=null; this.src='/src/assets/images/listing-fallback.svg';"
+              onerror="this.onerror=null; this.src='/listing-fallback.svg';"
             >
           </div>
           <div class="listing-card-body">
@@ -163,7 +167,6 @@
         <!-- Listing 2 -->
         <article class="listing-card">
           <div class="listing-card-media">
-            <span class="badge badge-active listing-card-badge">Active</span>
             <img
               src="https://i10.moxi.onl/img-pr-002217/ntr/249d7a9d72bb0b31a3ec79528302461422c727cb/0_2_gallery.jpg"
               alt="Exterior view of 112 Del Rio Avenue in Benbrook, Texas"
@@ -171,7 +174,7 @@
               loading="lazy"
               decoding="async"
               referrerpolicy="no-referrer"
-              onerror="this.onerror=null; this.src='/src/assets/images/listing-fallback.svg';"
+              onerror="this.onerror=null; this.src='/listing-fallback.svg';"
             >
           </div>
           <div class="listing-card-body">

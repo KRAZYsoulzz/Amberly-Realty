@@ -31,22 +31,53 @@ function initHeaderScroll() {
   onScroll();
 }
 
+/**
+ * Accessible Mobile Header Navigation Drawer
+ * - 44px hamburger toggle
+ * - aria-expanded and aria-controls synchronization
+ * - Escape key dismissal
+ * - Focus trap within open drawer
+ * - Focus return to toggle button on close
+ * - Body scroll lock
+ * - Closes on backdrop click or navigation link selection
+ * - Respects prefers-reduced-motion
+ */
 function initMobileDrawer() {
   const toggleBtn = document.querySelector('.mobile-toggle');
   const drawer = document.querySelector('.mobile-drawer');
-  const closeBtn = document.querySelector('.drawer-close');
-
   if (!toggleBtn || !drawer) return;
+
+  const closeBtn = drawer.querySelector('.drawer-close');
+
+  // Sync aria-controls
+  if (!toggleBtn.getAttribute('aria-controls') && drawer.id) {
+    toggleBtn.setAttribute('aria-controls', drawer.id);
+  }
+
+  function getFocusableElements() {
+    return Array.from(
+      drawer.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0);
+  }
 
   function openDrawer() {
     drawer.classList.add('open');
     toggleBtn.setAttribute('aria-expanded', 'true');
     drawer.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
 
-    // Focus first focusable item in drawer
-    const firstFocusable = drawer.querySelector('button, [href], input, select, textarea');
-    if (firstFocusable) firstFocusable.focus();
+    // Focus close button or first focusable element
+    requestAnimationFrame(() => {
+      if (closeBtn) {
+        closeBtn.focus();
+      } else {
+        const focusables = getFocusableElements();
+        if (focusables.length > 0) focusables[0].focus();
+      }
+    });
   }
 
   function closeDrawer() {
@@ -54,6 +85,9 @@ function initMobileDrawer() {
     toggleBtn.setAttribute('aria-expanded', 'false');
     drawer.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
+
+    // Return focus to toggle button
     toggleBtn.focus();
   }
 
@@ -77,18 +111,107 @@ function initMobileDrawer() {
     }
   });
 
-  // Escape key dismisses
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && drawer.classList.contains('open')) {
+  // Nav link click dismisses drawer
+  const navLinks = drawer.querySelectorAll('a');
+  navLinks.forEach((link) => {
+    link.addEventListener('click', () => {
       closeDrawer();
+    });
+  });
+
+  // Keyboard navigation: Escape key closes; Tab key stays trapped
+  document.addEventListener('keydown', (e) => {
+    if (!drawer.classList.contains('open')) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDrawer();
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const focusables = getFocusableElements();
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const firstFocusable = focusables[0];
+      const lastFocusable = focusables[focusables.length - 1];
+
+      if (e.shiftKey) {
+        if (document.activeElement === firstFocusable) {
+          e.preventDefault();
+          lastFocusable.focus();
+        }
+      } else {
+        if (document.activeElement === lastFocusable) {
+          e.preventDefault();
+          firstFocusable.focus();
+        }
+      }
     }
   });
+}
+
+/**
+ * Subtle Home Hero Parallax Depth Drift on Scroll
+ * - Smooth scroll-driven translateY translation
+ * - Disabled dynamically under prefers-reduced-motion
+ */
+function initHomeHeroParallax() {
+  const hero = document.querySelector('.home-hero');
+  const heroBg = document.querySelector('.home-hero-bg');
+  if (!hero || !heroBg) return;
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let isReducedMotion = reducedMotionQuery.matches;
+
+  reducedMotionQuery.addEventListener('change', (e) => {
+    isReducedMotion = e.matches;
+    if (isReducedMotion) {
+      heroBg.style.transform = 'none';
+    }
+  });
+
+  if (isReducedMotion) return;
+
+  let rafScheduled = false;
+
+  function updateHeroParallax() {
+    rafScheduled = false;
+    if (isReducedMotion) {
+      heroBg.style.transform = 'none';
+      return;
+    }
+
+    const rect = hero.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < window.innerHeight) {
+      const scrolled = -rect.top;
+      // Clamped gentle drift
+      const offset = (scrolled * 0.28).toFixed(1);
+      heroBg.style.transform = `translate3d(0, ${offset}px, 0) scale(1.08)`;
+    }
+  }
+
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!rafScheduled) {
+        rafScheduled = true;
+        requestAnimationFrame(updateHeroParallax);
+      }
+    },
+    { passive: true }
+  );
+
+  updateHeroParallax();
 }
 
 // Global Application Initialization on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
   initHeaderScroll();
   initMobileDrawer();
+  initHomeHeroParallax();
   initCopyButtons();
   initCalculator();
   initTiltHero();

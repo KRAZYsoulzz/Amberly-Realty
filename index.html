@@ -82,7 +82,7 @@
           <span>(682) 803-9296</span>
         </a>
         <a href="/contact.html" class="btn btn-outline btn-sm">Inquire</a>
-        <button type="button" class="mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+        <button type="button" class="mobile-toggle" id="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-menu">
           <span></span>
           <span></span>
           <span></span>
@@ -92,7 +92,7 @@
   </header>
 
   <!-- Mobile Navigation Drawer -->
-  <div class="mobile-drawer" aria-hidden="true">
+  <div class="mobile-drawer" id="mobile-nav-menu" role="dialog" aria-modal="true" aria-label="Mobile Navigation Menu" aria-hidden="true">
     <div class="drawer-panel">
       <div class="drawer-header">
         <div class="site-logo">
@@ -109,8 +109,13 @@
         <a href="/contact.html" class="drawer-link">Contact</a>
       </nav>
       <div class="drawer-footer">
-        <a href="tel:16828039296" class="btn btn-primary btn-block">Call (682) 803-9296</a>
-        <a href="mailto:amberlyplyler@judgefite.com" class="btn btn-outline btn-block">Email Amberly</a>
+        <a href="tel:16828039296" class="btn btn-primary btn-block drawer-call-btn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Call (682) 803-9296</span>
+        </a>
+        <a href="/contact.html" class="btn btn-outline btn-block drawer-inquire-btn">
+          <span>Inquire with Amberly</span>
+        </a>
       </div>
     </div>
   </div>
@@ -121,17 +126,35 @@
       <img src="/src/assets/images/hero-bg.webp" alt="" class="home-hero-bg" aria-hidden="true" fetchpriority="high">
       <div class="home-hero-overlay"></div>
       <div class="container">
-        <div class="home-hero-content">
-          <div class="eyebrow eyebrow-warm">Century 21 Judge Fite Company · Weatherford, TX</div>
-          <h1 class="home-hero-title">
-            A Personal Approach to Home in <em>Parker County</em>
-          </h1>
-          <p class="home-hero-subtitle">
-            Former caregiver turned REALTOR®. Guiding families across Weatherford, Aledo, and Benbrook with genuine patience, protective care, and trusted local heart.
-          </p>
-          <div class="home-hero-actions">
-            <a href="#featured-listings" class="btn btn-warm">Explore Featured Properties</a>
-            <a href="/about.html" class="btn btn-outline" style="border-color: rgba(247,244,238,0.4); color: var(--color-canvas);">Read Amberly's Story</a>
+        <div class="home-hero-grid">
+          <div class="home-hero-content">
+            <div class="eyebrow eyebrow-on-dark">Century 21 Judge Fite Company · Weatherford, TX</div>
+            <h1 class="home-hero-title">
+              A Personal Approach to Home in <em>Parker County</em>
+            </h1>
+            <p class="home-hero-subtitle">
+              Former caregiver turned REALTOR®. Guiding families across Weatherford, Aledo, and Benbrook with genuine patience, protective care, and trusted local heart.
+            </p>
+            <div class="home-hero-actions">
+              <a href="#featured-listings" class="btn btn-warm">Explore Featured Properties</a>
+              <a href="/about.html" class="btn btn-outline" style="border-color: rgba(247,244,238,0.5); color: var(--color-canvas);">Read Amberly's Story</a>
+            </div>
+          </div>
+          <div class="hero-arch-flourish" aria-hidden="true">
+            <div class="arch-frame-outer">
+              <div class="arch-frame-inner">
+                <img src="/src/assets/images/about-caregiver.webp" alt="" class="arch-image" loading="eager" fetchpriority="high">
+                <div class="arch-overlay"></div>
+                <div class="arch-badge">
+                  <span class="arch-badge-coord">32.7593° N, 97.7972° W</span>
+                  <span class="arch-badge-region">Parker County · Texas</span>
+                </div>
+              </div>
+              <div class="arch-stamp">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span>Trust &amp; Heart</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -161,8 +184,8 @@
         <div class="section-header" style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:1rem;">
           <div>
             <div class="eyebrow">Parker County Portfolio</div>
-            <h2>Featured Active Properties</h2>
-            <p class="text-muted" style="margin-top:0.25rem;">Hand-curated local residences currently available in Parker County.</p>
+            <h2>Featured Properties</h2>
+            <p class="text-muted" style="margin-top:0.25rem;">Hand-curated local residences represented in Parker County.</p>
           </div>
           <a href="/listings.html" class="btn btn-outline btn-sm">View All Properties →</a>
         </div>
@@ -171,7 +194,6 @@
           <!-- Listing 1 -->
           <article class="listing-card">
             <div class="listing-card-media">
-              <span class="badge badge-active listing-card-badge">Active</span>
               <img
                 src="https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg"
                 alt="Exterior view of 7101 Horseshoe Bend Trail in Weatherford, Texas"
@@ -179,7 +201,7 @@
                 loading="lazy"
                 decoding="async"
                 referrerpolicy="no-referrer"
-                onerror="this.onerror=null; this.src='/src/assets/images/listing-fallback.svg';"
+                onerror="this.onerror=null; this.src='/listing-fallback.svg';"
               >
             </div>
             <div class="listing-card-body">
@@ -202,7 +224,6 @@
           <!-- Listing 2 -->
           <article class="listing-card">
             <div class="listing-card-media">
-              <span class="badge badge-active listing-card-badge">Active</span>
               <img
                 src="https://i10.moxi.onl/img-pr-002217/ntr/249d7a9d72bb0b31a3ec79528302461422c727cb/0_2_gallery.jpg"
                 alt="Exterior view of 112 Del Rio Avenue in Benbrook, Texas"
@@ -210,7 +231,7 @@
                 loading="lazy"
                 decoding="async"
                 referrerpolicy="no-referrer"
-                onerror="this.onerror=null; this.src='/src/assets/images/listing-fallback.svg';"
+                onerror="this.onerror=null; this.src='/listing-fallback.svg';"
               >
             </div>
             <div class="listing-card-body">
@@ -239,7 +260,7 @@
         <div class="section-header text-center">
           <div class="eyebrow">Client Dedication</div>
           <h2>Real Estate Services Built Around You</h2>
-          <p class="text-muted">Grounded in patience, protective guidance, and thorough local market diligence.</p>
+          <p class="text-muted">Grounded in patience, protective guidance, and thorough local diligence.</p>
         </div>
 
         <div class="services-grid">
@@ -269,7 +290,7 @@
             </div>
             <h3>Local Parker County Roots</h3>
             <p class="text-sm text-muted">
-              Deep roots across Weatherford, Aledo, and Benbrook. Local knowledge of regional neighborhoods, rural homesteads, and community rhythms to guide your next family chapter.
+              Parker County native serving Weatherford, Aledo, Benbrook, and the greater DFW area with dedicated local market expertise.
             </p>
           </div>
         </div>

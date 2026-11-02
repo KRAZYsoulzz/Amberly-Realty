@@ -67,7 +67,8 @@
   display: flex;
   flex-direction: column;
   text-decoration: none;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .logo-name {
@@ -77,6 +78,7 @@
   letter-spacing: 0.04em;
   color: var(--color-ink);
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .logo-sub {
@@ -87,6 +89,10 @@
   text-transform: uppercase;
   color: var(--color-accent);
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 /* Nav Menu */
@@ -134,6 +140,7 @@
   font-size: 0.88rem;
   font-weight: 500;
   color: var(--color-accent);
+  white-space: nowrap !important;
   transition: color var(--transition-fast);
 }
 
@@ -141,7 +148,7 @@
   color: var(--color-accent-hover);
 }
 
-/* Mobile Menu Toggle */
+/* Accessible 44px Mobile Menu Toggle */
 .mobile-toggle {
   display: none;
   flex-direction: column;
@@ -149,9 +156,26 @@
   align-items: center;
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
   gap: 5px;
   color: var(--color-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mobile-toggle:hover {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-ink-muted);
+}
+
+.mobile-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .mobile-toggle span {
@@ -176,9 +200,9 @@
 .mobile-drawer {
   position: fixed;
   inset: 0;
-  background-color: rgba(28, 22, 19, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(20, 36, 27, 0.65);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   z-index: 2000;
   opacity: 0;
   visibility: hidden;
@@ -195,7 +219,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(85vw, 360px);
+  width: min(88vw, 360px);
   background-color: var(--color-canvas);
   border-left: 1px solid var(--color-border);
   padding: var(--space-xl) var(--space-lg);
@@ -206,10 +230,25 @@
   transition: transform var(--transition-spring);
   box-shadow: var(--shadow-lg);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mobile-drawer.open .drawer-panel {
   transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-drawer,
+  .drawer-panel {
+    transition: none !important;
+  }
+  .drawer-panel {
+    transform: none !important;
+    display: none;
+  }
+  .mobile-drawer.open .drawer-panel {
+    display: flex;
+  }
 }
 
 .drawer-header {
@@ -219,6 +258,28 @@
   padding-bottom: var(--space-lg);
   border-bottom: 1px solid var(--color-border);
   margin-bottom: var(--space-lg);
+}
+
+.drawer-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.drawer-close:hover {
+  background-color: var(--color-surface-subtle);
 }
 
 .drawer-links {
@@ -249,7 +310,21 @@
   border-top: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+}
+
+.drawer-call-btn {
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 0.95rem 1rem;
+  white-space: nowrap !important;
+}
+
+.drawer-inquire-btn {
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.8rem 1rem;
 }
 
 /* Sticky Mobile Action Bar (< 768px) */
@@ -430,8 +505,24 @@
   .header-actions .btn-outline {
     display: none;
   }
+  .header-actions .header-phone-link {
+    display: none;
+  }
   .mobile-toggle {
     display: flex;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-inner {
+    gap: var(--space-xs);
+  }
+  .logo-name {
+    font-size: 1.05rem;
+  }
+  .logo-sub {
+    font-size: 0.58rem;
+    max-width: 195px;
   }
 }
 

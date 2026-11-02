@@ -48,8 +48,8 @@ try {
     }
 
     // Check nullable attributes
-    ['beds', 'baths', 'sqft', 'description'].forEach(field => {
-      if (listing[field] !== null && typeof listing[field] !== 'number' && typeof listing[field] !== 'string') {
+    ['beds', 'baths', 'sqft', 'description', 'status'].forEach(field => {
+      if (listing[field] !== null && listing[field] !== undefined && typeof listing[field] !== 'number' && typeof listing[field] !== 'string') {
         throw new Error(`Listing at index ${index} field ${field} must be null or valid value.`);
       }
     });

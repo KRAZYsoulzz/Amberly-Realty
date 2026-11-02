@@ -29,7 +29,7 @@ function escapeHtml(str) {
 
 function generateListingHtml(listing) {
   const pageTitle = `${listing.priceFormatted} - ${listing.address}, ${listing.city} TX | Amberly Plyler Realty`;
-  const metaDesc = `Active residential property at ${listing.address} in ${listing.city}, TX. Listed at ${listing.priceFormatted}. Contact Amberly Plyler with Century 21 Judge Fite Company for private showings.`;
+  const metaDesc = `Residential property at ${listing.address} in ${listing.city}, TX. Listed at ${listing.priceFormatted}. Contact Amberly Plyler with Century 21 Judge Fite Company for private showings.`;
   const canonicalUrl = `https://amberlyplyler.com/listings/${listing.slug}/`;
 
   // JSON-LD Schemas
@@ -150,7 +150,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
           <span>(682) 803-9296</span>
         </a>
         <a href="/contact.html" class="btn btn-outline btn-sm">Inquire</a>
-        <button type="button" class="mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+        <button type="button" class="mobile-toggle" id="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav-menu">
           <span></span>
           <span></span>
           <span></span>
@@ -160,7 +160,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
   </header>
 
   <!-- Mobile Drawer -->
-  <div class="mobile-drawer" aria-hidden="true">
+  <div class="mobile-drawer" id="mobile-nav-menu" role="dialog" aria-modal="true" aria-label="Mobile Navigation Menu" aria-hidden="true">
     <div class="drawer-panel">
       <div class="drawer-header">
         <div class="site-logo">
@@ -177,8 +177,13 @@ ${JSON.stringify(residenceSchema, null, 2)}
         <a href="/contact.html" class="drawer-link">Contact</a>
       </nav>
       <div class="drawer-footer">
-        <a href="tel:16828039296" class="btn btn-primary btn-block">Call (682) 803-9296</a>
-        <a href="mailto:amberlyplyler@judgefite.com" class="btn btn-outline btn-block">Email Amberly</a>
+        <a href="tel:16828039296" class="btn btn-primary btn-block drawer-call-btn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Call (682) 803-9296</span>
+        </a>
+        <a href="/contact.html" class="btn btn-outline btn-block drawer-inquire-btn">
+          <span>Inquire with Amberly</span>
+        </a>
       </div>
     </div>
   </div>
@@ -206,8 +211,9 @@ ${JSON.stringify(residenceSchema, null, 2)}
             loading="eager"
             fetchpriority="high"
             decoding="async"
-            onerror="this.onerror=null; this.src='/src/assets/images/listing-fallback.svg'; this.closest('.hero-depth-container').classList.add('is-fallback');"
+            onerror="this.onerror=null; this.src='/listing-fallback.svg'; this.closest('.hero-depth-container').classList.add('is-fallback');"
           >
+          <div class="hero-depth-vignette" aria-hidden="true"></div>
           <div class="hero-depth-badge">
             <div class="price tabular-nums">${escapeHtml(listing.priceFormatted)}</div>
             <div class="address">${escapeHtml(listing.address)}</div>
@@ -216,11 +222,23 @@ ${JSON.stringify(residenceSchema, null, 2)}
         </div>
       </section>
 
+      <!-- Tasteful Photo Caption & Full Gallery Link -->
+      <div class="hero-caption-bar">
+        <span class="hero-caption-text">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          Photo: listing gallery image via Century 21
+        </span>
+        <a href="${escapeHtml(listing.c21Link)}" target="_blank" rel="noopener noreferrer" class="hero-c21-link">
+          <span>View full listing and gallery on Century 21</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </a>
+      </div>
+
       <!-- 2-Column Detail Grid -->
       <div class="listing-detail-layout">
         <!-- Left Column: Specs & Embedded Calculator -->
         <div class="listing-main-content">
-          <div class="eyebrow">${escapeHtml(listing.category)} · Active Listing</div>
+          <div class="eyebrow">${escapeHtml(listing.category)}</div>
           <h1 style="margin-bottom: var(--space-xs);">${escapeHtml(listing.address)}</h1>
           <p class="text-lead text-muted" style="margin-bottom: var(--space-lg);">
             ${escapeHtml(listing.city)}, Texas ${escapeHtml(listing.zip)} · Parker County
@@ -232,10 +250,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
           <h2 style="font-size: 1.45rem; margin-top: var(--space-xl); margin-bottom: var(--space-xs);">Property Summary</h2>
           <table class="listing-specs-table">
             <tbody>
-              <tr>
-                <th scope="row">Status</th>
-                <td><span class="badge badge-active">${escapeHtml(listing.status)}</span></td>
-              </tr>
+              ${listing.status ? `<tr><th scope="row">Status</th><td><span class="badge badge-active">${escapeHtml(listing.status)}</span></td></tr>` : ''}
               <tr>
                 <th scope="row">Property Type</th>
                 <td>${escapeHtml(listing.category)}</td>
@@ -262,9 +277,9 @@ ${JSON.stringify(residenceSchema, null, 2)}
 
           <!-- Content Policy Note regarding missing fields -->
           <div style="background-color:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:1.25rem; margin-bottom:var(--space-2xl);">
-            <h3 style="font-size:1.1rem; margin-bottom:0.35rem; color:var(--color-ink);">Interested in Detailed Room Dimensions or Private Showing?</h3>
+            <h3 style="font-size:1.1rem; margin-bottom:0.35rem; color:var(--color-ink);">Interested in Detailed Property Specifications or Private Showing?</h3>
             <p class="text-sm text-muted" style="margin-bottom:0.75rem;">
-              Complete architectural floor plans, acreage boundary maps, local school assignments, and private viewing times are coordinated directly with Amberly Plyler.
+              Complete property specifications, boundary surveys, and private viewing times are coordinated directly with Amberly Plyler.
             </p>
             <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
               <a href="/contact.html?property=${encodeURIComponent(listing.address)}" class="btn btn-primary btn-sm">Request Private Showing</a>
@@ -280,7 +295,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
               Model your estimated payment for ${escapeHtml(listing.address)}. All tax and insurance assumptions are customizable regional estimates.
             </p>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md);">
+            <div class="calc-form-grid-2">
               <!-- Price Input (Synchronized) -->
               <div class="form-group">
                 <label for="calc-price-text" class="form-label">
@@ -321,7 +336,7 @@ ${JSON.stringify(residenceSchema, null, 2)}
               </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:var(--space-md);">
+            <div class="calc-form-grid-3">
               <!-- Interest Rate (Editable Estimate) -->
               <div class="form-group">
                 <label for="calc-rate-text" class="form-label">

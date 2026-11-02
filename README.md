@@ -65,7 +65,7 @@ Add a new object to the array following this exact schema:
   "price": 499900,
   "priceFormatted": "$499,900",
   "category": "Residential",
-  "status": "Active",
+  "status": null,
   "image": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg",
   "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Weatherford/7101-Horseshoe-Bend-Trail-76087/219105104",
   "beds": null,
@@ -88,7 +88,7 @@ Add a new object to the array following this exact schema:
 | `price` | Number | Numeric purchase price without commas or dollar sign (e.g. `499900`). Used for calculator pre-filling. |
 | `priceFormatted` | String | Display price with formatting (e.g. `$499,900`). |
 | `category` | String | Property category (e.g., `Residential`, `Land`, `Commercial`). |
-| `status` | String | Listing status (e.g., `Active`, `Under Contract`, `Sold`). |
+| `status` | String or `null` | Optional listing status (e.g., `Active`, `Under Contract`, `Sold`). If unknown, set strictly to `null`. A status badge is rendered only when set. |
 | `image` | String | High-resolution exterior hero photo URL. |
 | `c21Link` | String | Link to the official Century 21 property sheet. |
 | `beds` | Number or `null` | Bedrooms count. If unknown, set strictly to `null`. |
