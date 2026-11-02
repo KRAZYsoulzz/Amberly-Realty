@@ -1,0 +1,40 @@
+[
+  {
+    "id": "219105104",
+    "slug": "7101-horseshoe-bend-trail",
+    "address": "7101 Horseshoe Bend Trail",
+    "city": "Weatherford",
+    "state": "TX",
+    "zip": "76087",
+    "price": 499900,
+    "priceFormatted": "$499,900",
+    "category": "Residential",
+    "status": "Active",
+    "image": "https://i16.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/0_3_gallery.jpg",
+    "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Weatherford/7101-Horseshoe-Bend-Trail-76087/219105104",
+    "beds": null,
+    "baths": null,
+    "sqft": null,
+    "description": null,
+    "features": []
+  },
+  {
+    "id": "221744303",
+    "slug": "112-del-rio-avenue",
+    "address": "112 Del Rio Avenue",
+    "city": "Benbrook",
+    "state": "TX",
+    "zip": "76126",
+    "price": 299900,
+    "priceFormatted": "$299,900",
+    "category": "Residential",
+    "status": "Active",
+    "image": "https://i10.moxi.onl/img-pr-002217/ntr/249d7a9d72bb0b31a3ec79528302461422c727cb/0_2_gallery.jpg",
+    "c21Link": "https://amberlyplyler.sites.c21.homes/listing/TX/Benbrook/112-Del-Rio-Avenue-a-Amp-B-76126/221744303",
+    "beds": null,
+    "baths": null,
+    "sqft": null,
+    "description": null,
+    "features": []
+  }
+]

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parker County Mortgage &amp; PITI Calculator | Amberly Plyler Realty</title>
+  <meta name="description" content="Calculate your estimated monthly payment for homes in Weatherford and Parker County with our interactive PITI calculator. Features editable tax and insurance estimates.">
+  <link rel="canonical" href="https://amberlyplyler.com/calculator.html">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://amberlyplyler.com/calculator.html">
+  <meta property="og:title" content="Parker County Mortgage &amp; PITI Calculator | Amberly Plyler Realty">
+  <meta property="og:description" content="Calculate estimated monthly mortgage payments including principal, interest, taxes, and insurance with customizable regional assumptions.">
+  <meta property="og:image" content="/src/assets/images/hero-bg.webp">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Parker County Mortgage &amp; PITI Calculator | Amberly Plyler Realty">
+  <meta name="twitter:description" content="Calculate estimated monthly mortgage payments including principal, interest, taxes, and insurance with customizable regional assumptions.">
+  <meta name="twitter:image" content="/src/assets/images/hero-bg.webp">
+
+  <!-- JSON-LD -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "RealEstateAgent",
+    "name": "Amberly Plyler, REALTOR®",
+    "telephone": "+1-682-803-9296",
+    "email": "amberlyplyler@judgefite.com",
+    "url": "https://amberlyplyler.com",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "1880 Santa Fe Drive, Suite 100",
+      "addressLocality": "Weatherford",
+      "addressRegion": "TX",
+      "postalCode": "76086",
+      "addressCountry": "US"
+    },
+    "parentOrganization": {
+      "@type": "RealEstateAgent",
+      "name": "Century 21 Judge Fite Company",
+      "telephone": "+1-817-596-9446"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Accessibility Skip Link -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Header Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="site-logo" aria-label="Amberly Plyler Realty - Home">
+        <span class="logo-name">AMBERLY PLYLER</span>
+        <span class="logo-sub">REALTOR® · Century 21 Judge Fite Company</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Main Navigation">
+        <a href="/" class="nav-link">Home</a>
+        <a href="/listings.html" class="nav-link">Properties</a>
+        <a href="/about.html" class="nav-link">About</a>
+        <a href="/calculator.html" class="nav-link active">Calculator</a>
+        <a href="/contact.html" class="nav-link">Contact</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="tel:16828039296" class="header-phone-link" aria-label="Call Amberly at (682) 803-9296">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>(682) 803-9296</span>
+        </a>
+        <a href="/contact.html" class="btn btn-outline btn-sm">Inquire</a>
+        <button type="button" class="mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <div class="mobile-drawer" aria-hidden="true">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div class="site-logo">
+          <span class="logo-name">AMBERLY PLYLER</span>
+          <span class="logo-sub">REALTOR® · C21 Judge Fite</span>
+        </div>
+        <button type="button" class="drawer-close btn-sm" aria-label="Close navigation menu">✕</button>
+      </div>
+      <nav class="drawer-links" aria-label="Mobile Navigation">
+        <a href="/" class="drawer-link">Home</a>
+        <a href="/listings.html" class="drawer-link">Properties</a>
+        <a href="/about.html" class="drawer-link">About Amberly</a>
+        <a href="/calculator.html" class="drawer-link active">Mortgage Calculator</a>
+        <a href="/contact.html" class="drawer-link">Contact</a>
+      </nav>
+      <div class="drawer-footer">
+        <a href="tel:16828039296" class="btn btn-primary btn-block">Call (682) 803-9296</a>
+        <a href="mailto:amberlyplyler@judgefite.com" class="btn btn-outline btn-block">Email Amberly</a>
+      </div>
+    </div>
+  </div>
+
+  <main id="main-content" class="section">
+    <div class="container">
+      <!-- Breadcrumbs -->
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span>/</span>
+        <span aria-current="page">Mortgage Calculator</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow eyebrow-warm">Financial Planning Tools</div>
+        <h1>North Texas Home Loan &amp; PITI Calculator</h1>
+        <p class="text-lead text-muted" style="max-width:760px;">
+          Estimate your complete monthly housing commitment with customizable property tax, homeowner insurance, and interest assumptions.
+        </p>
+      </div>
+
+      <!-- Split Screen Calculator (7 Cols Inputs / 5 Cols Sticky Results) -->
+      <div data-calculator-root class="calculator-layout">
+        <!-- Inputs Column -->
+        <div class="calc-inputs-card">
+          <h2 style="font-size:1.45rem; margin-bottom:var(--space-md); border-bottom:1px solid var(--color-border); padding-bottom:var(--space-sm);">
+            Loan Parameters
+          </h2>
+
+          <!-- Home Purchase Price -->
+          <div class="form-group">
+            <label for="calc-price-text" class="form-label">
+              <span>Home Purchase Price</span>
+            </label>
+            <div class="form-input-affix-wrapper">
+              <span class="form-input-prefix">$</span>
+              <input type="number" id="calc-price-text" class="form-input form-input-with-prefix tabular-nums" value="450000" min="50000" max="2000000" step="5000" aria-label="Home price input">
+            </div>
+            <div class="range-slider-wrap">
+              <input type="range" id="calc-price-range" min="100000" max="2000000" step="5000" value="450000" aria-label="Home price slider">
+            </div>
+            <div class="form-helper-text">Adjust from $100,000 to $2,000,000</div>
+          </div>
+
+          <!-- Down Payment -->
+          <div class="form-group">
+            <label for="calc-down-text" class="form-label">
+              <span>Down Payment</span>
+              <span id="calc-down-display" class="tabular-nums" style="font-weight:700; color:var(--color-accent);">$90,000</span>
+            </label>
+            <div class="form-input-affix-wrapper">
+              <input type="number" id="calc-down-text" class="form-input form-input-with-suffix tabular-nums" value="20" min="0" max="100" step="1" aria-label="Down payment percentage input">
+              <span class="form-input-suffix">%</span>
+            </div>
+            <div class="range-slider-wrap">
+              <input type="range" id="calc-down-range" min="3" max="50" step="1" value="20" aria-label="Down payment percentage slider">
+            </div>
+            <div class="form-helper-text">Standard conventional baseline is 20%; FHA starts at 3.5%</div>
+          </div>
+
+          <!-- Loan Term -->
+          <div class="form-group">
+            <label class="form-label"><span>Loan Term</span></label>
+            <div class="segmented-group">
+              <button type="button" class="segmented-btn active" data-term="30">30 Years</button>
+              <button type="button" class="segmented-btn" data-term="20">20 Years</button>
+              <button type="button" class="segmented-btn" data-term="15">15 Years</button>
+            </div>
+          </div>
+
+          <h2 style="font-size:1.45rem; margin-top:var(--space-2xl); margin-bottom:var(--space-md); border-bottom:1px solid var(--color-border); padding-bottom:var(--space-sm);">
+            Editable Financial Estimates
+          </h2>
+
+          <!-- Interest Rate (Editable Market Baseline) -->
+          <div class="form-group">
+            <label for="calc-rate-text" class="form-label">
+              <span>Interest Rate</span>
+              <span class="form-label-estimate">Editable Market Baseline</span>
+            </label>
+            <div class="form-input-affix-wrapper">
+              <input type="number" id="calc-rate-text" class="form-input form-input-with-suffix tabular-nums" value="6.50" min="0" max="15" step="0.05" aria-label="Interest rate input">
+              <span class="form-input-suffix">%</span>
+            </div>
+            <div class="range-slider-wrap">
+              <input type="range" id="calc-rate-range" min="3" max="12" step="0.05" value="6.50" aria-label="Interest rate slider">
+            </div>
+            <div class="form-helper-text">Default market assumption (6.50%). Actual rates depend on borrower credit score and lender terms.</div>
+          </div>
+
+          <!-- Property Tax Rate (Editable Estimate) -->
+          <div class="form-group">
+            <label for="calc-tax-text" class="form-label">
+              <span>Estimated Property Tax Rate</span>
+              <span class="form-label-estimate">Editable Estimate: 1.80% Default</span>
+            </label>
+            <div class="form-input-affix-wrapper">
+              <input type="number" id="calc-tax-text" class="form-input form-input-with-suffix tabular-nums" value="1.80" min="0" max="5" step="0.05" aria-label="Estimated tax rate input">
+              <span class="form-input-suffix">%</span>
+            </div>
+            <div class="form-helper-text">Default estimate based on Parker County regional averages. Actual property taxes vary widely by school district, municipal entities, and homestead exemptions.</div>
+          </div>
+
+          <!-- Homeowners Insurance (Editable Estimate) -->
+          <div class="form-group">
+            <label for="calc-ins-text" class="form-label">
+              <span>Estimated Homeowners Insurance</span>
+              <span class="form-label-estimate">Editable Estimate: 0.50% Default</span>
+            </label>
+            <div class="form-input-affix-wrapper">
+              <input type="number" id="calc-ins-text" class="form-input form-input-with-suffix tabular-nums" value="0.50" min="0" max="3" step="0.05" aria-label="Estimated insurance rate input">
+              <span class="form-input-suffix">%</span>
+            </div>
+            <div class="form-helper-text">Default baseline assumption. Actual annual premiums depend on home age, construction, deductible, and insurer underwriting.</div>
+          </div>
+        </div>
+
+        <!-- Sticky Results Column -->
+        <aside class="calc-results-card" aria-label="Payment Calculation Results">
+          <div class="calc-total-box">
+            <div class="calc-total-label">Estimated Monthly Payment</div>
+            <div id="calc-out-total" class="calc-total-number tabular-nums">$3,138</div>
+            <div class="calc-total-sub">Principal &amp; Interest + Estimated Taxes &amp; Insurance (PITI)</div>
+          </div>
+
+          <!-- Visual Breakdown Segmented Bar -->
+          <div class="calc-breakdown-bar">
+            <div id="bar-segment-pi" class="bar-segment-pi" style="width: 72%;"></div>
+            <div id="bar-segment-tax" class="bar-segment-tax" style="width: 22%;"></div>
+            <div id="bar-segment-ins" class="bar-segment-ins" style="width: 6%;"></div>
+          </div>
+
+          <!-- Itemized Breakdown List -->
+          <div class="breakdown-list">
+            <div class="breakdown-row">
+              <span class="breakdown-label">
+                <span class="breakdown-dot dot-pi"></span>
+                Principal &amp; Interest
+              </span>
+              <span id="calc-out-pi" class="breakdown-val tabular-nums">$2,275</span>
+            </div>
+            <div class="breakdown-row">
+              <span class="breakdown-label">
+                <span class="breakdown-dot dot-tax"></span>
+                Estimated Property Tax
+              </span>
+              <span id="calc-out-tax" class="breakdown-val tabular-nums">$675</span>
+            </div>
+            <div class="breakdown-row">
+              <span class="breakdown-label">
+                <span class="breakdown-dot dot-ins"></span>
+                Estimated Insurance
+              </span>
+              <span id="calc-out-ins" class="breakdown-val tabular-nums">$188</span>
+            </div>
+
+            <div class="breakdown-row" style="margin-top:var(--space-md); padding-top:var(--space-sm); border-top:1px solid var(--color-border); border-bottom:none;">
+              <span class="text-sm text-muted">Total Financed Loan Amount</span>
+              <span id="calc-out-loan" class="tabular-nums" style="font-weight:600;">$360,000</span>
+            </div>
+            <div class="breakdown-row" style="border-bottom:none;">
+              <span class="text-sm text-muted">Total Lifetime Interest</span>
+              <span id="calc-out-interest" class="tabular-nums" style="font-weight:600;">$459,178</span>
+            </div>
+          </div>
+
+          <!-- Screen Reader Live Region -->
+          <div id="calc-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+          <div style="margin-top:var(--space-xl); display:flex; flex-direction:column; gap:var(--space-sm);">
+            <a href="/contact.html" class="btn btn-primary btn-block">Inquire with Amberly</a>
+            <button type="button" class="btn btn-outline btn-block" data-copy-text="Estimated Monthly Payment: $3,138/mo for $450,000 home in Parker County (P&I, Taxes, Insurance)" data-copy-label="Estimated calculation copied!">
+              Copy Calculation
+            </button>
+          </div>
+
+          <!-- Statutory Credit Disclaimer Box -->
+          <div class="credit-disclaimer-box">
+            <strong>Statutory Disclosure:</strong> Informational estimate only. Not a commitment to lend or offer of credit. Actual mortgage rates, closing fees, taxes, and payments will vary based on lender underwriting, credit scoring, loan program requirements, and municipal Parker County tax appraisals.
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <!-- Sticky Mobile Action Bar -->
+  <aside class="mobile-action-bar" aria-label="Quick Actions">
+    <div class="mobile-action-bar-inner">
+      <a href="tel:16828039296" class="mobile-action-item">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        <span>(682) 803-9296</span>
+      </a>
+      <a href="mailto:amberlyplyler@judgefite.com" class="mobile-action-item">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        <span>Email Amberly</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Site Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="site-logo">
+            <span class="logo-name">AMBERLY PLYLER</span>
+            <span class="logo-sub">Century 21 Judge Fite Company</span>
+          </div>
+          <p>
+            Providing grounded, reliable real estate guidance across Weatherford and Parker County. Every calculation and consultation is treated with care, transparency, and personal attention.
+          </p>
+        </div>
+
+        <div>
+          <div class="footer-heading">Navigation</div>
+          <div class="footer-links-list">
+            <a href="/">Home</a>
+            <a href="/listings.html">Properties</a>
+            <a href="/about.html">About Amberly</a>
+            <a href="/calculator.html">Mortgage Calculator</a>
+            <a href="/contact.html">Contact</a>
+          </div>
+        </div>
+
+        <div>
+          <div class="footer-heading">Direct Contact</div>
+          <div class="footer-links-list">
+            <div class="footer-contact-item">
+              <a href="tel:16828039296">Direct: (682) 803-9296</a>
+            </div>
+            <div class="footer-contact-item">
+              <a href="tel:18175969446">Office: (817) 596-9446</a>
+            </div>
+            <div class="footer-contact-item">
+              <a href="mailto:amberlyplyler@judgefite.com">amberlyplyler@judgefite.com</a>
+            </div>
+            <div class="footer-contact-item">
+              <a href="https://www.facebook.com/amberly.plyler.2025" target="_blank" rel="noopener noreferrer">Facebook Profile</a>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="footer-heading">Office Location</div>
+          <address style="font-style:normal; font-size:0.9rem; color:var(--color-ink-muted); line-height:1.6;">
+            Century 21 Judge Fite Company<br>
+            1880 Santa Fe Drive, Suite 100<br>
+            Weatherford, TX 76086
+          </address>
+        </div>
+      </div>
+
+      <!-- Regulatory Disclosures & TREC Notices -->
+      <div class="footer-regulatory">
+        <div class="footer-brokerage">
+          <span class="equal-housing-badge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24 4 L4 20 L8 20 L8 42 L40 42 L40 20 L44 20 Z M24 9.5 L36 19.5 L36 38 L12 38 L12 19.5 Z"/><rect x="17" y="24" width="14" height="3.5" rx="1"/><rect x="17" y="30.5" width="14" height="3.5" rx="1"/></svg>
+            Equal Housing Opportunity
+          </span>
+          <span>·</span>
+          <span>Century 21 Judge Fite Company Brokerage Attribution</span>
+          <span>·</span>
+          <!-- TREC License #[Pending] per docs/PLACEHOLDERS.md -->
+          <span>Licensed Texas REALTOR®</span>
+        </div>
+
+        <div class="footer-legal-links">
+          <a href="https://www.trec.texas.gov/sites/default/files/pdf-forms/IABS%201-0.pdf" target="_blank" rel="noopener noreferrer">Texas Real Estate Commission Information About Brokerage Services</a>
+          <span>·</span>
+          <a href="https://www.trec.texas.gov/forms/consumer-protection-notice" target="_blank" rel="noopener noreferrer">TREC Consumer Protection Notice</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/js/main.js"></script>
+</body>
+</html>

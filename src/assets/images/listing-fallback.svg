@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="100%" height="100%" fill="none" preserveAspectRatio="xMidYMid slice" aria-labelledby="fallback-title fallback-desc" role="img">
+  <title id="fallback-title">Parker County Property Illustration</title>
+  <desc id="fallback-desc">Architectural illustration of a Texas residence rendered in limestone and cedar tones.</desc>
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E4DCD0" />
+      <stop offset="100%" stop-color="#F7F4EE" />
+    </linearGradient>
+    <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2D4D3B" />
+      <stop offset="100%" stop-color="#20382B" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Sky / Mineral Canvas -->
+  <rect width="800" height="500" fill="url(#skyGrad)" />
+
+  <!-- Distant Hill Line (Parker County Cedar Breaks) -->
+  <path d="M0 310 Q 180 270 380 295 T 800 280 L 800 500 L 0 500 Z" fill="#D8CEC2" opacity="0.6" />
+  <path d="M0 340 Q 240 310 500 330 T 800 320 L 800 500 L 0 500 Z" fill="#C5B9A9" opacity="0.7" />
+
+  <!-- Ground Plane (Limestone & Cedar) -->
+  <rect y="370" width="800" height="130" fill="url(#hillGrad)" />
+
+  <!-- Native Cedar Silhouette Accents -->
+  <path d="M680 370 L700 290 L720 370 Z" fill="#14241B" />
+  <path d="M715 370 L730 310 L745 370 Z" fill="#20382B" opacity="0.9" />
+  <path d="M740 370 L760 280 L780 370 Z" fill="#14241B" />
+  <path d="M80 370 L100 300 L120 370 Z" fill="#14241B" />
+  <path d="M60 370 L75 320 L90 370 Z" fill="#20382B" />
+
+  <!-- Architectural Residence Silhouette -->
+  <!-- Main Gable Wing -->
+  <polygon points="260,250 400,160 540,250 540,370 260,370" fill="#EFE9DF" stroke="#1C1613" stroke-width="2.5" />
+  <!-- Overhang Roof Eaves -->
+  <polyline points="245,255 400,155 555,255" fill="none" stroke="#A44222" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Left Porch Wing -->
+  <polygon points="170,290 260,250 260,370 170,370" fill="#E4DCD0" stroke="#1C1613" stroke-width="2" />
+  <line x1="160" y1="295" x2="265" y2="248" stroke="#A44222" stroke-width="4" stroke-linecap="round" />
+
+  <!-- Chimney -->
+  <rect x="470" y="140" width="36" height="70" fill="#D8CEC2" stroke="#1C1613" stroke-width="2" />
+  <line x1="465" y1="140" x2="510" y2="140" stroke="#1C1613" stroke-width="3" />
+
+  <!-- Window Details -->
+  <rect x="300" y="270" width="55" height="70" rx="3" fill="#F7F4EE" stroke="#1C1613" stroke-width="2" />
+  <line x1="327.5" y1="270" x2="327.5" y2="340" stroke="#1C1613" stroke-width="1.5" />
+  <line x1="300" y1="305" x2="355" y2="305" stroke="#1C1613" stroke-width="1.5" />
+
+  <rect x="445" y="270" width="55" height="70" rx="3" fill="#F7F4EE" stroke="#1C1613" stroke-width="2" />
+  <line x1="472.5" y1="270" x2="472.5" y2="340" stroke="#1C1613" stroke-width="1.5" />
+  <line x1="445" y1="305" x2="500" y2="305" stroke="#1C1613" stroke-width="1.5" />
+
+  <!-- Main Entry Door -->
+  <rect x="375" y="280" width="50" height="90" fill="#20382B" stroke="#1C1613" stroke-width="2" />
+  <circle cx="385" cy="330" r="2.5" fill="#EFE9DF" />
+  <!-- Transom / Header Accent -->
+  <rect x="375" y="272" width="50" height="8" fill="#A44222" />
+
+  <!-- Architectural Stonework Lines -->
+  <line x1="265" y1="340" x2="295" y2="340" stroke="#D8CEC2" stroke-width="1" />
+  <line x1="505" y1="340" x2="535" y2="340" stroke="#D8CEC2" stroke-width="1" />
+  <line x1="265" y1="310" x2="295" y2="310" stroke="#D8CEC2" stroke-width="1" />
+  <line x1="505" y1="310" x2="535" y2="310" stroke="#D8CEC2" stroke-width="1" />
+
+  <!-- Decorative Architectural Medallion -->
+  <circle cx="400" cy="205" r="16" fill="none" stroke="#1C1613" stroke-width="1.5" stroke-dasharray="3 3" />
+  <circle cx="400" cy="205" r="8" fill="#A44222" opacity="0.8" />
+
+  <!-- Elegant Badge Ribbon -->
+  <rect x="220" y="405" width="360" height="42" rx="4" fill="#1C1613" />
+  <text x="400" y="431" font-family="Fraunces, Georgia, serif" font-size="14" font-weight="600" fill="#F7F4EE" text-anchor="middle" letter-spacing="1.5">
+    CENTURY 21 JUDGE FITE COMPANY · WEATHERFORD, TX
+  </text>
+</svg>
