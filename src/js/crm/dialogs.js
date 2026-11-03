@@ -15,6 +15,7 @@ import {
 } from './models.js';
 import { icon } from './icons.js';
 import { listingHeroUrl } from './liked.js';
+import { AVATAR_SIZE, canvasToWebp, loadImageFromFile, renderAvatarCanvas } from './avatars.js';
 import { brandMark, t } from './ui.js';
 import { ctx } from './ctx.js';
 
@@ -132,6 +133,7 @@ export function openMoreSheet(clientId) {
       ${item('log', 'Log', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="logs" data-close-dialog="crm-more-dialog"`)}
       ${item('showings', 'Log tour', `data-open-new-showing="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
       ${item('liked', 'Liked homes', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="liked" data-close-dialog="crm-more-dialog"`)}
+      ${item('note', 'Follow-up', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="overview" data-scroll-followup="1" data-close-dialog="crm-more-dialog"`)}
       ${item('snooze', 'Snooze 3 days', `data-snooze-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
       ${item('archived', 'Archive', `data-archive-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
     </div>`,
@@ -742,4 +744,83 @@ export function openSetPasswordModal({ view = 'set', email = '', type = 'recover
     </div>
     <div class="crm-dialog-body">${body}</div>`,
   );
+}
+
+/* ---------- client photo: crop to a circle ---------- */
+
+/**
+ * Pick the part of a photo to keep (drag to move, slider to zoom) and save it as a 256px circle.
+ * @param {{file: File, name?: string, onSave: (blob: Blob) => Promise<void>}} opts
+ */
+export async function openAvatarCropModal({ file, name = '', onSave }) {
+  const { img, release } = await loadImageFromFile(file); // rejects with a short message for non-photos
+  const crop = { zoom: 1, offsetX: 0, offsetY: 0 };
+  const container = show(
+    'avatar-crop-dialog',
+    `${header('avatar-crop-dialog-title', name ? `Photo for ${t(name)}` : 'Photo', 'avatar-crop-dialog')}
+    <div class="crm-dialog-body crm-crop-body">
+      <div id="avatar-error" class="crm-form-error" role="alert" aria-live="assertive"></div>
+      <div class="crm-crop-stage">
+        <canvas id="avatar-crop-canvas" class="crm-crop-canvas" width="${AVATAR_SIZE}" height="${AVATAR_SIZE}" aria-label="Photo preview. Drag to move."></canvas>
+      </div>
+      <label class="crm-label" for="avatar-zoom">Zoom</label>
+      <input type="range" id="avatar-zoom" class="crm-range" min="1" max="3" step="0.01" value="1">
+      <p class="crm-hint">Drag to move. It is saved as a small circle.</p>
+    </div>
+    <div class="crm-dialog-footer">
+      <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="avatar-crop-dialog"><span>Cancel</span></button>
+      <button type="button" id="btn-save-avatar" class="crm-btn crm-btn-primary"><span>Save photo</span></button>
+    </div>`,
+  );
+  if (!container) return release();
+  const canvas = container.querySelector('#avatar-crop-canvas');
+  const zoomEl = container.querySelector('#avatar-zoom');
+  const dialog = document.getElementById('avatar-crop-dialog');
+  const view = canvas.getContext('2d');
+  const draw = () => {
+    const out = renderAvatarCanvas(img, crop);
+    view.clearRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+    view.drawImage(out, 0, 0);
+  };
+  draw();
+  zoomEl.addEventListener('input', () => {
+    crop.zoom = Number(zoomEl.value) || 1;
+    draw();
+  });
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, ox: crop.offsetX, oy: crop.offsetY };
+    canvas.setPointerCapture?.(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const css = canvas.getBoundingClientRect().width || AVATAR_SIZE;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const side = Math.min(w, h) / Math.max(1, crop.zoom);
+    const perPx = side / css; // source pixels per screen pixel
+    const maxX = (w - side) / 2;
+    const maxY = (h - side) / 2;
+    if (maxX > 0) crop.offsetX = Math.max(-1, Math.min(1, drag.ox - ((e.clientX - drag.x) * perPx) / maxX));
+    if (maxY > 0) crop.offsetY = Math.max(-1, Math.min(1, drag.oy - ((e.clientY - drag.y) * perPx) / maxY));
+    draw();
+  });
+  const stop = () => {
+    drag = null;
+  };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+  dialog.addEventListener('close', release, { once: true });
+  container.querySelector('#btn-save-avatar').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      const blob = await canvasToWebp(renderAvatarCanvas(img, crop));
+      await onSave(blob);
+      dialog.close();
+    } catch (err) {
+      button.disabled = false;
+      container.querySelector('#avatar-error').textContent = err?.message || "Couldn't save that photo.";
+    }
+  });
 }

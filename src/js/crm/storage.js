@@ -29,6 +29,14 @@ import {
   STAGE_DEFAULT_INTERVALS,
 } from './models.js';
 import { normalizeLikedHouseInput } from './liked.js';
+import {
+  AVATAR_BUCKET,
+  avatarPath,
+  blobToDataUrl,
+  getAvatarCloudAvailable,
+  setAvatarCloudAvailable,
+  setSignedAvatarUrls,
+} from './avatars.js';
 import { buildDemoSeedState } from './seed-data.js';
 
 export const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
@@ -60,7 +68,8 @@ function computeLatestOutboundContactIso(clientId, contactLogs) {
  * @returns {object}
  */
 function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
-  const { email_norm, phone_norm, _clear_archive, _clear_purchased, ...rest } = clientRecord;
+  const { email_norm, phone_norm, _clear_archive, _clear_purchased, _clear_cols, avatar_data_url, ...rest } = clientRecord;
+  void avatar_data_url; // local-mode photo, never sent to the database
   // The archive columns come from the newer migration. Omit them while empty so clients
   // that were never archived still save against a database that has not had it applied.
   // A restore sends explicit nulls (`_clear_archive`) so the stale archive values are cleared.
@@ -76,11 +85,21 @@ function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
       if (rest[key] === null || rest[key] === undefined) delete rest[key];
     }
   }
+  // Follow-up labels and the photo path come from the avatars/follow-ups migration. Same rule:
+  // omit while empty, send explicit nulls only for the columns listed in `_clear_cols`.
+  const clearCols = new Set(Array.isArray(_clear_cols) ? _clear_cols : []);
+  const migrationMissing = getAvatarCloudAvailable() === false; // columns not there yet: never send them
+  for (const key of EXTRA_CLIENT_KEYS) {
+    if (migrationMissing || ((rest[key] === null || rest[key] === undefined) && !clearCols.has(key))) delete rest[key];
+  }
   return {
     ...rest,
     owner_id: rest.owner_id || fallbackOwnerId,
   };
 }
+
+/** Client columns added by the 20261106 migration (follow-up reasons, photo). */
+export const EXTRA_CLIENT_KEYS = ['followup_label', 'next_followup_on', 'next_followup_label', 'avatar_path'];
 
 const PURCHASED_KEYS = [
   'purchased_address',
@@ -292,6 +311,10 @@ export function createCrmStore() {
     if (payload && op === 'upsert') {
       if (prior?.payload?._clear_archive && !payload._clear_archive) payload = { ...payload, _clear_archive: true };
       if (prior?.payload?._clear_purchased && !payload._clear_purchased) payload = { ...payload, _clear_purchased: true };
+      const priorCols = prior?.payload?._clear_cols;
+      if (Array.isArray(priorCols) && priorCols.length) {
+        payload = { ...payload, _clear_cols: [...new Set([...(payload._clear_cols || []), ...priorCols])] };
+      }
     }
     state.dirtyOps = [
       ...filtered,
@@ -706,7 +729,12 @@ export function createCrmStore() {
         liked_houses: mergedLiked,
       };
       persistLocal();
+      // Photos need the avatars migration: its column shows up in the rows once it is applied.
+      if (Array.isArray(remoteClients) && remoteClients.length) {
+        setAvatarCloudAvailable('avatar_path' in remoteClients[0]);
+      }
       notify();
+      if (getAvatarCloudAvailable()) refreshAvatarUrls();
     } catch (err) {
       state.loading = false;
       state.error = err?.message || 'Failed to sync from crm schema';
@@ -1003,6 +1031,8 @@ export function createCrmStore() {
     const record = {
       id: targetId,
       ...Object.fromEntries(PURCHASED_KEYS.map((k) => [k, existing?.[k] ?? null])),
+      ...Object.fromEntries(EXTRA_CLIENT_KEYS.map((k) => [k, existing?.[k] ?? null])),
+      ...(existing?.avatar_data_url ? { avatar_data_url: existing.avatar_data_url } : {}),
       owner_id: existing?.owner_id || state.authUser?.id || null,
       full_name: fullName,
       email: String(clientInput?.email ?? existing?.email ?? '').trim() || null,
@@ -1340,6 +1370,7 @@ export function createCrmStore() {
     if (channel !== 'inquiry') {
       const latestIso = computeLatestOutboundContactIso(clientId, state.contact_logs) || nowIso;
       let updatedClientRecord = null;
+      let hadReminder = false;
       state.clients = state.clients.map((c) => {
         if (c.id !== clientId) return c;
         updatedClientRecord = {
@@ -1347,12 +1378,23 @@ export function createCrmStore() {
           last_contacted_at: latestIso,
           has_unread_lead: false,
           snoozed_until: null,
+          // A one-off reminder is done once she has been in touch.
+          next_followup_on: null,
+          next_followup_label: null,
           updated_at: nowIso,
         };
+        hadReminder = Boolean(c.next_followup_on || c.next_followup_label);
         return updatedClientRecord;
       });
       if (updatedClientRecord) {
-        enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+        enqueueDirtyOp(
+          'clients',
+          'upsert',
+          updatedClientRecord.id,
+          hadReminder
+            ? { ...updatedClientRecord, _clear_cols: ['next_followup_on', 'next_followup_label'] }
+            : updatedClientRecord,
+        );
       }
     }
 
@@ -1619,6 +1661,168 @@ export function createCrmStore() {
     return updated;
   }
 
+  /**
+   * Edit what a follow-up is for.
+   * @param {string} clientId
+   * @param {{followup_label?: string, check_in_interval_days?: number, next_followup_on?: string, next_followup_label?: string}} input
+   *   empty string clears a field
+   */
+  function setClientFollowUp(clientId, input = {}) {
+    let updated = null;
+    const clear = [];
+    const clean = (v, max = 60) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    state.clients = state.clients.map((c) => {
+      if (c.id !== clientId) return c;
+      const next = { ...c, updated_at: new Date().toISOString() };
+      if (input.followup_label !== undefined) next.followup_label = clean(input.followup_label) || null;
+      if (input.next_followup_label !== undefined) next.next_followup_label = clean(input.next_followup_label) || null;
+      if (input.next_followup_on !== undefined) {
+        const d = String(input.next_followup_on || '').slice(0, 10);
+        next.next_followup_on = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+      }
+      if (input.check_in_interval_days !== undefined) {
+        next.check_in_interval_days = Math.max(1, Math.min(365, Number(input.check_in_interval_days) || c.check_in_interval_days || 14));
+      }
+      for (const key of ['followup_label', 'next_followup_on', 'next_followup_label']) {
+        if (next[key] === null && c[key]) clear.push(key);
+      }
+      updated = clear.length ? { ...next, _clear_cols: clear } : next;
+      return next;
+    });
+    if (!updated) throw new Error('Client not found.');
+    enqueueDirtyOp('clients', 'upsert', updated.id, updated);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Save follow-up' });
+    }
+    return updated;
+  }
+
+  /* ----- client photos ----- */
+
+  async function storageFetch(pathAfterStorage, options = {}) {
+    if (!supabaseUrl || !supabaseAnonKey || !state.authUser?.access_token) {
+      throw new Error('Sign in to use photos.');
+    }
+    if (state.authUser.refresh_token && state.authUser.expires_at && Date.now() >= Number(state.authUser.expires_at) - 60_000) {
+      try {
+        await refreshSupabaseSession();
+      } catch {
+        // fall through with the current token
+      }
+    }
+    return fetch(`${supabaseUrl}/storage/v1/${pathAfterStorage}`, {
+      ...options,
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${state.authUser.access_token}`,
+        ...(options.headers || {}),
+      },
+    });
+  }
+
+  /** Fresh signed URLs for every client photo (private bucket). */
+  async function refreshAvatarUrls() {
+    if (state.mode !== 'supabase' || !state.authUser?.access_token) return;
+    const paths = state.clients.filter((c) => c.avatar_path).map((c) => c.avatar_path);
+    if (!paths.length) {
+      setSignedAvatarUrls(new Map());
+      return;
+    }
+    try {
+      const res = await storageFetch(`object/sign/${AVATAR_BUCKET}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 3600, paths }),
+      });
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 404) setAvatarCloudAvailable(false);
+        return;
+      }
+      const rows = await res.json();
+      const byPath = new Map();
+      for (const row of Array.isArray(rows) ? rows : []) {
+        if (row?.signedURL && !row.error) byPath.set(row.path, `${supabaseUrl}/storage/v1${row.signedURL}`);
+      }
+      const map = new Map();
+      for (const c of state.clients) {
+        if (c.avatar_path && byPath.has(c.avatar_path)) map.set(c.id, byPath.get(c.avatar_path));
+      }
+      setSignedAvatarUrls(map);
+      notify();
+    } catch {
+      // keep initials when offline
+    }
+  }
+
+  /** Can the photo upload be shown? Local mode always; cloud mode only once the migration is in. */
+  function canEditFollowUpLabels() {
+    return state.mode !== 'supabase' || getAvatarCloudAvailable() !== false;
+  }
+
+  function canUploadAvatar() {
+    if (state.mode !== 'supabase') return true;
+    return Boolean(state.authUser?.access_token) && getAvatarCloudAvailable() === true;
+  }
+
+  /**
+   * Save (blob) or remove (null) a client photo.
+   * @param {string} clientId
+   * @param {Blob|null} blob 256px webp
+   */
+  async function setClientAvatar(clientId, blob) {
+    const client = state.clients.find((c) => c.id === clientId);
+    if (!client) throw new Error('Client not found.');
+    const nowIso = new Date().toISOString();
+
+    if (state.mode !== 'supabase') {
+      const dataUrl = blob ? await blobToDataUrl(blob) : null;
+      state.clients = state.clients.map((c) => {
+        if (c.id !== clientId) return c;
+        const next = { ...c, updated_at: nowIso };
+        if (dataUrl) next.avatar_data_url = dataUrl;
+        else delete next.avatar_data_url;
+        return next;
+      });
+      persistLocal();
+      notify();
+      return;
+    }
+
+    if (!canUploadAvatar()) throw new Error("Photos aren't set up yet.");
+    const ownerId = state.authUser.id;
+    const path = avatarPath(ownerId, clientId);
+    if (blob) {
+      const res = await storageFetch(`object/${AVATAR_BUCKET}/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/webp', 'x-upsert': 'true', 'cache-control': '3600' },
+        body: blob,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (res.status === 404 || /bucket not found/i.test(text)) {
+          setAvatarCloudAvailable(false);
+          notify();
+          throw new Error("Photos aren't set up yet.");
+        }
+        throw new Error("Couldn't save that photo. Try again.");
+      }
+    } else if (client.avatar_path) {
+      await storageFetch(`object/${AVATAR_BUCKET}/${client.avatar_path}`, { method: 'DELETE' }).catch(() => {});
+    }
+    let updated = null;
+    state.clients = state.clients.map((c) => {
+      if (c.id !== clientId) return c;
+      const next = { ...c, avatar_path: blob ? path : null, updated_at: nowIso };
+      updated = !blob && c.avatar_path ? { ...next, _clear_cols: ['avatar_path'] } : next;
+      return next;
+    });
+    enqueueDirtyOp('clients', 'upsert', clientId, updated);
+    notify();
+    flushDirtyOps({ contextLabel: 'Save photo' });
+    refreshAvatarUrls();
+  }
+
   function snoozeClientFollowUp(clientId, days = 3) {
     const todayStr = getTodayDateString();
     const snoozedUntil = addCalendarDays(todayStr, days);
@@ -1785,6 +1989,11 @@ export function createCrmStore() {
     addKeyDate,
     updateKeyDate,
     setPurchasedHome,
+    setClientFollowUp,
+    setClientAvatar,
+    canUploadAvatar,
+    canEditFollowUpLabels,
+    refreshAvatarUrls,
     deleteKeyDate,
     snoozeClientFollowUp,
     markLeadRead,

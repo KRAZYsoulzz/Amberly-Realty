@@ -389,6 +389,49 @@ export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
     };
   }
 
+  // A one-off reminder with its own due date replaces the usual cadence until she is next in touch.
+  const customDue = String(client?.next_followup_on || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(customDue)) {
+    const until = calendarDaysBetween(todayStr, customDue);
+    if (until < 0) {
+      return {
+        status: 'overdue',
+        custom: true,
+        daysAgo,
+        daysUntilDue: until,
+        overdueDays: -until,
+        lastContactedLabel,
+        urgencyLabel: `Overdue by ${-until}d`,
+        friendlyPrompt: `Check in with ${firstName}`,
+        sortWeight: 2000 - until,
+      };
+    }
+    if (until === 0) {
+      return {
+        status: 'due_today',
+        custom: true,
+        daysAgo,
+        daysUntilDue: 0,
+        overdueDays: 0,
+        lastContactedLabel,
+        urgencyLabel: 'Due today',
+        friendlyPrompt: `Check in with ${firstName}`,
+        sortWeight: 1000,
+      };
+    }
+    return {
+      status: 'upcoming',
+      custom: true,
+      daysAgo,
+      daysUntilDue: until,
+      overdueDays: 0,
+      lastContactedLabel,
+      urgencyLabel: `Next check-in in ${until}d`,
+      friendlyPrompt: `Check in with ${firstName} in ${until}d`,
+      sortWeight: -until,
+    };
+  }
+
   // Brand-new lead or client never contacted yet
   if (daysAgo === null) {
     return {

@@ -27,6 +27,8 @@ import { ctx } from './ctx.js';
 import { icon } from './icons.js';
 import { brandMark, plural } from './ui.js';
 import { buildTodayBuckets } from './today.js';
+import { loadSort, saveSort, isSortKey } from './sort.js';
+import { initMenuSelects, refreshMenuSelects } from './menu-select.js';
 import {
   getFilteredClients,
   renderArchivedList,
@@ -42,6 +44,7 @@ import {
 import {
   openArchiveConfirm,
   openAuthGateModal,
+  openAvatarCropModal,
   openClientFormModal,
   openConfirmModal,
   openContactDialog,
@@ -83,6 +86,8 @@ const uiState = {
   calMonth: null,
   calSelected: null,
   openDetails: new Set(),
+  expandedCards: new Set(),
+  sort: loadSort(),
   activeProfileClientId: null,
   activeProfileTab: 'overview',
   lastQuickLog: null,
@@ -185,6 +190,7 @@ function syncFilterSelectOptions(state) {
   if (filterControls) filterControls.classList.toggle('is-expanded', isOpen);
   document.getElementById('crm-filter-section')?.classList.toggle('is-expanded', isOpen);
   if (mobFilterBtn) mobFilterBtn.setAttribute('aria-expanded', String(isOpen));
+  refreshMenuSelects();
 }
 
 /* ---------- icons in static markup ---------- */
@@ -418,6 +424,32 @@ function handleStageChange(clientId, newStage) {
   }
 }
 
+function setCardExpanded(card, open) {
+  const id = card.getAttribute('data-client-card-id');
+  card.classList.toggle('is-expanded', open);
+  const more = card.querySelector('.crm-card-more');
+  if (more) more.toggleAttribute('inert', !open);
+  const btn = card.querySelector('[data-toggle-card]');
+  if (btn) {
+    btn.setAttribute('aria-expanded', String(open));
+    const name = btn.getAttribute('aria-label').replace(/^(Show|Hide) details for /, '');
+    btn.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} details for ${name}`);
+  }
+  if (open) uiState.expandedCards.add(id);
+  else uiState.expandedCards.delete(id);
+}
+
+/** Tap a Clients card to open or close its details. On phones only one stays open. */
+function toggleClientCard(card) {
+  const open = !card.classList.contains('is-expanded');
+  if (open && window.matchMedia('(max-width: 1023.98px)').matches) {
+    document.querySelectorAll('[data-collapsible].is-expanded').forEach((other) => {
+      if (other !== card) setCardExpanded(other, false);
+    });
+  }
+  setCardExpanded(card, open);
+}
+
 function openProfile(clientId, tab = 'overview') {
   uiState.activeProfileClientId = clientId;
   uiState.activeProfileTab = tab;
@@ -584,27 +616,6 @@ function bindEvents() {
       return;
     }
 
-    const stepBtn = e.target.closest('[data-change-stage-client]');
-    if (stepBtn) {
-      const clientId = stepBtn.getAttribute('data-change-stage-client');
-      const targetStage = stepBtn.getAttribute('data-target-stage');
-      const client = store.getState().clients.find((c) => c.id === clientId);
-      if (client && targetStage) {
-        const label = STAGE_MAP[targetStage]?.label || targetStage;
-        openConfirmModal({
-          title: `Move ${client.full_name} to ${label}?`,
-          message: '',
-          confirmLabel: 'Move',
-          confirmVariant: 'primary',
-          onConfirm: () => {
-            uiState.mobilePipelineStage = targetStage;
-            handleStageChange(clientId, targetStage);
-          },
-        });
-      }
-      return;
-    }
-
     // Contact chooser
     const openContactBtn = e.target.closest('[data-open-contact]');
     if (openContactBtn) {
@@ -681,6 +692,10 @@ function bindEvents() {
     const openProfileBtn = e.target.closest('[data-open-profile]');
     if (openProfileBtn) {
       openProfile(openProfileBtn.getAttribute('data-open-profile'), openProfileBtn.getAttribute('data-profile-tab') || 'overview');
+      if (openProfileBtn.hasAttribute('data-scroll-followup')) {
+        document.getElementById('followup-panel')?.scrollIntoView({ block: 'center' });
+        document.getElementById('fu-next-label')?.focus({ preventScroll: true });
+      }
       return;
     }
 
@@ -697,9 +712,43 @@ function bindEvents() {
       const input = document.getElementById('profile-interval-input');
       const client = store.getState().clients.find((c) => c.id === clientId);
       if (client && input) {
-        store.upsertClient({ ...client, check_in_interval_days: Number(input.value) || 14 });
+        const val = (id) => document.getElementById(id)?.value;
+        const patch = { check_in_interval_days: Number(input.value) || 14 };
+        if (document.getElementById('fu-default-label')) patch.followup_label = val('fu-default-label') || '';
+        if (document.getElementById('fu-next-date')) {
+          patch.next_followup_on = val('fu-next-date') || '';
+          patch.next_followup_label = val('fu-next-label') || '';
+        }
+        store.setClientFollowUp(clientId, patch);
         showCrmToast('Saved.');
       }
+      return;
+    }
+
+    const toggleBtn = e.target.closest('[data-toggle-card]');
+    const tapCard =
+      !toggleBtn &&
+      !e.target.closest('button, a, select, input, textarea, label, summary, details, [role="tab"]') &&
+      e.target.closest('[data-collapsible]');
+    if (toggleBtn || tapCard) {
+      const card = (toggleBtn || tapCard).closest('[data-collapsible]');
+      if (card) toggleClientCard(card);
+      return;
+    }
+
+    const pickAvatarBtn = e.target.closest('[data-pick-avatar]');
+    if (pickAvatarBtn) {
+      document.getElementById('avatar-file-input')?.click();
+      return;
+    }
+
+    const removeAvatarBtn = e.target.closest('[data-remove-avatar]');
+    if (removeAvatarBtn) {
+      const clientId = removeAvatarBtn.getAttribute('data-remove-avatar');
+      store
+        .setClientAvatar(clientId, null)
+        .then(() => showCrmToast('Photo removed.'))
+        .catch((err) => showCrmToast(err?.message || "Couldn't remove that photo."));
       return;
     }
 
@@ -975,10 +1024,45 @@ function bindEvents() {
   );
 
   document.addEventListener('change', (e) => {
+    const avatarInput = e.target.closest?.('#avatar-file-input');
+    if (avatarInput) {
+      const file = avatarInput.files?.[0];
+      const clientId = avatarInput.getAttribute('data-avatar-client');
+      avatarInput.value = '';
+      const client = store.getState().clients.find((c) => c.id === clientId);
+      if (file && client) {
+        openAvatarCropModal({
+          file,
+          name: client.full_name,
+          onSave: async (blob) => {
+            await store.setClientAvatar(clientId, blob);
+            showCrmToast('Photo saved.');
+          },
+        }).catch((err) => showCrmToast(err?.message || "Couldn't open that photo."));
+      }
+      return;
+    }
     const stageSelect = e.target.closest?.('[data-stage-select-client]');
     if (stageSelect) {
       const clientId = stageSelect.getAttribute('data-stage-select-client');
-      if (clientId && stageSelect.value) handleStageChange(clientId, stageSelect.value);
+      if (!clientId || !stageSelect.value) return;
+      if (stageSelect.hasAttribute('data-stage-confirm')) {
+        // Clients page: ask first. The pill snaps back until she says Move.
+        const client = store.getState().clients.find((c) => c.id === clientId);
+        const targetStage = stageSelect.value;
+        if (client) stageSelect.value = client.stage;
+        refreshMenuSelects();
+        if (!client || targetStage === client.stage) return;
+        openConfirmModal({
+          title: `Move ${client.full_name} to ${STAGE_MAP[targetStage]?.label || targetStage}?`,
+          message: '',
+          confirmLabel: 'Move',
+          confirmVariant: 'primary',
+          onConfirm: () => handleStageChange(clientId, targetStage),
+        });
+        return;
+      }
+      handleStageChange(clientId, stageSelect.value);
       return;
     }
     const id = e.target.getAttribute?.('id') || '';
@@ -989,7 +1073,11 @@ function bindEvents() {
     else if (id === 'crm-filter-area') uiState.filterArea = e.target.value;
     else if (id === 'crm-filter-tag') uiState.filterTag = e.target.value;
     else if (id === 'crm-filter-price') uiState.filterPrice = e.target.value;
-    else return;
+    else if (id === 'crm-sort') {
+      if (!isSortKey(e.target.value)) return;
+      uiState.sort = e.target.value;
+      saveSort(uiState.sort);
+    } else return;
     renderApp(store.getState());
   });
 
@@ -1348,6 +1436,7 @@ function bootstrapCrm() {
     });
   });
   hydrateIcons();
+  initMenuSelects();
   store.init();
   bindEvents();
   handleAuthLink();

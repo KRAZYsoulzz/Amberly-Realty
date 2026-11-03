@@ -221,6 +221,26 @@ function cardIds(page, scope) {
   return page.$$eval(`${scope} [data-client-card-id]`, (els) => els.map((e) => e.getAttribute('data-client-card-id')));
 }
 
+
+/** Pick a stage from the themed menu on a Clients card, then answer the Move/Cancel confirm. */
+async function chooseStage(page, id, label, answer = 'move') {
+  const trigger = page.locator(`[data-client-card-id="${id}"] .crm-ms-trigger`).first();
+  await trigger.click();
+  await page.locator('.crm-ms-menu [role=option]', { hasText: new RegExp(`^\\s*${label}`) }).first().click();
+  await page.waitForSelector('#crm-confirm-dialog[open]');
+  if (answer === 'move') await page.click('#btn-confirm-dialog-accept');
+  else await page.locator('#crm-confirm-dialog [data-close-dialog="crm-confirm-dialog"]').last().click();
+}
+
+const chicagoDay = (offsetDays = 0) => {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(d);
+};
+
+async function nativeSelectsLeft(page) {
+  return page.evaluate(() => [...document.querySelectorAll('select')].filter((s) => !s.parentElement?.classList.contains('crm-ms')).map((s) => s.id || s.name));
+}
+
 /* ---------- tests ---------- */
 
 for (const vp of VIEWPORTS) {
@@ -775,7 +795,7 @@ for (const vp of VIEWPORTS) {
       const { page, context } = await openCrm(vp);
       const id = 'demo-client-mason-sterling';
       await goTab(page, 'clients');
-      await page.selectOption(`[data-stage-select-client="${id}"]`, 'closed');
+      await chooseStage(page, id, 'Closed');
       await page.waitForFunction(() => /Closed/.test(document.getElementById('crm-toast').textContent));
       assert.equal((await clientById(page, id)).stage, 'closed');
       const kd = (await readState(page)).key_dates.filter((k) => k.client_id === id && k.date_type === 'closing_anniversary');
@@ -930,62 +950,344 @@ for (const vp of VIEWPORTS) {
       await context.close();
     });
 
-    it('Stage stepper: current stage pill, directional buttons, confirm and cancel, ends hidden, Closed asks for the home', async () => {
-      const { page, context } = await openCrm(vp);
+    it('Clients stage: no stepper buttons; themed stage menu (not the OS list) with colors, check, keys, confirm and cancel, Closed asks for the home', async () => {
+      const { page, context, errors } = await openCrm(vp);
       await goTab(page, 'clients');
       const id = 'demo-client-mason-sterling';
       const card = () => page.locator(`[data-client-card-id="${id}"]`).first();
       const stage = async () => (await clientById(page, id)).stage;
       const start = await stage();
       const keys = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
-      const labels = { lead: 'Lead', touring: 'Touring', offer: 'Offer', under_contract: 'Under contract', closed: 'Closed' };
-      const idx = keys.indexOf(start);
-      assert.ok(idx > 0 && idx < keys.length - 1, `fixture needs a middle stage, got ${start}`);
-      const nextKey = keys[idx + 1];
-      const prevKey = keys[idx - 1];
+      const labels = { lead: 'Lead', touring: 'Touring', offer: 'Offer', under_contract: 'Under Contract', closed: 'Closed' };
 
-      // Readable layout: caption + current pill in the middle, named direction buttons on the sides.
-      const stepper = card().locator('.crm-stepper');
-      assert.equal(await stepper.locator('.crm-step-caption').textContent(), 'Stage');
-      assert.equal(await stepper.locator('select').evaluate((el) => el.options[el.selectedIndex].textContent), labels[start]);
-      const nextBtn = stepper.locator(`[data-target-stage="${nextKey}"]`);
-      const prevBtn = stepper.locator(`[data-target-stage="${prevKey}"]`);
-      assert.equal(await nextBtn.getAttribute('aria-label'), `Move to ${labels[nextKey]}`);
-      assert.equal(await nextBtn.getAttribute('title'), `Move to ${labels[nextKey]}`);
-      assert.match(await nextBtn.textContent(), new RegExp(`^${nextKey === 'under_contract' ? 'Contract' : labels[nextKey]}\\s*\\u203A$`));
-      assert.match(await prevBtn.textContent(), new RegExp(`^\\u2039\\s*${labels[prevKey]}$`));
-      assert.deepEqual(await tapTargetProblems(page, `[data-client-card-id="${id}"] .crm-stepper`), []);
-      await shot(page, 'stepper', vp);
+      assert.equal(await page.locator('.crm-stepper, [data-change-stage-client], .crm-step-btn').count(), 0, 'stepper is gone');
+      const trigger = card().locator('.crm-ms-trigger').first();
+      assert.equal((await trigger.textContent()).trim(), labels[start]);
+      assert.equal(await trigger.getAttribute('aria-haspopup'), 'listbox');
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      assert.ok((await trigger.boundingBox()).height >= 43.5, 'pill is a 44px tap target');
+      assert.deepEqual(await nativeSelectsLeft(page), [], 'every select is themed');
 
-      // Cancel keeps the stage.
-      await nextBtn.click();
+      await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      // Open: rounded warm popover under the pill, five stages with colored dots, check on the current one.
+      await trigger.click();
+      const menu = page.locator('.crm-ms-menu');
+      await menu.waitFor();
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      assert.equal(await menu.getAttribute('role'), 'listbox');
+      assert.equal(await menu.locator('[role=option]').count(), 5);
+      assert.equal(await menu.locator('.crm-ms-dot').count(), 5);
+      const cur = menu.locator('[role=option][aria-selected=true]');
+      assert.equal(await cur.count(), 1);
+      assert.equal((await cur.locator('.crm-ms-opt-text').textContent()).trim(), labels[start]);
+      assert.equal((await cur.locator('.crm-ms-check').textContent()).trim(), '\u2713');
+      const css = await menu.evaluate((el) => { const c = getComputedStyle(el); return { radius: parseFloat(c.borderTopLeftRadius), shadow: c.boxShadow, font: getComputedStyle(el.querySelector('.crm-ms-opt')).fontFamily }; });
+      assert.ok(css.radius >= 14, `menu radius ${css.radius}`);
+      assert.notEqual(css.shadow, 'none');
+      assert.match(css.font, /Inter/);
+      if (vp.mobile) {
+        assert.ok(await menu.evaluate((el) => el.classList.contains('is-sheet')), 'phones get a bottom sheet');
+      } else {
+        await page.waitForTimeout(250);
+        const tb = await trigger.boundingBox();
+        const mb = await menu.boundingBox();
+        assert.ok(Math.abs(mb.x - tb.x) < 4 && mb.y >= tb.y + tb.height - 2 && mb.y < tb.y + tb.height + 14, 'anchored under the pill');
+      }
+      await page.waitForTimeout(250);
+      await shot(page, 'stage-menu', vp);
+      for (const o of await menu.locator('[role=option]').all()) assert.ok((await o.boundingBox()).height >= 43.5);
+
+      // Keyboard: arrows move, Esc closes without changing anything and returns focus to the pill.
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await menu.getAttribute('aria-activedescendant') !== null, true);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      assert.equal(await trigger.evaluate((el) => document.activeElement === el), true, 'focus returns to the pill');
+      assert.equal(await stage(), start);
+      // Click outside closes.
+      await trigger.click();
+      await menu.waitFor();
+      await page.mouse.click(3, 3);
+      await menu.waitFor({ state: 'detached' });
+      // Tab stays inside the open menu.
+      await trigger.click();
+      await menu.waitFor();
+      await page.keyboard.press('Tab');
+      assert.equal(await menu.evaluate((el) => el === document.activeElement), true, 'focus trapped in the menu');
+      await page.keyboard.press('Escape');
+
+      // Pick with the keyboard: Cancel keeps the stage and the pill.
+      const target = keys[keys.indexOf(start) + 1] || keys[0];
+      await trigger.focus();
+      await page.keyboard.press('ArrowDown');
+      await menu.waitFor();
+      await page.locator('.crm-ms-menu [role=option]', { hasText: new RegExp(`^\\s*${labels[target]}`) }).first().click();
       await page.waitForSelector('#crm-confirm-dialog[open]');
-      assert.equal((await page.textContent('#crm-confirm-dialog-title')).trim(), `Move Mason & Chloe Sterling to ${labels[nextKey]}?`);
+      assert.equal((await page.textContent('#crm-confirm-dialog-title')).trim(), `Move Mason & Chloe Sterling to ${labels[target]}?`);
       await page.locator('#crm-confirm-dialog [data-close-dialog="crm-confirm-dialog"]').last().click();
       await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
       assert.equal(await stage(), start, 'cancel does not move');
+      assert.equal((await card().locator('.crm-ms-trigger').first().textContent()).trim(), labels[start], 'pill snaps back on cancel');
 
-      // Move goes one step.
-      await nextBtn.click();
-      await page.waitForSelector('#crm-confirm-dialog[open]');
-      await page.click('#btn-confirm-dialog-accept');
-      await page.waitForFunction(([k, cid, to]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).stage === to, [STORE_KEY, id, nextKey]);
+      // Move works; walk to Closed, which asks for the home.
+      await chooseStage(page, id, labels[target]);
+      await page.waitForFunction(([k, cid, to]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).stage === to, [STORE_KEY, id, target]);
       await closeToast(page);
-
-      // Walk to the end: the right button disappears at Closed, and arriving there asks for the home.
-      let current = nextKey;
-      while (current !== 'closed') {
-        const to = keys[keys.indexOf(current) + 1];
-        await card().locator(`.crm-stepper [data-target-stage="${to}"]`).click();
-        await page.click('#btn-confirm-dialog-accept');
-        await page.waitForFunction(([k, cid, st]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).stage === st, [STORE_KEY, id, to]);
-        current = to;
-        if (to === 'closed') await page.waitForSelector('#purchased-dialog[open]');
-        else await closeToast(page);
+      assert.equal((await card().locator('.crm-ms-trigger').first().textContent()).trim(), labels[target]);
+      if (target !== 'closed') {
+        await chooseStage(page, id, 'Closed');
+        await page.waitForSelector('#purchased-dialog[open]');
+        assert.equal(await stage(), 'closed');
+        await page.locator('#purchased-dialog [data-close-dialog="purchased-dialog"]').last().click();
       }
-      await page.locator('#purchased-dialog [data-close-dialog="purchased-dialog"]').last().click();
-      assert.equal(await card().locator('.crm-stepper [data-target-stage]').count(), 1, 'only the back button at Closed');
-      assert.equal(await card().locator('.crm-stepper .is-next').count(), 0);
+
+      // Dialog selects are themed too.
+      await page.locator('[data-open-client-modal]').first().click();
+      await page.waitForSelector('#client-form-dialog[open]');
+      assert.deepEqual(await nativeSelectsLeft(page), []);
+      await page.locator('#client-form-dialog .crm-ms-trigger').first().click();
+      assert.equal(await page.locator('#client-form-dialog .crm-ms-menu[role=listbox]').count(), 1, 'menu opens inside the dialog');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#client-form-dialog[open]').count(), 1, 'Esc closes the menu, not the dialog');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#client-form-dialog[open]'));
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Today reason line: every Overdue / Due today card says what it is for, with age and icon', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      const cards = page.locator('#crm-sec-overdue [data-client-card-id], #crm-sec-due [data-client-card-id]');
+      const n = await cards.count();
+      assert.ok(n >= 3, 'fixture has overdue / due cards');
+      for (let i = 0; i < n; i += 1) {
+        const chip = cards.nth(i).locator('.crm-reason').first();
+        assert.equal(await chip.count(), 1, `card ${i} has a reason chip`);
+        assert.ok(await chip.locator('img.crm-icon').count() >= 1, 'chip has its icon');
+        assert.match((await chip.locator('.crm-reason-text').textContent()).trim(), /\S+ \u00B7 \S+|:\s*\S+/, 'label with age');
+      }
+      const sarah = page.locator('#crm-sec-overdue [data-client-card-id="demo-client-sarah-jenkins"] .crm-reason').first();
+      assert.match((await sarah.locator('.crm-reason-text').textContent()).trim(), /^Follow-up \u00B7 \d+d late$/);
+      assert.equal(await page.locator('.crm-today-main').evaluate((el) => /Overdue by/.test(el.innerText)), false, 'no vague "Overdue by" text on Today');
+      assert.equal(await page.locator('#crm-sec-new .crm-reason').first().locator('.crm-reason-text').textContent().then((t) => /^New (lead not contacted|inquiry) \u00B7 \d+d$|^New lead not contacted \u00B7 today$/.test(t.trim()) || t.trim()), true);
+      await shot(page, 'today-reasons', vp);
+      await layoutChecks(page, 'today reasons', '.crm-today-main');
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Custom follow-up: edit what a reminder is for and when (per reminder and per client); overdue line uses it; logging contact clears the one-off', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      const id = 'demo-client-sarah-jenkins';
+      await openProfile(page, id);
+      const panel = page.locator('#followup-panel');
+      assert.equal(await panel.count(), 1);
+      assert.match(await panel.textContent(), /This reminder/);
+      await shot(page, 'followup-panel', vp);
+      await layoutChecks(page, 'follow-up panel', '#followup-panel');
+
+      await page.fill('#fu-next-label', 'Send closing gift');
+      await page.fill('#fu-next-date', chicagoDay(-2));
+      await page.fill('#fu-default-label', 'Monthly check-in');
+      await page.fill('#profile-interval-input', '30');
+      await page.click('[data-save-interval]');
+      await page.waitForFunction(() => /Saved/.test(document.getElementById('crm-toast').textContent));
+      let c = await clientById(page, id);
+      assert.equal(c.next_followup_label, 'Send closing gift');
+      assert.equal(c.next_followup_on, chicagoDay(-2));
+      assert.equal(c.followup_label, 'Monthly check-in');
+      assert.equal(c.check_in_interval_days, 30);
+      assert.equal(c._clear_cols, undefined, 'markers never stay on the saved client');
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
+      let chip = page.locator('#crm-sec-overdue [data-client-card-id="demo-client-sarah-jenkins"] .crm-reason-text').first();
+      assert.equal((await chip.textContent()).trim(), 'Send closing gift \u00B7 2d late');
+
+      // Clear the one-off: the client default label takes over.
+      await openProfile(page, id);
+      await page.fill('#fu-next-label', '');
+      await page.fill('#fu-next-date', '');
+      await page.fill('#profile-interval-input', '7');
+      await page.click('[data-save-interval]');
+      await page.waitForFunction((cid) => { const c = JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid); return !c.next_followup_on && !c.next_followup_label; }, id);
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
+      const text = (await page.locator('[data-client-card-id="demo-client-sarah-jenkins"] .crm-reason-text').first().textContent()).trim();
+      assert.match(text, /^Monthly check-in \u00B7 (\d+d late|due today)$/);
+
+      // Set a one-off again, then log a call: the reminder is done.
+      await openProfile(page, id);
+      await page.fill('#fu-next-label', 'Send closing gift');
+      await page.fill('#fu-next-date', chicagoDay(-1));
+      await page.click('[data-save-interval]');
+      await page.waitForFunction((cid) => JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid).next_followup_label === 'Send closing gift', id);
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
+      await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
+      await page.waitForSelector('#crm-contact-dialog[open]');
+      await page.locator('#crm-contact-dialog [data-contact-row="call"]').click();
+      await page.waitForFunction((cid) => !JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid).next_followup_label, id);
+      c = await clientById(page, id);
+      assert.equal(c.next_followup_on, null);
+      assert.equal(c.followup_label, 'Monthly check-in', 'client default stays');
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Client photo (local mode): pick, crop to a 256px circle webp, shows on Today / Clients / profile, remove falls back to initials', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      const id = 'demo-client-sarah-jenkins';
+      const png = await page.evaluate(() => {
+        const cv = document.createElement('canvas');
+        cv.width = 600; cv.height = 400;
+        const x = cv.getContext('2d');
+        x.fillStyle = '#c8683f'; x.fillRect(0, 0, 600, 400);
+        x.fillStyle = '#16302f'; x.beginPath(); x.arc(300, 200, 120, 0, 7); x.fill();
+        return cv.toDataURL('image/png').split(',')[1];
+      });
+      await openProfile(page, id);
+      assert.equal(await page.locator('#photo-panel').count(), 1, 'local mode always offers photos');
+      assert.equal(await page.locator('#photo-panel [data-remove-avatar]').count(), 0, 'nothing to remove yet');
+      await page.setInputFiles('#avatar-file-input', { name: 'pic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+      await page.waitForSelector('#avatar-crop-dialog[open]');
+      await layoutChecks(page, 'crop dialog', '#avatar-crop-dialog');
+      await shot(page, 'photo-crop', vp);
+      await page.fill('#avatar-zoom', '1.6');
+      await page.locator('#avatar-crop-canvas').dispatchEvent('pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+      await page.click('#btn-save-avatar');
+      await page.waitForFunction(() => !document.querySelector('#avatar-crop-dialog[open]'));
+      const c = await clientById(page, id);
+      assert.match(c.avatar_data_url, /^data:image\/webp;base64,/);
+      const dims = await page.evaluate((u) => new Promise((r) => { const i = new Image(); i.onload = () => { const cv = document.createElement('canvas'); cv.width = i.width; cv.height = i.height; const g = cv.getContext('2d'); g.drawImage(i, 0, 0); r({ w: i.width, h: i.height, corner: g.getImageData(1, 1, 1, 1).data[3], mid: g.getImageData(128, 128, 1, 1).data[3] }); }; i.src = u; }), c.avatar_data_url);
+      assert.deepEqual([dims.w, dims.h], [256, 256]);
+      assert.equal(dims.corner, 0, 'corners are transparent (circle)');
+      assert.equal(dims.mid, 255);
+      assert.ok(c.avatar_data_url.length < 60000, 'small file');
+      assert.equal(await page.locator('#client-profile-dialog .crm-avatar-img').count() >= 1, true, 'profile shows the photo');
+      assert.equal(await page.locator('#photo-panel [data-remove-avatar]').count(), 1);
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
+      assert.equal(await page.locator(`.crm-today-main [data-client-card-id="${id}"] .crm-avatar-img`).count(), 1, 'Today card');
+      await goTab(page, 'clients');
+      assert.equal(await page.locator(`[data-client-card-id="${id}"] .crm-avatar-img`).count(), 1, 'Clients card');
+      await goTab(page, 'pipeline');
+      if (await page.locator(`[data-kanban-client-id="${id}"]`).count()) {
+        assert.equal(await page.locator(`[data-kanban-client-id="${id}"] .crm-avatar-img`).count(), 1, 'pipeline card');
+      }
+      // Remove: back to initials.
+      await goTab(page, 'clients');
+      await openProfile(page, id);
+      await page.click('[data-remove-avatar]');
+      await page.waitForFunction((cid) => !JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid).avatar_data_url, id);
+      assert.equal(await page.locator('#client-profile-dialog .crm-avatar-img').count(), 0);
+      assert.match(await page.locator('#client-profile-dialog .crm-avatar').first().textContent(), /SJ/);
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Clients cards: collapsed to photo, name, stage pill and actions; tap expands inline (aria-expanded, one at a time on phones)', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const cards = page.locator('[data-client-card-id][data-collapsible]');
+      const n = await cards.count();
+      assert.ok(n >= 4);
+      const first = cards.nth(0);
+      const second = cards.nth(1);
+      const toggle = (card) => card.locator('[data-toggle-card]');
+      assert.equal(await toggle(first).getAttribute('aria-expanded'), 'false');
+      // Collapsed: avatar, name, stage pill, Contact / Note / Log / More. Nothing else visible.
+      for (const sel of ['.crm-avatar', '.crm-name-btn', '.crm-ms-trigger', '[data-open-contact]', '[data-profile-tab="notes"]', '[data-profile-tab="logs"]', '[data-open-more]']) {
+        assert.ok(await first.locator(sel).first().isVisible(), `${sel} visible when collapsed`);
+      }
+      assert.equal(await first.locator('.crm-card-more').evaluate((el) => el.getBoundingClientRect().height), 0, 'details take no room');
+      assert.equal(await first.locator('.crm-card-more').evaluate((el) => el.hasAttribute('inert')), true);
+      assert.equal(await first.locator('.crm-card-more').evaluate((el) => getComputedStyle(el).transitionProperty.includes('grid-template-rows')), true, 'animated');
+      const collapsedH = (await first.boundingBox()).height;
+      await shot(page, 'clients-collapsed', vp);
+      await layoutChecks(page, 'clients collapsed', '#crm-view-root');
+
+      // Buttons do not toggle.
+      await first.locator('[data-open-contact]').click();
+      await page.waitForSelector('#crm-contact-dialog[open]');
+      await page.locator('#crm-contact-dialog [data-close-dialog="crm-contact-dialog"]').last().click();
+      await page.waitForFunction(() => !document.querySelector('#crm-contact-dialog[open]'));
+      assert.equal(await toggle(first).getAttribute('aria-expanded'), 'false');
+
+      // Tap the card body (not a button): opens.
+      await first.click({ position: { x: 4, y: 4 } });
+      assert.equal(await toggle(first).getAttribute('aria-expanded'), 'true');
+      await page.waitForTimeout(400);
+      assert.ok((await first.boundingBox()).height > collapsedH + 30, 'expanded inline');
+      assert.equal(await first.locator('.crm-card-more').evaluate((el) => el.hasAttribute('inert')), false);
+      assert.ok(await first.locator('.crm-card-more [data-open-profile]').first().isVisible(), 'Open profile inside the details');
+      assert.match(await toggle(first).getAttribute('aria-label'), /^Hide details for /);
+      await shot(page, 'clients-expanded', vp);
+      await layoutChecks(page, 'clients expanded', '#crm-view-root');
+      // Chevron button toggles too.
+      await toggle(first).click();
+      assert.equal(await toggle(first).getAttribute('aria-expanded'), 'false');
+      await first.click({ position: { x: 4, y: 4 } });
+
+      // Second card: on phones the first closes; on desktop both stay open.
+      await second.click({ position: { x: 4, y: 4 } });
+      assert.equal(await toggle(second).getAttribute('aria-expanded'), 'true');
+      assert.equal(await toggle(first).getAttribute('aria-expanded'), vp.mobile ? 'false' : 'true');
+      assert.equal(await page.locator('[data-collapsible].is-expanded').count(), vp.mobile ? 1 : 2);
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Clients sort: six options, remembered in localStorage, works with search and filters', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const opts = await page.$$eval('#crm-sort option', (os) => os.map((o) => o.textContent.trim()));
+      for (const want of ['Name A-Z', 'Last contacted (oldest first)', 'Recently added', 'Stage', 'Next follow-up', 'Key date soon']) assert.ok(opts.includes(want), want);
+      const names = () => page.$$eval('[data-client-card-id] .crm-name-btn', (els) => els.map((e) => e.textContent.trim()));
+      const sortBy = async (key) => { await page.selectOption('#crm-sort', key); await page.waitForFunction((k) => document.querySelector('#crm-sort').value === k, key); };
+      const st = await readState(page);
+      const active = st.clients.filter((c) => c.stage !== 'lost_archived');
+      const nameOf = (c) => c.full_name;
+
+      await sortBy('name');
+      assert.deepEqual(await names(), active.map(nameOf).sort((a, b) => a.localeCompare(b)));
+      await sortBy('last_contacted');
+      const lc = active.map((c) => ({ n: c.full_name, t: c.last_contacted_at ? Date.parse(c.last_contacted_at) : -Infinity }));
+      const gotLc = await names();
+      const tOf = (n) => lc.find((x) => x.n === n).t;
+      for (let i = 1; i < gotLc.length; i += 1) assert.ok(tOf(gotLc[i - 1]) <= tOf(gotLc[i]), 'oldest contact first, never-contacted at the top');
+      await sortBy('recent');
+      const gotRecent = await names();
+      const cOf = (n) => active.find((c) => c.full_name === n).created_at || '';
+      for (let i = 1; i < gotRecent.length; i += 1) assert.ok(cOf(gotRecent[i - 1]) >= cOf(gotRecent[i]), 'newest first');
+      await sortBy('stage');
+      const order = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
+      const gotStage = await names();
+      const sOf = (n) => order.indexOf(active.find((c) => c.full_name === n).stage);
+      for (let i = 1; i < gotStage.length; i += 1) assert.ok(sOf(gotStage[i - 1]) <= sOf(gotStage[i]), 'pipeline order');
+      await sortBy('followup');
+      await sortBy('keydate');
+
+      // Remembered across a reload.
+      assert.equal(await page.evaluate(() => localStorage.getItem('amberly_crm_sort_v1')), 'keydate');
+      await sortBy('name');
+      await page.reload();
+      await page.waitForSelector('#crm-view-root > *');
+      await goTab(page, 'clients');
+      assert.equal(await page.inputValue('#crm-sort'), 'name');
+
+      // With search: sort still applies to the filtered list.
+      await page.fill('#crm-search-input', 'hannah');
+      await page.waitForFunction(() => document.querySelectorAll('[data-client-card-id]').length > 0);
+      const filtered = await names();
+      assert.ok(filtered.length < active.length && filtered.length >= 2);
+      assert.deepEqual(filtered, [...filtered].sort((a, b) => a.localeCompare(b)));
+      await sortBy('stage');
+      const filtered2 = await names();
+      assert.deepEqual([...filtered2].sort(), [...filtered].sort(), 'same clients, new order');
+      for (let i = 1; i < filtered2.length; i += 1) assert.ok(sOf(filtered2[i - 1]) <= sOf(filtered2[i]));
+      assert.equal(await page.inputValue('#crm-search-input'), 'hannah');
+      assert.deepEqual(errors, []);
       await context.close();
     });
 
@@ -999,7 +1301,7 @@ for (const vp of VIEWPORTS) {
       );
       await goTab(page, 'clients');
       const id = 'demo-client-mason-sterling';
-      await page.selectOption(`[data-stage-select-client="${id}"]`, 'closed');
+      await chooseStage(page, id, 'Closed');
       await page.waitForSelector('#purchased-dialog[open]');
       await shot(page, 'purchased-prompt', vp);
       await layoutChecks(page, 'purchased dialog', '#purchased-dialog');
@@ -1270,6 +1572,73 @@ for (const vp of VIEWPORTS) {
       await submit('owner@example.com', 'right-pass');
       await p.waitForFunction(() => !document.querySelector('#auth-gate-dialog[open]'));
       await p.waitForFunction(() => /Signed in/.test(document.getElementById('crm-toast').textContent));
+      await ctx.close();
+    });
+
+    it('Cloud mode: photo upload and custom follow-up fields stay hidden until the migration is in; photos then use signed URLs', async () => {
+      const url = await startAuthServer();
+      const run = async (withMigration) => {
+        const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+        const sent = { clientWrites: [], storage: [] };
+        const row = { id: 'c-cloud-1', owner_id: 'u-owner', full_name: 'Pat Cloud', stage: 'lead', check_in_interval_days: 7, last_contacted_at: null, created_at: '2026-10-01T12:00:00Z', updated_at: '2026-10-01T12:00:00Z', areas: [], tags: [], must_haves: [], ...(withMigration ? { avatar_path: 'u-owner/c-cloud-1.webp', followup_label: null, next_followup_on: null, next_followup_label: null } : {}) };
+        const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+        await ctx.route(/crm-test\.supabase\.co/, async (route) => {
+          const u = new URL(route.request().url());
+          const method = route.request().method();
+          const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+          if (method === 'OPTIONS') return json(200, {});
+          if (u.pathname.endsWith('/auth/v1/user')) return method === 'PUT' ? json(200, {}) : json(200, { id: 'u-owner', email: 'owner@example.com', role: 'authenticated' });
+          if (u.pathname.endsWith('/rest/v1/owners')) return json(200, [{ user_id: 'u-owner' }]);
+          if (u.pathname.endsWith('/rest/v1/clients')) {
+            if (method === 'GET') return json(200, [row]);
+            sent.clientWrites.push(route.request().postDataJSON());
+            return json(200, []);
+          }
+          if (u.pathname.includes('/storage/v1/object/sign/crm-avatars/') && method === 'GET') {
+            return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: cors, body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#0f5e5c"/></svg>' });
+          }
+          if (u.pathname.endsWith('/storage/v1/object/sign/crm-avatars')) {
+            sent.storage.push('sign');
+            return json(200, [{ path: 'u-owner/c-cloud-1.webp', signedURL: '/object/sign/crm-avatars/u-owner/c-cloud-1.webp?token=t0k', error: null }]);
+          }
+          return json(200, []);
+        });
+        const page = await ctx.newPage();
+        await page.addInitScript(() => { window.__CRM_SUPPRESS_PROTOCOL_NAV__ = true; });
+        await page.goto(`${url}/crm#access_token=tok&refresh_token=ref&expires_in=3600&type=invite`);
+        await page.waitForSelector('#set-password-dialog[open]');
+        await page.fill('#sp-password', 'long-enough-1');
+        await page.fill('#sp-confirm', 'long-enough-1');
+        await page.click('#btn-save-password');
+        await page.waitForFunction(() => !document.querySelector('#set-password-dialog[open]'));
+        await goTab(page, 'clients');
+        await page.waitForSelector('[data-client-card-id="c-cloud-1"]');
+        await page.waitForFunction(() => /Synced/.test(document.body.innerText) || true);
+        await page.waitForTimeout(600);
+        await openProfile(page, 'c-cloud-1');
+        return { ctx, page, sent };
+      };
+
+      let { ctx, page, sent } = await run(false);
+      assert.equal(await page.locator('#photo-panel').count(), 0, 'no photo upload before the migration');
+      assert.equal(await page.locator('#fu-next-label, #fu-default-label').count(), 0, 'no custom label fields before the migration');
+      assert.equal(await page.locator('#profile-interval-input').count(), 1, 'cadence still editable');
+      await page.fill('#profile-interval-input', '21');
+      await page.click('[data-save-interval]');
+      await page.waitForTimeout(500);
+      for (const body of sent.clientWrites.flat()) {
+        for (const k of ['avatar_path', 'followup_label', 'next_followup_on', 'next_followup_label', 'avatar_data_url', '_clear_cols']) assert.ok(!(k in body), `${k} is never sent before the migration`);
+      }
+      await ctx.close();
+
+      ({ ctx, page, sent } = await run(true));
+      assert.equal(await page.locator('#photo-panel').count(), 1, 'photo upload appears once the column exists');
+      assert.equal(await page.locator('#fu-next-label').count(), 1);
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
+      await page.waitForSelector('[data-client-card-id="c-cloud-1"] .crm-avatar-img');
+      assert.match(await page.getAttribute('[data-client-card-id="c-cloud-1"] .crm-avatar-img', 'src'), /\/storage\/v1\/object\/sign\/crm-avatars\/u-owner\/c-cloud-1\.webp\?token=t0k$/);
+      assert.deepEqual(sent.storage, ['sign']);
       await ctx.close();
     });
 

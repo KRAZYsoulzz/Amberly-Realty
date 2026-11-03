@@ -5,6 +5,8 @@
  */
 import {
   calendarDaysBetween,
+  isoToChicagoDateString,
+  STAGE_MAP,
   computeFollowUpStatus,
   computeKeyDateStatus,
   getFriendlyFirstName,
@@ -17,6 +19,116 @@ function isSnoozed(client, todayStr) {
 
 function leadTime(client) {
   return String(client.last_lead_inquiry_at || client.created_at || '');
+}
+
+
+/* ---------- why is this card here? ---------- */
+
+const DAY_CARD_LABELS = {
+  birthday: 'Birthday card',
+  closing_anniversary: 'Anniversary card',
+  option_deadline: 'Option deadline',
+  closing_date: 'Closing date',
+};
+
+function shortLabel(text, max = 20) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trim()}\u2026` : clean;
+}
+
+function dayAge(n) {
+  return n <= 0 ? 'today' : `${n}d`;
+}
+
+function isLeap(y) {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+/** The most recent time a yearly date happened (today counts). null when it has not happened yet. */
+function lastOccurrence(kd, todayStr) {
+  const [origY, m, d] = String(kd.event_date).slice(0, 10).split('-').map(Number);
+  const [ty] = todayStr.split('-').map(Number);
+  const build = (y) => `${y}-${String(m).padStart(2, '0')}-${String(m === 2 && d === 29 && !isLeap(y) ? 28 : d).padStart(2, '0')}`;
+  let cand = build(ty);
+  if (calendarDaysBetween(todayStr, cand) > 0) cand = build(ty - 1);
+  const y = Number(cand.slice(0, 4));
+  return origY && y < origY ? null : cand;
+}
+
+/**
+ * Every real reason this client needs attention today, most important first:
+ * the reason the card is in its section comes first, the rest follow by how late they are.
+ * @returns {{kind:string, icon:string, label:string, days:number}[]}
+ */
+export function buildReasons(state, client, bucket, follow, todayStr) {
+  const reasons = [];
+  const lastContact = isoToChicagoDateString(client.last_contacted_at);
+  const everContacted = Boolean(client.last_contacted_at);
+
+  // 1. Follow-up / new lead (why the card sits in its section). A label she typed wins over the auto text.
+  const defaultLabel = shortLabel(client.followup_label, 24);
+  const oneOffLabel = follow.custom ? shortLabel(client.next_followup_label, 24) : '';
+  const when = follow.status === 'overdue' ? `${follow.overdueDays}d late` : 'due today';
+  if (follow.custom && (follow.status === 'overdue' || follow.status === 'due_today')) {
+    reasons.push({ kind: 'followup', icon: 'contact', label: `${oneOffLabel || defaultLabel || 'Follow-up'} \u00B7 ${when}`, days: follow.overdueDays || 0, primary: true, custom: Boolean(oneOffLabel || defaultLabel) });
+  } else if (!everContacted) {
+    const born = isoToChicagoDateString(leadTime(client)) || todayStr;
+    const age = Math.max(0, calendarDaysBetween(born, todayStr));
+    reasons.push({ kind: 'new', icon: 'lead', label: `New lead not contacted \u00B7 ${dayAge(age)}`, days: age, primary: true });
+  } else if (follow.status === 'overdue' || follow.status === 'due_today') {
+    reasons.push({ kind: 'followup', icon: 'contact', label: `${defaultLabel || 'Follow-up'} \u00B7 ${when}`, days: follow.overdueDays || 0, primary: true, custom: Boolean(defaultLabel) });
+  } else if (client.has_unread_lead) {
+    const born = isoToChicagoDateString(leadTime(client)) || todayStr;
+    const age = Math.max(0, calendarDaysBetween(born, todayStr));
+    reasons.push({ kind: 'new', icon: 'lead', label: `New inquiry \u00B7 ${dayAge(age)}`, days: age, primary: true });
+  }
+
+  // 2. Showing feedback still missing (last 14 days)
+  for (const sh of state.showings || []) {
+    if (sh.client_id !== client.id || String(sh.feedback || '').trim()) continue;
+    const age = calendarDaysBetween(String(sh.showing_date).slice(0, 10), todayStr);
+    if (age >= 0 && age <= 14) {
+      reasons.push({ kind: 'feedback', icon: 'showings', label: `Showing feedback \u00B7 ${dayAge(age)}`, days: age });
+    }
+  }
+
+  // 3. Key dates that were missed or are due today
+  for (const kd of state.key_dates || []) {
+    if (kd.client_id !== client.id || !kd.event_date) continue;
+    const typeMeta = KEY_DATE_TYPES.find((k) => k.key === kd.date_type);
+    const base = DAY_CARD_LABELS[kd.date_type] || shortLabel(kd.label);
+    const status = computeKeyDateStatus(kd, todayStr);
+    if (kd.recurring_annual) {
+      const last = lastOccurrence(kd, todayStr);
+      if (!last) continue;
+      const since = calendarDaysBetween(last, todayStr);
+      if (since > 7) continue;
+      const contactedSince = lastContact && calendarDaysBetween(last, lastContact) >= 0;
+      if (contactedSince) continue;
+      reasons.push({ kind: 'keydate', icon: typeMeta?.icon || 'keydates', label: `${base} \u00B7 ${dayAge(since)}`, days: since });
+    } else if (status.isOverdue && status.daysUntil >= -14) {
+      reasons.push({ kind: 'keydate', icon: typeMeta?.icon || 'keydates', label: `${base} \u00B7 ${Math.abs(status.daysUntil)}d`, days: Math.abs(status.daysUntil) });
+    } else if (status.isToday) {
+      reasons.push({ kind: 'keydate', icon: typeMeta?.icon || 'keydates', label: `${base} \u00B7 today`, days: 0 });
+    }
+  }
+
+  // 4. Stuck in a stage: no contact for twice the check-in gap
+  const interval = Math.max(1, Number(client.check_in_interval_days) || 14);
+  if (everContacted && ['touring', 'offer', 'under_contract'].includes(client.stage) && follow.daysAgo >= interval * 2) {
+    reasons.push({ kind: 'stage', icon: 'pipeline', label: `Stage check-in: ${STAGE_MAP[client.stage].shortLabel} ${follow.daysAgo}d`, days: follow.daysAgo });
+  }
+
+  const [first, ...rest] = reasons;
+  rest.sort((a, b) => b.days - a.days);
+  const all = first ? [first, ...rest] : [];
+  void bucket;
+  return all;
+}
+
+function withReason(state, item, bucket, todayStr) {
+  const all = buildReasons(state, item.client, bucket, item.follow, todayStr);
+  return { ...item, reason: all.length ? { primary: all[0], more: all.length - 1, all } : null };
 }
 
 /**
@@ -59,6 +171,11 @@ export function buildTodayBuckets(state, todayStr, clients) {
     placed.add(client.id);
   }
 
+  for (const [list, name] of [[overdue, 'overdue'], [dueToday, 'due'], [newLeads, 'new']]) {
+    list.forEach((item, i) => {
+      list[i] = withReason(state, item, name, todayStr);
+    });
+  }
   overdue.sort((a, b) => b.follow.overdueDays - a.follow.overdueDays);
   dueToday.sort((a, b) => a.client.full_name.localeCompare(b.client.full_name));
   newLeads.sort((a, b) => leadTime(b.client).localeCompare(leadTime(a.client)));

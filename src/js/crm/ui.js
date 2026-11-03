@@ -23,12 +23,17 @@ export function initials(fullName) {
 }
 
 /** Avatar circle with initials on a deterministic tone. */
-export function avatar(fullName) {
+export function avatar(fullName, src = '') {
   const name = String(fullName || '');
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
   const tone = AVATAR_TONES[hash % AVATAR_TONES.length];
-  return `<span class="crm-avatar crm-avatar-${tone}" aria-hidden="true">${escapeHtml(initials(name))}</span>`;
+  const text = escapeHtml(initials(name));
+  if (src) {
+    // The photo sits on top of the initials, so a broken or expired image falls back to initials.
+    return `<span class="crm-avatar crm-avatar-${tone} has-photo" aria-hidden="true">${text}<img class="crm-avatar-img" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>`;
+  }
+  return `<span class="crm-avatar crm-avatar-${tone}" aria-hidden="true">${text}</span>`;
 }
 
 /** Pluralize a count: `plural(2,'day')` -> "2 days". */
