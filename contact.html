@@ -232,6 +232,7 @@
 
           <form id="contact-form" novalidate>
             <div id="form-error-msg" style="color:var(--color-accent-warm); font-size:0.85rem; font-weight:600; margin-bottom:var(--space-md);" role="alert" aria-live="polite"></div>
+            <div id="form-success-msg" style="display:none; padding:0.75rem 1rem; border-radius:var(--radius-sm); background-color:var(--color-surface); border:1px solid var(--color-accent); color:var(--color-accent); font-size:0.88rem; font-weight:600; margin-bottom:var(--space-md);" role="status" aria-live="polite"></div>
 
             <div class="form-group">
               <label for="inq-name" class="form-label">
@@ -284,15 +285,21 @@
               <textarea id="inq-message" class="form-textarea" rows="4" placeholder="Tell Amberly about what you are looking for, your timeline, or any specific questions..."></textarea>
             </div>
 
-            <div style="display:flex; flex-wrap:wrap; gap:var(--space-md); margin-top:var(--space-lg);">
-              <button type="button" id="btn-form-mailto" class="btn btn-primary" style="flex:1;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                <span>Send via Email Client</span>
+            <div style="display:flex; flex-direction:column; gap:var(--space-sm); margin-top:var(--space-lg);">
+              <button type="submit" id="btn-form-submit" class="btn btn-primary btn-block">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>
+                <span>Send Inquiry to Amberly</span>
               </button>
-              <button type="button" id="btn-form-copy" class="btn btn-outline" style="flex:1;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                <span>Copy Inquiry to Clipboard</span>
-              </button>
+              <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
+                <button type="button" id="btn-form-mailto" class="btn btn-outline" style="flex:1;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                  <span>Send via Email Client</span>
+                </button>
+                <button type="button" id="btn-form-copy" class="btn btn-outline" style="flex:1;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  <span>Copy Inquiry to Clipboard</span>
+                </button>
+              </div>
             </div>
 
             <div style="font-size:0.78rem; color:var(--color-ink-muted); margin-top:var(--space-md); text-align:center;">
