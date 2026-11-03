@@ -55,6 +55,7 @@ export function initFloorplans() {
 class FloorplanViewer {
   constructor(root) {
     this.root = root;
+    if (typeof location !== 'undefined' && /fpdebug/.test(location.search)) root.__fp = this;
     this.id = root.dataset.planId;
     this.stage = root.querySelector('.fp3d-stage');
     this.mount = root.querySelector('.fp3d-canvas');
@@ -311,7 +312,6 @@ class FloorplanViewer {
     this.roomMeshes = [];
     this.pickables = [];
     this.rooms = [];
-    this.labelGroups = {};
     const sill = H * 0.33;
     const head = H * 0.78;
 
@@ -333,7 +333,7 @@ class FloorplanViewer {
         mesh.receiveShadow = true;
         const room = {
           mesh, base, floorId: f.id, label: r.label, dims: (r.dims || '').replace(' x ', ' \u00d7 '),
-          x: r.x, y: r.y, poly: r.poly, kind: r.kind, outline: null,
+          x: r.x, y: r.y, lp: r.lp, lpf: r.lpf, area: r.areaPx || 0, poly: r.poly, kind: r.kind, hl: null,
         };
         mesh.userData.room = room;
         this.rooms.push(room);
@@ -520,28 +520,72 @@ class FloorplanViewer {
     this.updateChip();
   }
 
-  /** Recolour rooms and outline the active one. */
+  /** Soft tint + thin outline over the active room (the floor itself is never darkened). */
   paint() {
-    const THREE = this.THREE;
     const active = this.hovered || this.selected;
-    const hi = new THREE.Color(COLORS.accent);
     this.rooms.forEach((r) => {
-      const on = r === active;
-      r.mesh.material.color.copy(r.base);
-      if (on) r.mesh.material.color.lerp(hi, 0.5);
-      r.mesh.material.emissive.setHex(on ? 0x14261c : 0x000000);
-      if (r.outline) r.outline.visible = r === this.selected || on;
+      if (r === active) {
+        if (!r.hl) this.buildHighlight(r);
+        if (!r.hl.on) { r.hl.on = true; r.hl.t0 = performance.now(); r.hl.k = 0; r.hl.group.visible = true; }
+      } else if (r.hl && r.hl.on) {
+        r.hl.on = false; r.hl.k = 0; r.hl.group.visible = false;
+        this.applyHighlight(r.hl, 0);
+      }
     });
-    if (active && !active.outline) {
-      const pts3 = active.poly.map(([x, y]) => { const [X, Z] = this.px(x, y); return new THREE.Vector3(X, 0.06, Z); });
-      const line = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(pts3),
-        new THREE.LineBasicMaterial({ color: COLORS.accent })
-      );
-      active.outline = line;
-      this.floorGroups[active.floorId].add(line);
-    }
+    this.updateLabels();
     this.dirty = true;
+  }
+
+  buildHighlight(r) {
+    const THREE = this.THREE;
+    const group = new THREE.Group();
+    const mat = (o) => new THREE.MeshBasicMaterial({
+      color: 0x4fae85, transparent: true, opacity: 0, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, ...o,
+    });
+    const fill = new THREE.Mesh(r.mesh.geometry, mat());
+    fill.position.y = 0.036;
+    fill.renderOrder = 3;
+    // Outline: one thin flat quad per edge, joined at the corners.
+    const w = 0.3;
+    const v = [];
+    const P = r.poly.map(([x, y]) => this.px(x, y));
+    for (let i = 0; i < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length];
+      const dx = Math.abs(bx - ax) > 1e-6;
+      const [qx0, qx1, qz0, qz1] = dx
+        ? [Math.min(ax, bx) - w / 2, Math.max(ax, bx) + w / 2, az - w / 2, az + w / 2]
+        : [ax - w / 2, ax + w / 2, Math.min(az, bz) - w / 2, Math.max(az, bz) + w / 2];
+      v.push(qx0, 0, qz0, qx1, 0, qz0, qx1, 0, qz1, qx0, 0, qz0, qx1, 0, qz1, qx0, 0, qz1);
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    const line = new THREE.Mesh(lg, mat({ polygonOffsetUnits: -44, color: COLORS.accent }));
+    line.position.y = 0.042;
+    line.renderOrder = 4;
+    group.add(fill, line);
+    this.floorGroups[r.floorId].add(group);
+    r.hl = { group, fill, line, on: false, k: 0, t0: 0 };
+    group.visible = false;
+  }
+
+  applyHighlight(hl, k) {
+    hl.fill.material.opacity = 0.36 * k;
+    hl.line.material.opacity = 0.9 * k;
+  }
+
+  /** Advance the highlight fade-in; returns true while animating. */
+  stepFade(now) {
+    let busy = false;
+    for (const r of this.rooms) {
+      const hl = r.hl;
+      if (!hl || !hl.on || hl.k >= 1) continue;
+      const t = this.reduced ? 1 : Math.min(1, (now - hl.t0) / 220);
+      hl.k = 1 - Math.pow(1 - t, 3);
+      this.applyHighlight(hl, hl.k);
+      if (t < 1) busy = true;
+    }
+    return busy;
   }
 
   updateChip() {
@@ -673,8 +717,7 @@ class FloorplanViewer {
   setLabels(on) {
     this.labelsOn = on;
     if (this.labelsBtn) this.labelsBtn.setAttribute('aria-pressed', String(on));
-    if (on && !this._labelsBuilt) this.buildLabels();
-    Object.values(this.labelGroups).forEach((g) => { g.visible = on; });
+    this.updateLabels();
     this.dirty = true;
   }
 
@@ -695,50 +738,74 @@ class FloorplanViewer {
       }
     }
     if (this._furniture) this._furniture.setVisible(this.furnishOn, this.reduced);
+    this.updateLabels();
     this.dirty = true;
   }
 
-  /** Small room-name text lying flat on the floor (no boxes, no dimensions). */
+  /**
+   * Room names are plain HTML laid over the canvas, so furniture and walls can
+   * never hide them. Each sits at the room's pole of inaccessibility (moved off
+   * the furniture when Furnish is on); colliding names are dropped, and the
+   * selected room's name is always shown.
+   */
   buildLabels() {
-    const THREE = this.THREE;
     this._labelsBuilt = true;
-    const s = this.plan.scale.pxPerFt;
+    const layer = document.createElement('div');
+    layer.className = 'fp3d-labels';
+    layer.setAttribute('aria-hidden', 'true');
+    this.stage.appendChild(layer);
+    this.labelLayer = layer;
     this.rooms.forEach((r) => {
-      if (!r.label) return;
-      const text = r.label.toUpperCase();
-      const cvs = document.createElement('canvas');
-      const ctx = cvs.getContext('2d');
-      const fontPx = 56;
-      ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-      const tw = Math.ceil(ctx.measureText(text).width) + 16;
-      cvs.width = tw; cvs.height = fontPx + 24;
-      ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(46, 36, 28, 0.78)';
-      ctx.fillText(text, 8, cvs.height / 2 + 2);
-      const tex = new THREE.CanvasTexture(cvs);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      const xs = r.poly.map((p) => p[0]);
-      const roomW = (Math.max(...xs) - Math.min(...xs)) / s;
-      let h = 1.25;
-      let w = h * (cvs.width / cvs.height);
-      const maxW = Math.max(3, roomW * 0.9);
-      if (w > maxW) { w = maxW; h = w * (cvs.height / cvs.width); }
-      if (h < 0.5) return;
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-      );
-      m.rotation.x = -Math.PI / 2;
-      const [X, Z] = this.px(r.x, r.y);
-      m.position.set(X, 0.05, Z);
-      m.renderOrder = 6;
-      let g = this.labelGroups[r.floorId];
-      if (!g) { g = new THREE.Group(); this.labelGroups[r.floorId] = g; this.floorGroups[r.floorId].add(g); }
-      g.add(m);
+      if (!r.label || !r.poly.length) return;
+      const el = document.createElement('span');
+      el.className = 'fp3d-label';
+      el.textContent = r.label;
+      el.hidden = true;
+      layer.appendChild(el);
+      r.labEl = el;
+    });
+  }
+
+  updateLabels() {
+    if (!this.renderer || !this.camera) return;
+    if (!this._labelsBuilt) this.buildLabels();
+    const THREE = this.THREE;
+    const W = this.mount.clientWidth, H = this.mount.clientHeight;
+    if (!W || !H) return;
+    const sel = this.selected;
+    const act = this.hovered || sel;
+    const cand = [];
+    this.rooms.forEach((r) => {
+      const el = r.labEl;
+      if (!el) return;
+      const onFloor = this.floor === 'all' || r.floorId === this.floor;
+      const want = onFloor && (this.labelsOn || r === sel || r === this.hovered);
+      if (!want) { if (!el.hidden) el.hidden = true; return; }
+      const [ax, ay] = (this.furnishOn && r.lpf) || r.lp || [r.x, r.y];
+      const [X, Z] = this.px(ax, ay);
+      const g = this.floorGroups[r.floorId];
+      g.updateWorldMatrix(true, false);
+      const v = g.localToWorld(new THREE.Vector3(X, 0.15, Z)).project(this.camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { if (!el.hidden) el.hidden = true; return; }
+      cand.push({ r, el, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H,
+        pri: r === act ? 2e9 : r === sel ? 1e9 : r.area });
+    });
+    cand.sort((a, b) => b.pri - a.pri);
+    const placed = [];
+    const pad = 3;
+    cand.forEach((c) => {
+      const el = c.el;
+      if (el.hidden) el.hidden = false; // must be laid out to be measured
+      const w = el.offsetWidth, h = el.offsetHeight;
+      let x = Math.min(Math.max(c.x, w / 2 + 2), W - w / 2 - 2);
+      let y = Math.min(Math.max(c.y, h / 2 + 2), H - h / 2 - 2);
+      const box = [x - w / 2 - pad, y - h / 2 - pad, x + w / 2 + pad, y + h / 2 + pad];
+      const hit = placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
+      const must = c.r === act || c.r === this.selected;
+      if (hit && !must) { el.hidden = true; return; }
+      placed.push(box);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      el.classList.toggle('is-active', c.r === act);
     });
   }
 
@@ -765,6 +832,7 @@ class FloorplanViewer {
     if (!this.renderer) return;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    this.updateLabels();
     this.dirty = false;
   }
 
@@ -775,7 +843,8 @@ class FloorplanViewer {
       requestAnimationFrame(tick);
       if (!this.visible || this.mode !== '3d' || document.hidden) return;
       const moved = this.controls.update();
-      const anim = this._furniture ? this._furniture.update(performance.now()) : false;
+      const now = performance.now();
+      const anim = (this._furniture ? this._furniture.update(now) : false) || this.stepFade(now);
       if (moved || anim || this.dirty || this.autoRotate) this.renderNow();
     };
     tick();
