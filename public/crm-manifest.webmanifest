@@ -2,13 +2,13 @@
   "id": "/crm.html",
   "name": "Amberly CRM · Parker County Porchlight",
   "short_name": "Amberly CRM",
-  "description": "Cozy mobile-first client CRM, showing tracker, and pipeline board for Amberly Plyler (Century 21 Judge Fite Company, Weatherford, TX).",
+  "description": "Mobile-first client CRM, showing tracker, and pipeline board for Amberly Plyler (Century 21 Judge Fite Company, Weatherford, TX).",
   "start_url": "/crm.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FAF6F0",
-  "theme_color": "#234233",
+  "background_color": "#FBFAF8",
+  "theme_color": "#0F5E5C",
   "categories": ["business", "productivity"],
   "icons": [
     {
@@ -56,8 +56,15 @@
     {
       "name": "Pipeline Board",
       "short_name": "Pipeline",
-      "description": "Open Lead -> Closed pipeline",
+      "description": "Lead to Closed pipeline",
       "url": "/crm.html?tab=pipeline",
+      "icons": [{ "src": "/crm-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Lost / Archived",
+      "short_name": "Archived",
+      "description": "Find and restore archived clients",
+      "url": "/crm.html?tab=archived",
       "icons": [{ "src": "/crm-icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

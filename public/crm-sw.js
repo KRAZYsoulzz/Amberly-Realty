@@ -4,7 +4,7 @@
  * plus Web Push notification hooks for future daily digest/reminder delivery.
  */
 
-const CACHE_NAME = 'amberly-crm-porchlight-v1';
+const CACHE_NAME = 'amberly-crm-storybook-v2';
 const PRECACHE_URLS = [
   '/crm.html',
   '/crm-manifest.webmanifest',
