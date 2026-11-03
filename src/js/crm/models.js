@@ -1,0 +1,653 @@
+/**
+ * Amberly CRM ("Parker County Porchlight") — Pure Domain Models & Helpers
+ * Zero DOM or storage side effects; safe to import in both `/crm` and public lead bridge.
+ */
+
+export const CRM_STORAGE_KEY = 'amberly_crm_v1';
+export const CRM_BROADCAST_CHANNEL = 'amberly_crm_channel';
+export const CRM_SUPABASE_SCHEMA = 'crm';
+
+export const STAGES = [
+  {
+    key: 'lead',
+    label: 'Lead',
+    shortLabel: 'Lead',
+    emoji: '🌱',
+    defaultIntervalDays: 7,
+    description: 'New inquiry or referral awaiting initial qualification',
+  },
+  {
+    key: 'touring',
+    label: 'Touring',
+    shortLabel: 'Touring',
+    emoji: '🔑',
+    defaultIntervalDays: 7,
+    description: 'Actively touring homes or preparing listing',
+  },
+  {
+    key: 'offer',
+    label: 'Offer',
+    shortLabel: 'Offer',
+    emoji: '✍️',
+    defaultIntervalDays: 3,
+    description: 'Writing, submitting, or negotiating an offer',
+  },
+  {
+    key: 'under_contract',
+    label: 'Under Contract',
+    shortLabel: 'Contract',
+    emoji: '🏡',
+    defaultIntervalDays: 5,
+    description: 'Executed TREC contract — Option, Inspection, Appraisal & Title',
+  },
+  {
+    key: 'closed',
+    label: 'Closed',
+    shortLabel: 'Closed',
+    emoji: '🎉',
+    defaultIntervalDays: 60,
+    description: 'Deal closed & funded! Keep warm for referrals & anniversaries',
+  },
+  {
+    key: 'lost_archived',
+    label: 'Lost / Archived',
+    shortLabel: 'Archived',
+    emoji: '📦',
+    defaultIntervalDays: 90,
+    description: 'Paused search, lost deal, or archived past client',
+  },
+];
+
+export const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.key, s]));
+
+export const STAGE_DEFAULT_INTERVALS = Object.fromEntries(
+  STAGES.map((s) => [s.key, s.defaultIntervalDays]),
+);
+
+export const PARKER_COUNTY_AREAS = [
+  'Weatherford',
+  'Aledo',
+  'Horseshoe Bend',
+  'Brock',
+  'Springtown',
+  'Benbrook',
+  'Willow Park',
+  'Hudson Oaks',
+  'Peaster',
+  'Mineral Wells',
+];
+
+export const HOME_TYPES = [
+  'Single Family',
+  'Acreage / Ranch',
+  'Waterfront / Brazos River',
+  'New Construction',
+  'Historic / Craftsman',
+  'Land / Lot',
+];
+
+export const CONTACT_OUTCOMES = [
+  'Connected',
+  'Left Voicemail',
+  'Scheduled Showing',
+  'Sent Listings',
+  'Follow-Up Needed',
+  'Answered Questions',
+];
+
+export const KEY_DATE_TYPES = [
+  { key: 'birthday', label: 'Birthday 🎂', emoji: '🎂', defaultRecurring: true },
+  { key: 'closing_anniversary', label: 'Closing Anniversary 🏡', emoji: '🏡', defaultRecurring: true },
+  { key: 'option_deadline', label: 'Option Period Deadline ⏳', emoji: '⏳', defaultRecurring: false },
+  { key: 'closing_date', label: 'Scheduled Closing Date 🔑', emoji: '🔑', defaultRecurring: false },
+  { key: 'custom', label: 'Custom Milestone ✨', emoji: '✨', defaultRecurring: false },
+];
+
+/**
+ * HTML-escape user/lead strings to prevent XSS.
+ * @param {unknown} str
+ * @returns {string}
+ */
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Deterministic UUID v4 generator with fallback for older environments.
+ * @returns {string}
+ */
+export function generateUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/**
+ * Normalize an email address for deterministic deduplication.
+ * @param {string|null|undefined} email
+ * @returns {string|null}
+ */
+export function normalizeEmail(email) {
+  const clean = String(email ?? '').trim().toLowerCase();
+  return clean.length > 0 ? clean : null;
+}
+
+/**
+ * Normalize a US phone number for deterministic deduplication.
+ * Matches `crm.normalize_us_phone(text)` in PostgreSQL character-for-character:
+ * 1. Strips trailing extension suffix (`ext 12`, `ext. 4`, `x102`)
+ * 2. Strips all non-digits
+ * 3. Strips leading US country code `1` when 11 digits long
+ * 4. Returns null if fewer than 7 digits remain
+ * @param {string|null|undefined} phone
+ * @returns {string|null}
+ */
+export function normalizePhone(phone) {
+  const raw = String(phone ?? '').trim();
+  if (!raw) return null;
+  const withoutExt = raw.replace(/(?:ext\.?|x)\s*\d+\s*$/i, '');
+  let digits = withoutExt.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) {
+    digits = digits.slice(1);
+  }
+  if (digits.length < 7) return null;
+  return digits;
+}
+
+/**
+ * Format a raw or normalized phone string as `(XXX) XXX-XXXX`.
+ * @param {string|null|undefined} phone
+ * @returns {string}
+ */
+export function formatPhoneDisplay(phone) {
+  const norm = normalizePhone(phone);
+  if (!norm) return String(phone ?? '').trim() || 'No phone';
+  if (norm.length === 10) {
+    return `(${norm.slice(0, 3)}) ${norm.slice(3, 6)}-${norm.slice(6)}`;
+  }
+  return String(phone ?? '').trim();
+}
+
+/**
+ * Format a numeric dollar value cleanly (`$399,900` or `$425k`).
+ * @param {number|string|null|undefined} num
+ * @param {boolean} [compact=false]
+ * @returns {string}
+ */
+export function formatCurrency(num, compact = false) {
+  const val = Number(num);
+  if (!Number.isFinite(val) || val <= 0) return '';
+  if (compact && val >= 1000) {
+    const k = Math.round(val / 1000);
+    return `$${k.toLocaleString('en-US')}k`;
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(val);
+}
+
+/**
+ * Format min/max buyer budget range (`$325k–$450k`).
+ * @param {number|null|undefined} minPrice
+ * @param {number|null|undefined} maxPrice
+ * @returns {string}
+ */
+export function formatPriceRange(minPrice, maxPrice) {
+  const minStr = formatCurrency(minPrice, true);
+  const maxStr = formatCurrency(maxPrice, true);
+  if (minStr && maxStr) return `${minStr}–${maxStr}`;
+  if (maxStr) return `Up to ${maxStr}`;
+  if (minStr) return `${minStr}+`;
+  return 'Flexible budget';
+}
+
+/**
+ * Return today's calendar date string (`YYYY-MM-DD`) in Texas local time (`America/Chicago`).
+ * @param {Date} [now=new Date()]
+ * @returns {string}
+ */
+export function getTodayDateString(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Chicago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value || '2026';
+  const m = parts.find((p) => p.type === 'month')?.value || '01';
+  const d = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Convert an ISO timestamp (or `YYYY-MM-DD` string) to its `America/Chicago` calendar date `YYYY-MM-DD`.
+ * @param {string|null|undefined} isoOrDate
+ * @returns {string|null}
+ */
+export function isoToChicagoDateString(isoOrDate) {
+  const raw = String(isoOrDate ?? '').trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return getTodayDateString(parsed);
+}
+
+/**
+ * Compute exact integer calendar days from `dateStrA` to `dateStrB` (`B - A`).
+ * Uses UTC noon normalization to prevent DST or UTC-midnight off-by-one shifts.
+ * @param {string} dateStrA - `YYYY-MM-DD`
+ * @param {string} dateStrB - `YYYY-MM-DD`
+ * @returns {number}
+ */
+export function calendarDaysBetween(dateStrA, dateStrB) {
+  const [yA, mA, dA] = String(dateStrA).slice(0, 10).split('-').map(Number);
+  const [yB, mB, dB] = String(dateStrB).slice(0, 10).split('-').map(Number);
+  const utcA = Date.UTC(yA, (mA || 1) - 1, dA || 1, 12, 0, 0);
+  const utcB = Date.UTC(yB, (mB || 1) - 1, dB || 1, 12, 0, 0);
+  return Math.round((utcB - utcA) / 86400000);
+}
+
+/**
+ * Add `deltaDays` to a `YYYY-MM-DD` string and return `YYYY-MM-DD`.
+ * @param {string} dateStr
+ * @param {number} deltaDays
+ * @returns {string}
+ */
+export function addCalendarDays(dateStr, deltaDays) {
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + Number(deltaDays || 0), 12, 0, 0));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Return the first name of a client for warm conversational prompts ("Sarah" from "Sarah Jenkins" or "Mason & Chloe" from "Mason & Chloe Sterling").
+ * @param {string} fullName
+ * @returns {string}
+ */
+export function getFriendlyFirstName(fullName) {
+  const clean = String(fullName ?? '').trim();
+  if (!clean) return 'there';
+  if (clean.includes('&')) {
+    const parts = clean.split('&');
+    const first = parts[0].trim().split(/\s+/)[0];
+    const second = parts[1].trim().split(/\s+/)[0];
+    return second ? `${first} & ${second}` : first;
+  }
+  return clean.split(/\s+/)[0];
+}
+
+/**
+ * Compute follow-up reminder status and `"Last contacted X days ago"` display metadata.
+ * @param {object} client
+ * @param {string} [todayStr=getTodayDateString()]
+ * @returns {{
+ *   status: 'overdue'|'due_today'|'upcoming'|'muted',
+ *   daysAgo: number|null,
+ *   daysUntilDue: number|null,
+ *   overdueDays: number,
+ *   lastContactedLabel: string,
+ *   urgencyLabel: string,
+ *   friendlyPrompt: string,
+ *   sortWeight: number
+ * }}
+ */
+export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
+  const firstName = getFriendlyFirstName(client?.full_name);
+  const interval = Math.max(1, Number(client?.check_in_interval_days) || 14);
+  const isLost =
+    client?.stage === 'lost_archived' && (client?.archive_reason || 'lost') === 'lost';
+
+  const lastDateStr = isoToChicagoDateString(client?.last_contacted_at);
+  let daysAgo = null;
+  let lastContactedLabel = 'Never contacted (New!)';
+
+  if (lastDateStr) {
+    daysAgo = Math.max(0, calendarDaysBetween(lastDateStr, todayStr));
+    if (daysAgo === 0) {
+      lastContactedLabel = 'Last contacted today';
+    } else if (daysAgo === 1) {
+      lastContactedLabel = 'Last contacted 1 day ago';
+    } else {
+      lastContactedLabel = `Last contacted ${daysAgo} days ago`;
+    }
+  }
+
+  if (isLost) {
+    return {
+      status: 'muted',
+      daysAgo,
+      daysUntilDue: null,
+      overdueDays: 0,
+      lastContactedLabel,
+      urgencyLabel: 'Archived · Paused',
+      friendlyPrompt: `Archived record for ${firstName}`,
+      sortWeight: -9999,
+    };
+  }
+
+  // Respect active snooze
+  if (client?.snoozed_until && calendarDaysBetween(todayStr, client.snoozed_until) > 0) {
+    const snoozeDays = calendarDaysBetween(todayStr, client.snoozed_until);
+    return {
+      status: 'upcoming',
+      daysAgo,
+      daysUntilDue: snoozeDays,
+      overdueDays: 0,
+      lastContactedLabel,
+      urgencyLabel: `Snoozed (${snoozeDays}d)`,
+      friendlyPrompt: `Check in with ${firstName} in ${snoozeDays}d`,
+      sortWeight: -snoozeDays,
+    };
+  }
+
+  // Brand-new lead or client never contacted yet
+  if (daysAgo === null) {
+    return {
+      status: 'due_today',
+      daysAgo: null,
+      daysUntilDue: 0,
+      overdueDays: 0,
+      lastContactedLabel,
+      urgencyLabel: 'New Lead — Say Hi 👋',
+      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      sortWeight: 1500,
+    };
+  }
+
+  const daysUntilDue = interval - daysAgo;
+  if (daysUntilDue < 0) {
+    const overdueDays = Math.abs(daysUntilDue);
+    return {
+      status: 'overdue',
+      daysAgo,
+      daysUntilDue,
+      overdueDays,
+      lastContactedLabel,
+      urgencyLabel: `Overdue by ${overdueDays}d`,
+      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      sortWeight: 2000 + overdueDays,
+    };
+  }
+
+  if (daysUntilDue === 0) {
+    return {
+      status: 'due_today',
+      daysAgo,
+      daysUntilDue: 0,
+      overdueDays: 0,
+      lastContactedLabel,
+      urgencyLabel: 'Due today ☀️',
+      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      sortWeight: 1000,
+    };
+  }
+
+  return {
+    status: 'upcoming',
+    daysAgo,
+    daysUntilDue,
+    overdueDays: 0,
+    lastContactedLabel,
+    urgencyLabel: `Next check-in in ${daysUntilDue}d`,
+    friendlyPrompt: `Check in with ${firstName} in ${daysUntilDue}d`,
+    sortWeight: -daysUntilDue,
+  };
+}
+
+/**
+ * Helper to check if a year is a leap year.
+ * @param {number} year
+ * @returns {boolean}
+ */
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * Compute next occurrence and advance reminder status for a Key Date.
+ * @param {object} keyDate
+ * @param {string} [todayStr=getTodayDateString()]
+ * @returns {{
+ *   nextOccurrenceStr: string,
+ *   daysUntil: number,
+ *   isUpcoming: boolean,
+ *   isToday: boolean,
+ *   isOverdue: boolean,
+ *   badgeLabel: string,
+ *   yearsCount: number|null
+ * }}
+ */
+export function computeKeyDateStatus(keyDate, todayStr = getTodayDateString()) {
+  const rawDate = String(keyDate?.event_date || todayStr).slice(0, 10);
+  const [origY, origM, origD] = rawDate.split('-').map(Number);
+  const [todayY] = todayStr.split('-').map(Number);
+  const reminderDays = Number(keyDate?.reminder_days_before ?? 7);
+
+  let nextOccurrenceStr = rawDate;
+  let yearsCount = null;
+
+  if (keyDate?.recurring_annual) {
+    const buildCandidate = (yr) => {
+      const clampedDay = origM === 2 && origD === 29 && !isLeapYear(yr) ? 28 : origD;
+      return `${yr}-${String(origM).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+    };
+    let candidateYear = todayY;
+    let candidate = buildCandidate(candidateYear);
+    if (calendarDaysBetween(todayStr, candidate) < 0) {
+      candidateYear = todayY + 1;
+      candidate = buildCandidate(candidateYear);
+    }
+    nextOccurrenceStr = candidate;
+    if (origY && candidateYear > origY) {
+      yearsCount = candidateYear - origY;
+    }
+  }
+
+  const daysUntil = calendarDaysBetween(todayStr, nextOccurrenceStr);
+  const isToday = daysUntil === 0;
+  const isOverdue = !keyDate?.recurring_annual && daysUntil < 0;
+  const isUpcoming = (daysUntil >= 0 && daysUntil <= reminderDays) || isOverdue;
+
+  let badgeLabel = '';
+  if (isToday) {
+    badgeLabel = 'Today! 🎉';
+  } else if (isOverdue) {
+    badgeLabel = `${Math.abs(daysUntil)}d past`;
+  } else if (daysUntil === 1) {
+    badgeLabel = 'Tomorrow 🌟';
+  } else {
+    badgeLabel = `In ${daysUntil} days`;
+  }
+
+  return {
+    nextOccurrenceStr,
+    daysUntil,
+    isUpcoming,
+    isToday,
+    isOverdue,
+    badgeLabel,
+    yearsCount,
+  };
+}
+
+/**
+ * Decode XML carriage return entities (`&#X0d;`, `&#x0d;`) from synced `listings.json` Showing Instructions.
+ * @param {object|null|undefined} listing
+ * @returns {string}
+ */
+export function extractShowingInstructions(listing) {
+  if (!listing || !Array.isArray(listing.features)) return '';
+  const group = listing.features.find(
+    (f) => String(f?.category || '').toLowerCase() === 'showing instructions',
+  );
+  if (!group || !Array.isArray(group.items)) return '';
+  return group.items
+    .map((item) =>
+      String(item || '')
+        .replace(/&#x0d;/gi, ' ')
+        .replace(/\r?\n/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Deterministically insert or deduplicate/merge an incoming website lead into a CRM state object.
+ * Used by both `src/js/crm/lead-bridge.js` (public forms) and `src/js/crm/storage.js` (CRM store).
+ *
+ * @param {object} state - Mutable or cloned `amberly_crm_v1` state envelope
+ * @param {object} payload - `{ name, email, phone, inquiryType, property, sourcePage, sourceListingId, message }`
+ * @param {string} [nowIso=new Date().toISOString()]
+ * @returns {{ state: object, client: object, deduplicated: boolean }}
+ */
+export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOString()) {
+  const name = String(payload?.name || '').trim().slice(0, 240);
+  const rawEmail = String(payload?.email || '').trim().slice(0, 240);
+  const rawPhone = String(payload?.phone || '').trim().slice(0, 80);
+  const emailNorm = normalizeEmail(rawEmail);
+  const phoneNorm = normalizePhone(rawPhone);
+
+  if (!name || (!emailNorm && !phoneNorm)) {
+    throw new Error('Lead requires a name and either an email address or a phone number.');
+  }
+
+  const inquiryType = String(payload?.inquiryType || 'General Consultation').trim().slice(0, 120);
+  const property = String(payload?.property || '').trim().slice(0, 240);
+  const sourcePage = String(payload?.sourcePage || '/contact.html').trim().slice(0, 240);
+  const sourceListingId = payload?.sourceListingId
+    ? String(payload.sourceListingId).trim().slice(0, 80)
+    : null;
+  const message = String(payload?.message || '').trim().slice(0, 4000);
+
+  const clientRole = inquiryType === 'Selling a Property' ? 'Seller' : 'Buyer';
+  const sourceTag = property
+    ? property
+    : sourcePage.includes('/listings/')
+      ? 'Listing Inquiry'
+      : 'Website Contact Form';
+
+  const noteBody = `[Website Inquiry · ${sourcePage}] (${inquiryType})${
+    property ? ` Re: ${property}` : ''
+  }: ${message || 'Requested follow-up from Amberly.'}`;
+
+  const clients = Array.isArray(state.clients) ? [...state.clients] : [];
+  const notes = Array.isArray(state.notes) ? [...state.notes] : [];
+  const contactLogs = Array.isArray(state.contact_logs) ? [...state.contact_logs] : [];
+
+  // Deduplicate by normalized email OR normalized 10-digit phone
+  const existingIdx = clients.findIndex((c) => {
+    const cEmail = normalizeEmail(c.email);
+    const cPhone = normalizePhone(c.phone);
+    return (emailNorm && cEmail === emailNorm) || (phoneNorm && cPhone === phoneNorm);
+  });
+
+  let targetClient;
+  let deduplicated = false;
+
+  if (existingIdx >= 0) {
+    deduplicated = true;
+    const prev = clients[existingIdx];
+    const mergedTags = Array.from(
+      new Set([...(Array.isArray(prev.tags) ? prev.tags : []), 'Website Lead', sourceTag]),
+    );
+    targetClient = {
+      ...prev,
+      email: prev.email || rawEmail || null,
+      email_norm: normalizeEmail(prev.email || rawEmail),
+      phone: prev.phone || rawPhone || null,
+      phone_norm: normalizePhone(prev.phone || rawPhone),
+      source_page: sourcePage,
+      source_listing_id: sourceListingId || prev.source_listing_id || null,
+      source_label: sourceTag,
+      tags: mergedTags,
+      has_unread_lead: true,
+      last_lead_inquiry_at: nowIso,
+      updated_at: nowIso,
+    };
+    clients[existingIdx] = targetClient;
+  } else {
+    targetClient = {
+      id: generateUuid(),
+      owner_id: null,
+      full_name: name,
+      email: rawEmail || null,
+      email_norm: emailNorm,
+      phone: rawPhone || null,
+      phone_norm: phoneNorm,
+      stage: 'lead',
+      archive_reason: null,
+      client_role: clientRole,
+      preferred_contact: phoneNorm ? 'Text' : 'Email',
+      source_page: sourcePage,
+      source_listing_id: sourceListingId,
+      source_label: sourceTag,
+      min_price: null,
+      max_price: null,
+      min_beds: null,
+      min_baths: null,
+      home_type: 'Single Family',
+      areas: ['Weatherford'],
+      must_haves: property ? [`Interested in ${property}`] : [],
+      tags: ['Website Lead', sourceTag],
+      check_in_interval_days: 7,
+      snoozed_until: null,
+      last_contacted_at: null,
+      has_unread_lead: true,
+      last_lead_inquiry_at: nowIso,
+      is_demo: false,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    clients.unshift(targetClient);
+  }
+
+  notes.unshift({
+    id: generateUuid(),
+    owner_id: targetClient.owner_id || null,
+    client_id: targetClient.id,
+    body: noteBody,
+    via_voice: false,
+    is_demo: false,
+    created_at: nowIso,
+  });
+
+  contactLogs.unshift({
+    id: generateUuid(),
+    owner_id: targetClient.owner_id || null,
+    client_id: targetClient.id,
+    channel: 'inquiry',
+    outcome: 'Website Inquiry Received',
+    note: noteBody,
+    contacted_at: nowIso,
+    is_demo: false,
+    created_at: nowIso,
+  });
+
+  const nextState = {
+    ...state,
+    version: 1,
+    clients,
+    notes,
+    contact_logs: contactLogs,
+  };
+
+  return { state: nextState, client: targetClient, deduplicated };
+}
