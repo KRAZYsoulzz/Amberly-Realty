@@ -7,13 +7,14 @@
     "dev": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite",
     "prebuild": "node scripts/sync-listings.mjs",
     "build": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/validate-floorplans.mjs && node scripts/build-listings.mjs && vite build",
+    "build:sql": "node scripts/build-fresh-sql.mjs",
     "sync": "node scripts/sync-listings.mjs",
     "sync:reviews": "node scripts/sync-reviews.mjs",
     "test:listing-sync": "node --test --test-concurrency=1 tests/listing-sync/parser.test.mjs tests/listing-sync/safe-fetch.test.mjs tests/listing-sync/core.test.mjs tests/listing-sync/functions.test.mjs tests/listing-sync/sync-status.test.mjs tests/listing-sync/migration.test.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js && node scripts/validate-floorplans.mjs",
     "convert-assets": "node scripts/convert-assets.mjs",
-    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
+    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/seller-stages.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",

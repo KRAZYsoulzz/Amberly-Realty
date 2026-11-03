@@ -444,7 +444,7 @@ for (const vp of VIEWPORTS) {
       for (const [k, v] of Object.entries(counts)) assert.equal(v.badge, v.cards, `${k}: badge ${v.badge} vs cards ${v.cards}`);
       const baseTotal = Object.values(counts).reduce((n, v) => n + v.cards, 0);
       const state = await readState(page);
-      assert.equal(baseTotal, state.clients.filter((c) => c.stage !== 'lost_archived').length);
+      assert.equal(baseTotal, state.clients.filter((c) => stageKeys.includes(c.stage)).length, 'the Buyers board holds the buyer stages');
 
       // Search narrows the board.
       await page.fill('#crm-search-input', 'Sarah');
@@ -1261,7 +1261,7 @@ for (const vp of VIEWPORTS) {
       const cOf = (n) => active.find((c) => c.full_name === n).created_at || '';
       for (let i = 1; i < gotRecent.length; i += 1) assert.ok(cOf(gotRecent[i - 1]) >= cOf(gotRecent[i]), 'newest first');
       await sortBy('stage');
-      const order = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
+      const order = ['lead', 'touring', 'offer', 'under_contract', 'closed', 'seller_lead', 'listing_appt', 'listing_prep', 'seller_active', 'seller_under_contract', 'seller_closed'];
       const gotStage = await names();
       const sOf = (n) => order.indexOf(active.find((c) => c.full_name === n).stage);
       for (let i = 1; i < gotStage.length; i += 1) assert.ok(sOf(gotStage[i - 1]) <= sOf(gotStage[i]), 'pipeline order');
@@ -1890,6 +1890,370 @@ for (const vp of VIEWPORTS) {
       assert.match(await page.textContent('#set-password-dialog'), /link has expired/i);
       await page.click('[data-open-signin]');
       await page.waitForSelector('#auth-gate-dialog[open]');
+      await ctx.close();
+    });
+
+    /* ---------- Seller stages and the seller listing link ---------- */
+
+    it('Seller stages: Pipeline has Buyers and Sellers tabs, six seller stages, counts match the cards, a stage filter jumps to its tab', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'pipeline');
+      const buyerKeys = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
+      const sellerKeys = ['seller_lead', 'listing_appt', 'listing_prep', 'seller_active', 'seller_under_contract', 'seller_closed'];
+      const live = (await readState(page)).clients.filter((c) => c.stage !== 'lost_archived');
+      const inKeys = (keys) => live.filter((c) => keys.includes(c.stage)).length;
+
+      assert.equal(await page.locator('.crm-pipe-tab').count(), 2);
+      assert.equal((await page.locator('[data-pipeline-tab="buyers"] span').first().textContent()).trim(), 'Buyers');
+      assert.equal((await page.locator('[data-pipeline-tab="sellers"] span').first().textContent()).trim(), 'Sellers');
+      assert.equal(Number(await page.textContent('[data-pipeline-count="buyers"]')), inKeys(buyerKeys));
+      assert.equal(Number(await page.textContent('[data-pipeline-count="sellers"]')), inKeys(sellerKeys));
+      assert.equal(await page.getAttribute('[data-pipeline-tab="buyers"]', 'aria-selected'), 'true', 'Buyers is the default tab');
+      for (const el of await page.locator('.crm-pipe-tab').all()) assert.ok((await el.boundingBox()).height >= 43.5, 'tabs are 44px tall');
+
+      const columnKeys = () => page.$$eval(vp.mobile ? '.crm-stage-tab' : '.crm-kcol', (els, mobile) => els.map((e) => e.getAttribute(mobile ? 'data-mobile-stage-tab' : 'data-kanban-col')), vp.mobile);
+      assert.deepEqual(await columnKeys(), buyerKeys);
+
+      await page.click('[data-pipeline-tab="sellers"]');
+      await page.waitForSelector('[data-pipeline-tab="sellers"][aria-selected="true"]');
+      assert.deepEqual(await columnKeys(), sellerKeys);
+      if (!vp.mobile) {
+        const titles = await page.$$eval('.crm-kcol-title', (els) => els.map((e) => e.textContent.trim()));
+        assert.deepEqual(titles, ['Lead', 'Listing appt', 'Listing prep', 'Active', 'Under contract', 'Closed']);
+      }
+      // Counts match the cards in every seller column.
+      for (const key of sellerKeys) {
+        let badge;
+        let cards;
+        if (vp.mobile) {
+          await page.click(`.crm-stage-tab[data-mobile-stage-tab="${key}"]`);
+          badge = Number(await page.textContent(`.crm-stage-tab[data-mobile-stage-tab="${key}"] [data-stage-count]`));
+          cards = await page.locator('.crm-mobile-pipeline-list [data-client-card-id]').count();
+        } else {
+          badge = Number(await page.textContent(`.crm-kcol[data-kanban-col="${key}"] [data-stage-count]`));
+          cards = await page.locator(`.crm-kcol[data-kanban-col="${key}"] .crm-kcard`).count();
+        }
+        assert.equal(badge, cards, `${key}: badge vs cards`);
+        assert.equal(badge, live.filter((c) => c.stage === key).length, `${key}: matches the data`);
+      }
+      // Hannah (Seller, Listing prep) is on the Sellers board and not on the Buyers one.
+      const hannah = 'demo-client-hannah-prescott';
+      if (vp.mobile) await page.click('.crm-stage-tab[data-mobile-stage-tab="listing_prep"]');
+      const seen = vp.mobile ? '.crm-mobile-pipeline-list' : '.crm-kcol[data-kanban-col="listing_prep"]';
+      assert.equal(await page.locator(`${seen} [data-client-card-id="${hannah}"]`).count(), 1);
+      await shot(page, 'pipeline-sellers', vp);
+      await layoutChecks(page, 'pipeline sellers');
+
+      // The stage filter lists both pipelines (seller ones tagged) and jumps to the right tab.
+      await openFilters(page);
+      const filterLabels = await page.$$eval('#crm-filter-stage option', (os) => os.map((o) => o.textContent.trim()));
+      assert.equal(filterLabels.length, 12);
+      for (const want of ['All stages', 'Lead', 'Seller: Lead', 'Seller: Listing appt', 'Seller: Listing prep', 'Seller: Active', 'Seller: Under contract', 'Seller: Closed', 'Touring', 'Closed']) assert.ok(filterLabels.includes(want), want);
+      await page.selectOption('#crm-filter-stage', 'touring');
+      await page.waitForSelector('[data-pipeline-tab="buyers"][aria-selected="true"]');
+      await page.selectOption('#crm-filter-stage', 'listing_prep');
+      await page.waitForSelector('[data-pipeline-tab="sellers"][aria-selected="true"]');
+      if (!vp.mobile) assert.deepEqual(await columnKeys(), ['listing_prep'], 'only the filtered seller stage');
+      await page.selectOption('#crm-filter-stage', 'all');
+      assert.deepEqual(await columnKeys(), sellerKeys);
+      await page.click('[data-pipeline-tab="buyers"]');
+      await page.waitForSelector('[data-pipeline-tab="buyers"][aria-selected="true"]');
+      assert.deepEqual(await columnKeys(), buyerKeys);
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Seller stages: client form follows the role (Buyer, Seller, Buyer & Seller), Their listing picks or types an address and link', async () => {
+      const { page, context } = await openCrm(vp);
+      const openForm = async () => {
+        await page.locator('#btn-header-add-client:visible, #btn-sidebar-new-client:visible').first().click();
+        await page.waitForSelector('#client-form-dialog[open]');
+      };
+      const stageValues = () => page.$$eval('#cf-stage option', (o) => o.map((x) => x.value));
+      const buyerKeys = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
+      const sellerKeys = ['seller_lead', 'listing_appt', 'listing_prep', 'seller_active', 'seller_under_contract', 'seller_closed'];
+
+      await openForm();
+      assert.deepEqual(await stageValues(), buyerKeys);
+      assert.equal(await page.locator('#cf-seller-listing').isVisible(), false, 'no listing field for buyers');
+      await page.selectOption('#cf-role', 'Seller');
+      assert.deepEqual(await stageValues(), sellerKeys);
+      assert.equal(await page.inputValue('#cf-stage'), 'seller_lead');
+      assert.equal(await page.locator('#cf-seller-listing').isVisible(), true);
+      const pickLabels = await page.$$eval('#cf-sl-pick option', (o) => o.map((x) => x.textContent.trim()));
+      assert.equal(pickLabels[0], 'None yet');
+      assert.equal(pickLabels[pickLabels.length - 1], 'Another address');
+      assert.ok(pickLabels.some((l) => /412 Maple Street/.test(l)), 'synced listings are in the picker');
+      assert.equal(await page.locator('#cf-sl-custom').isVisible(), false);
+      await shot(page, 'client-form-seller', vp);
+      await layoutChecks(page, 'seller client form', '#client-form-dialog');
+
+      // Typed address needs an address and a sane link.
+      await page.fill('#cf-full-name', 'Sage Seller');
+      await page.selectOption('#cf-sl-pick', 'custom');
+      assert.equal(await page.locator('#cf-sl-custom').isVisible(), true);
+      await page.click('#btn-save-client-submit');
+      assert.match(await page.textContent('#cf-error'), /Add the address/);
+      assert.equal(await page.locator('#client-form-dialog[open]').count(), 1, 'stays open on a mistake');
+      await page.fill('#cf-sl-address', '12 Test Way');
+      await page.fill('#cf-sl-url', 'ftp://nope');
+      await page.click('#btn-save-client-submit');
+      assert.match(await page.textContent('#cf-error'), /link looks off/);
+      await page.fill('#cf-sl-url', 'https://example.com/12-test-way');
+      await page.click('#btn-save-client-submit');
+      await page.waitForFunction(() => !document.querySelector('#client-form-dialog[open]'));
+      let sage = await clientByName(page, 'Sage Seller');
+      assert.equal(sage.client_role, 'Seller');
+      assert.equal(sage.stage, 'seller_lead');
+      assert.equal(sage.seller_listing_address, '12 Test Way');
+      assert.equal(sage.seller_listing_url, 'https://example.com/12-test-way');
+      assert.ok(!sage.seller_listing_id);
+
+      // Edit: Buyer & Seller shows both lists (seller ones tagged), the stage is kept.
+      await goTab(page, 'clients');
+      await openProfile(page, sage.id);
+      await page.locator('#client-profile-dialog [data-edit-client]').first().click();
+      await page.waitForSelector('#client-form-dialog[open]');
+      assert.equal(await page.inputValue('#cf-sl-pick'), 'custom');
+      assert.equal(await page.inputValue('#cf-sl-address'), '12 Test Way');
+      await page.selectOption('#cf-role', 'Buyer & Seller');
+      assert.deepEqual(await stageValues(), [...buyerKeys, ...sellerKeys]);
+      assert.equal(await page.inputValue('#cf-stage'), 'seller_lead', 'stage kept');
+      const both = await page.$$eval('#cf-stage option', (o) => o.map((x) => x.textContent.trim()));
+      assert.ok(both.includes('Seller: Closed') && both.includes('Lead'));
+      assert.equal(await page.locator('#cf-seller-listing').isVisible(), true);
+      // Back to Buyer: stage maps to the buyer one, the listing field goes away and its values clear.
+      await page.selectOption('#cf-role', 'Buyer');
+      assert.deepEqual(await stageValues(), buyerKeys);
+      assert.equal(await page.inputValue('#cf-stage'), 'lead');
+      assert.equal(await page.locator('#cf-seller-listing').isVisible(), false);
+      await page.click('#btn-save-client-submit');
+      await page.waitForFunction(() => !document.querySelector('#client-form-dialog[open]'));
+      sage = await clientByName(page, 'Sage Seller');
+      assert.equal(sage.client_role, 'Buyer');
+      assert.equal(sage.stage, 'lead');
+      assert.ok(!sage.seller_listing_address && !sage.seller_listing_url, 'a buyer carries no listing');
+      await context.close();
+    });
+
+    it('Seller stages: stage menu shows six colored seller stages, Buyer & Seller shows both, move asks to confirm', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const hannah = 'demo-client-hannah-prescott';
+      const colton = 'demo-client-colton-mercer';
+      const card = (id) => page.locator(`[data-client-card-id="${id}"]`).first();
+      const stage = async (id) => (await clientById(page, id)).stage;
+      assert.equal((await card(hannah).locator('.crm-ms-trigger').first().textContent()).trim(), 'Listing prep');
+      assert.deepEqual(await nativeSelectsLeft(page), [], 'every select is themed');
+
+      await card(hannah).locator('.crm-ms-trigger').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await card(hannah).locator('.crm-ms-trigger').first().click();
+      const menu = page.locator('.crm-ms-menu');
+      await menu.waitFor();
+      assert.deepEqual(await menu.locator('.crm-ms-opt-text').allTextContents(), ['Lead', 'Listing appt', 'Listing prep', 'Active', 'Under contract', 'Closed']);
+      assert.equal(await menu.locator('.crm-ms-dot').count(), 6);
+      const colors = await menu.locator('.crm-ms-dot').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+      assert.equal(new Set(colors).size, 6, 'each seller stage has its own color');
+      assert.equal((await menu.locator('[role=option][aria-selected=true] .crm-ms-opt-text').textContent()).trim(), 'Listing prep');
+      await shot(page, 'stage-menu-seller', vp);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+
+      // Cancel keeps the stage, Move changes it.
+      await chooseStage(page, hannah, 'Listing appt', 'cancel');
+      assert.equal(await stage(hannah), 'listing_prep');
+      assert.equal((await card(hannah).locator('.crm-ms-trigger').first().textContent()).trim(), 'Listing prep', 'pill snaps back');
+      await chooseStage(page, hannah, 'Listing appt');
+      assert.equal(await stage(hannah), 'listing_appt');
+      await chooseStage(page, hannah, 'Closed');
+      assert.equal(await stage(hannah), 'seller_closed');
+      assert.equal(await page.locator('#purchased-form, #crm-purchased-dialog[open]').count(), 0, 'a seller closing does not ask for a purchased home');
+
+      // Buyer & Seller: both lists in one menu, seller ones tagged.
+      await card(colton).locator('.crm-ms-trigger').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await card(colton).locator('.crm-ms-trigger').first().click();
+      await menu.waitFor();
+      const texts = await menu.locator('.crm-ms-opt-text').allTextContents();
+      assert.equal(texts.length, 11);
+      assert.ok(texts.includes('Seller: Lead') && texts.includes('Offer') && texts.includes('Seller: Closed'));
+      assert.equal(await menu.locator('.crm-ms-dot').count(), 11);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      await chooseStage(page, colton, 'Seller: Active');
+      assert.equal(await stage(colton), 'seller_active');
+      assert.equal((await card(colton).locator('.crm-ms-trigger').first().textContent()).trim(), 'Seller: Active');
+
+      // Pipeline: Colton moved to the Sellers board.
+      await goTab(page, 'pipeline');
+      await page.click('[data-pipeline-tab="sellers"]');
+      if (vp.mobile) await page.click('.crm-stage-tab[data-mobile-stage-tab="seller_active"]');
+      const where = vp.mobile ? '.crm-mobile-pipeline-list' : '.crm-kcol[data-kanban-col="seller_active"]';
+      assert.equal(await page.locator(`${where} [data-client-card-id="${colton}"]`).count(), 1);
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Seller listing: thumbnail, status and address on the card and profile, a synced status suggests the next stage (confirm or cancel), edit and clear', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const id = 'demo-client-hannah-prescott';
+      const card = () => page.locator(`[data-client-card-id="${id}"]`).first();
+      const strip = () => card().locator('[data-seller-listing]');
+      const stage = async () => (await clientById(page, id)).stage;
+
+      assert.equal(await strip().count(), 1);
+      assert.match(await strip().textContent(), /412 Maple Street/);
+      assert.match(await strip().textContent(), /Active/);
+      assert.equal(await strip().locator('.crm-thumb-sm').count(), 1, 'listing thumbnail');
+      assert.equal(await page.locator('[data-client-card-id="demo-client-sarah-jenkins"] [data-seller-listing]').count(), 0, 'buyers have no listing strip');
+      await strip().scrollIntoViewIfNeeded();
+      await shot(page, 'seller-listing-card', vp);
+      await layoutChecks(page, 'seller listing card');
+
+      // The listing says Active; she is in Listing prep, so it suggests Active.
+      const suggest = card().locator('[data-apply-stage-suggestion]');
+      assert.equal(await suggest.count(), 1);
+      assert.match((await suggest.textContent()).trim(), /^Move to Active\??$/);
+      assert.ok((await suggest.boundingBox()).height >= 43.5);
+      await suggest.click();
+      await page.waitForSelector('#crm-confirm-dialog[open]');
+      const text = await page.textContent('#crm-confirm-dialog');
+      assert.match(text, /Move .* to Active\?/);
+      assert.match(text, /The listing now shows Active\./);
+      await page.locator('#crm-confirm-dialog [data-close-dialog="crm-confirm-dialog"]').last().click();
+      await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
+      assert.equal(await stage(), 'listing_prep', 'cancel changes nothing');
+      assert.equal(await suggest.count(), 1, 'suggestion stays');
+
+      await suggest.click();
+      await page.waitForSelector('#crm-confirm-dialog[open]');
+      await page.click('#btn-confirm-dialog-accept');
+      await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
+      assert.equal(await stage(), 'seller_active');
+      assert.equal(await card().locator('[data-apply-stage-suggestion]').count(), 0, 'no suggestion once the stage matches');
+      assert.equal((await card().locator('.crm-ms-trigger').first().textContent()).trim(), 'Active');
+
+      // Profile: Their listing panel with thumbnail, address, price and status.
+      await openProfile(page, id);
+      const panel = page.locator('#client-profile-dialog #seller-listing-panel');
+      assert.equal(await panel.count(), 1);
+      const panelText = await panel.textContent();
+      assert.match(panelText, /Their listing/);
+      assert.match(panelText, /412 Maple Street/);
+      assert.match(panelText, /Active/);
+      assert.equal(await panel.locator('.crm-thumb').count(), 1);
+      assert.equal(await page.locator('#client-profile-dialog [data-apply-stage-suggestion]').count(), 0);
+      await shot(page, 'seller-listing-profile', vp);
+      await layoutChecks(page, 'seller profile', '#client-profile-dialog');
+
+      // Edit: the picker shows her synced listing; clear it.
+      await panel.locator('[data-edit-client]').click();
+      await page.waitForSelector('#client-form-dialog[open]');
+      assert.equal(await page.inputValue('#cf-sl-pick'), 'row:demo-row-1');
+      assert.equal(await page.inputValue('#cf-stage'), 'seller_active');
+      await page.selectOption('#cf-sl-pick', '');
+      await page.click('#btn-save-client-submit');
+      await page.waitForFunction(() => !document.querySelector('#client-form-dialog[open]'));
+      let c = await clientById(page, id);
+      assert.ok(!c.seller_listing_id);
+      assert.equal(await strip().count(), 0, 'strip gone');
+      await page.waitForSelector('#client-profile-dialog [data-seller-listing-panel="empty"]');
+      assert.match(await page.textContent('#client-profile-dialog [data-seller-listing-panel="empty"]'), /Add listing/);
+
+      // Add it back as a typed address and link: shows on the card and the profile, link opens in a new tab.
+      await page.locator('#client-profile-dialog [data-seller-listing-panel="empty"] [data-edit-client]').click();
+      await page.waitForSelector('#client-form-dialog[open]');
+      await page.selectOption('#cf-sl-pick', 'custom');
+      await page.fill('#cf-sl-address', '9 Elm Court');
+      await page.fill('#cf-sl-url', 'https://example.com/9-elm-court');
+      await page.click('#btn-save-client-submit');
+      await page.waitForFunction(() => !document.querySelector('#client-form-dialog[open]'));
+      c = await clientById(page, id);
+      assert.equal(c.seller_listing_address, '9 Elm Court');
+      assert.equal(c.seller_listing_url, 'https://example.com/9-elm-court');
+      const link = page.locator('#client-profile-dialog #seller-listing-panel a.crm-addr-link');
+      assert.equal(await link.getAttribute('href'), 'https://example.com/9-elm-court');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.match(await link.getAttribute('rel'), /noopener/);
+      assert.equal(await strip().locator('a.crm-addr-link').count(), 1);
+      assert.equal(await strip().locator('[data-apply-stage-suggestion]').count(), 0, 'a typed address has no status to suggest from');
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Cloud mode: seller listing link reads synced listings, suggests a stage from the status and saves it; Showings shows when listings last synced', async () => {
+      const url = await startAuthServer();
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+      const writes = [];
+      const reads = { linked: 0, active: 0, runs: 0 };
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      const base = { owner_id: 'u-owner', check_in_interval_days: 7, last_contacted_at: null, created_at: '2026-10-01T12:00:00Z', updated_at: '2026-10-01T12:00:00Z', areas: [], tags: [], must_haves: [], client_role: 'Seller' };
+      const clients = [
+        { ...base, id: 'c-sell-1', full_name: 'Pending Peggy', stage: 'seller_active', seller_listing_id: 'row-1' },
+        { ...base, id: 'c-sell-2', full_name: 'Gone Gary', stage: 'listing_prep', seller_listing_id: 'row-off' },
+      ];
+      const listing = (over) => ({ id: 'row-1', source_listing_id: 'L-1', slug: '1-test-ln', address: '1 Test Ln', city: 'Northfield', state: 'ST', zip: '00001', price: 425000, mls: 'T123', status: 'Pending', beds: 3, baths: 2, photos: [], hero_index: 0, is_active: true, details: {}, ...over });
+      const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+      await ctx.route(/crm-test\.supabase\.co/, async (route) => {
+        const u = new URL(route.request().url());
+        const method = route.request().method();
+        const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+        if (method === 'OPTIONS') return json(200, {});
+        if (u.pathname.endsWith('/auth/v1/user')) return method === 'PUT' ? json(200, {}) : json(200, { id: 'u-owner', email: 'owner@example.com', role: 'authenticated' });
+        if (u.pathname.endsWith('/rest/v1/owners')) return json(200, [{ user_id: 'u-owner', slug: 'pat', display_name: 'Pat Agent' }]);
+        if (u.pathname.endsWith('/rest/v1/clients')) {
+          if (method === 'GET') return json(200, clients);
+          writes.push(route.request().postDataJSON());
+          return json(200, []);
+        }
+        if (u.pathname.endsWith('/rest/v1/listings')) {
+          if (u.searchParams.get('id')) { reads.linked += 1; return json(200, [listing({ id: 'row-off', source_listing_id: 'L-2', address: '2 Old Rd', status: 'Active', is_active: false })]); }
+          reads.active += 1;
+          return json(200, [listing()]);
+        }
+        if (u.pathname.endsWith('/rest/v1/listing_sync_runs')) { reads.runs += 1; return json(200, [{ status: 'success', started_at: twoHoursAgo, finished_at: twoHoursAgo, error: null, upserted_count: 1 }]); }
+        return json(200, []);
+      });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => { window.__CRM_SUPPRESS_PROTOCOL_NAV__ = true; });
+      await page.goto(`${url}/crm#access_token=tok&refresh_token=ref&expires_in=3600&type=invite`);
+      await page.waitForSelector('#set-password-dialog[open]');
+      await page.fill('#sp-password', 'long-enough-1');
+      await page.fill('#sp-confirm', 'long-enough-1');
+      await page.click('#btn-save-password');
+      await page.waitForFunction(() => !document.querySelector('#set-password-dialog[open]'));
+      await goTab(page, 'clients');
+      await page.waitForSelector('[data-client-card-id="c-sell-1"] [data-seller-listing]');
+
+      const peggy = page.locator('[data-client-card-id="c-sell-1"]').first();
+      assert.match(await peggy.locator('[data-seller-listing]').textContent(), /1 Test Ln/);
+      assert.match(await peggy.locator('[data-seller-listing]').textContent(), /Pending/);
+      assert.match((await peggy.locator('[data-apply-stage-suggestion]').textContent()).trim(), /^Move to Under contract\??$/);
+      // A listing that left the site still shows (fetched by id), says so, and suggests nothing.
+      await page.waitForSelector('[data-client-card-id="c-sell-2"] [data-seller-listing]');
+      const gary = page.locator('[data-client-card-id="c-sell-2"]').first();
+      assert.match(await gary.locator('[data-seller-listing]').textContent(), /2 Old Rd/);
+      assert.match(await gary.locator('[data-seller-listing]').textContent(), /Off the site/);
+      assert.equal(await gary.locator('[data-apply-stage-suggestion]').count(), 0);
+      assert.ok(reads.linked >= 1);
+
+      // Accept the suggestion: the move is saved to the database.
+      await peggy.locator('[data-apply-stage-suggestion]').click();
+      await page.waitForSelector('#crm-confirm-dialog[open]');
+      assert.match(await page.textContent('#crm-confirm-dialog'), /The listing now shows Pending\./);
+      await page.click('#btn-confirm-dialog-accept');
+      await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
+      await page.waitForTimeout(900);
+      const sent = writes.flat().filter((b) => b && b.id === 'c-sell-1');
+      assert.ok(sent.some((b) => b.stage === 'seller_under_contract'), `stage write sent: ${JSON.stringify(sent).slice(0, 300)}`);
+      assert.equal(await peggy.locator('[data-apply-stage-suggestion]').count(), 0);
+
+      // Showings: the sync indicator says when the listings last synced.
+      await goTab(page, 'showings');
+      await page.waitForSelector('[data-sync-indicator]');
+      await page.waitForFunction(() => /Listings synced 2h ago/.test(document.querySelector('[data-sync-indicator]')?.textContent || ''));
+      assert.ok(reads.runs >= 1);
+      await shot(page, 'showings-sync', vp);
       await ctx.close();
     });
   });
