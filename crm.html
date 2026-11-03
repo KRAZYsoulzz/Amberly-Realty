@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#234233">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Amberly CRM">
+  <title>Amberly CRM · Parker County Porchlight | Amberly Plyler Realty</title>
+  <link rel="manifest" href="/crm-manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/crm-icon.svg">
+  <link rel="apple-touch-icon" href="/crm-icon-192.png">
+</head>
+<body class="crm-body">
+  <a href="#crm-main" class="crm-skip-link">Skip to CRM workspace</a>
+
+  <div id="crm-toast" class="crm-toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="crm-shell">
+    <!-- Desktop Left Navigation Sidebar (1440px) -->
+    <aside class="crm-sidebar" aria-label="CRM Primary Navigation">
+      <div>
+        <div class="crm-brand" style="margin-bottom: 12px;">
+          <div id="sidebar-crest-slot"></div>
+          <div>
+            <div class="crm-brand-title">Amberly CRM</div>
+            <span class="crm-brand-sub">Parker County Porchlight · C21</span>
+          </div>
+        </div>
+
+        <button type="button" id="btn-sidebar-new-client" class="crm-btn crm-btn-primary" style="width: 100%; margin-bottom: 8px;">
+          <span>＋ Add New Client</span>
+        </button>
+        <button type="button" id="btn-sidebar-new-showing" class="crm-btn crm-btn-soft" style="width: 100%;">
+          <span>🏡 Log a Showing</span>
+        </button>
+
+        <nav class="crm-sidebar-nav" aria-label="CRM Views">
+          <button type="button" class="crm-sidebar-btn is-active" data-nav-tab="today">
+            <span>☀️ Today Porch</span>
+            <span id="sidebar-badge-today" class="crm-stage-count-pill">0</span>
+          </button>
+          <button type="button" class="crm-sidebar-btn" data-nav-tab="pipeline">
+            <span>🗂️ Pipeline Board</span>
+            <span id="sidebar-badge-pipeline" class="crm-stage-count-pill">0</span>
+          </button>
+          <button type="button" class="crm-sidebar-btn" data-nav-tab="clients">
+            <span>🤝 All Clients</span>
+            <span id="sidebar-badge-clients" class="crm-stage-count-pill">0</span>
+          </button>
+          <button type="button" class="crm-sidebar-btn" data-nav-tab="showings">
+            <span>🔑 Showing Tracker</span>
+            <span id="sidebar-badge-showings" class="crm-stage-count-pill">0</span>
+          </button>
+          <button type="button" class="crm-sidebar-btn" data-nav-tab="keydates">
+            <span>🎂 Key Dates</span>
+            <span id="sidebar-badge-keydates" class="crm-stage-count-pill">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div style="border-top: 1.5px solid var(--crm-border); padding-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+        <button type="button" id="btn-sidebar-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;">
+          <span>👁️ Client-Safe View: Off</span>
+        </button>
+        <button type="button" id="btn-sidebar-auth" class="crm-btn crm-btn-soft crm-btn-sm" style="width: 100%;">
+          <span>🔐 Sign In / Mode</span>
+        </button>
+        <a href="/" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;">
+          <span>← Public Realty Site</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main CRM Workspace -->
+    <div class="crm-workspace">
+      <!-- Top Header Bar -->
+      <header class="crm-topbar">
+        <div class="crm-topbar-inner">
+          <div class="crm-brand">
+            <div id="topbar-crest-slot"></div>
+            <div>
+              <div class="crm-brand-title">Amberly CRM</div>
+              <span id="crm-sync-pill" class="crm-brand-sub">Demo Mode · Saved locally</span>
+            </div>
+          </div>
+
+          <div class="crm-topbar-actions">
+            <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" title="Hide private notes &amp; internal tags when showing screen to a client">
+              <span>👁️ Client View</span>
+            </button>
+            <button type="button" id="btn-open-auth-gate" class="crm-btn crm-btn-soft crm-btn-sm">
+              <span>🔐 Mode</span>
+            </button>
+            <button type="button" id="btn-header-add-client" class="crm-btn crm-btn-primary crm-btn-sm">
+              <span>＋ Client</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Demo Mode Controls Banner (Wipe / Reset Demo Data) -->
+      <div id="crm-demo-banner" class="crm-demo-banner" role="region" aria-label="Demo Data Controls">
+        <div class="crm-demo-banner-text">
+          <span>🌼 <strong>Interactive Demo Sandbox</strong> — Exploring fake <code>[DEMO]</code> clients &amp; Parker County showings.</span>
+        </div>
+        <div class="crm-demo-banner-actions">
+          <button type="button" id="btn-wipe-demo" class="crm-btn crm-btn-outline crm-btn-sm">
+            <span>🧹 Wipe Demo Data</span>
+          </button>
+          <button type="button" id="btn-reset-demo" class="crm-btn crm-btn-soft crm-btn-sm">
+            <span>🌱 Reset Demo Data</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Landmark -->
+      <main id="crm-main" class="crm-content-container">
+        <!-- Porchlight Morning Greeting & Triage Counters -->
+        <section id="crm-greeting-section" class="crm-porch-greeting" aria-label="Daily Overview">
+          <div>
+            <h1 id="crm-greeting-title" class="crm-greeting-headline">Good morning, Amberly ☀️</h1>
+            <p id="crm-greeting-subtitle" class="crm-greeting-sub">
+              Here is who needs a warm check-in between showings today.
+            </p>
+          </div>
+          <div id="crm-stat-strip" class="crm-stat-strip"></div>
+        </section>
+
+        <!-- Search & Multi-Facet Filter Bar -->
+        <section id="crm-filter-section" class="crm-filter-bar" aria-label="Search and Filter Clients">
+          <div class="crm-search-row">
+            <div class="crm-search-wrap">
+              <label for="crm-search-input" class="crm-sr-only">Search clients by name, phone, email, tag, or address</label>
+              <input
+                type="search"
+                id="crm-search-input"
+                class="crm-input"
+                placeholder="🔍 Search clients by name, phone, tag, area, or notes…"
+                autocomplete="off"
+              >
+            </div>
+            <button type="button" id="btn-filter-overdue-toggle" class="crm-btn crm-btn-outline crm-btn-sm" aria-pressed="false">
+              <span>⏰ Due / Overdue Only</span>
+            </button>
+            <button type="button" id="btn-clear-filters" class="crm-btn crm-btn-soft crm-btn-sm" hidden>
+              <span>✕ Clear</span>
+            </button>
+          </div>
+
+          <div class="crm-filter-controls">
+            <div>
+              <label for="crm-filter-stage" class="crm-sr-only">Filter by Stage</label>
+              <select id="crm-filter-stage" class="crm-select">
+                <option value="all">All Stages</option>
+              </select>
+            </div>
+            <div>
+              <label for="crm-filter-area" class="crm-sr-only">Filter by Parker County Area</label>
+              <select id="crm-filter-area" class="crm-select">
+                <option value="all">All Areas</option>
+              </select>
+            </div>
+            <div>
+              <label for="crm-filter-tag" class="crm-sr-only">Filter by Tag</label>
+              <select id="crm-filter-tag" class="crm-select">
+                <option value="all">All Tags</option>
+              </select>
+            </div>
+            <div>
+              <label for="crm-filter-price" class="crm-sr-only">Filter by Max Budget</label>
+              <select id="crm-filter-price" class="crm-select">
+                <option value="all">Any Price Range</option>
+                <option value="under300">Up to $300k</option>
+                <option value="300to450">$300k – $450k</option>
+                <option value="over450">$450k+</option>
+              </select>
+            </div>
+            <div>
+              <button type="button" id="btn-quick-new-showing" class="crm-btn crm-btn-soft crm-btn-sm" style="width: 100%;">
+                <span>🏡 + Log Showing</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dynamic Active View Root (Today / Pipeline / Clients / Showings / Key Dates) -->
+        <div id="crm-view-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Non-Blocking Quick Outcome & Undo Bar (Appears after 1-tap Call/Text/Email) -->
+  <aside id="crm-quick-outcome-bar" class="crm-quick-outcome-bar" aria-live="polite" hidden></aside>
+
+  <!-- Fixed Mobile Bottom Navigation Bar (390px Android) -->
+  <nav class="crm-bottom-nav" aria-label="Mobile CRM Navigation">
+    <button type="button" class="crm-bottom-nav-btn is-active" data-nav-tab="today">
+      <span aria-hidden="true">☀️</span>
+      <span>Today</span>
+      <span id="mob-badge-today" class="crm-nav-badge" hidden>0</span>
+    </button>
+    <button type="button" class="crm-bottom-nav-btn" data-nav-tab="pipeline">
+      <span aria-hidden="true">🗂️</span>
+      <span>Pipeline</span>
+    </button>
+    <button type="button" class="crm-bottom-nav-btn" data-nav-tab="clients">
+      <span aria-hidden="true">🤝</span>
+      <span>Clients</span>
+    </button>
+    <button type="button" class="crm-bottom-nav-btn" data-nav-tab="showings">
+      <span aria-hidden="true">🔑</span>
+      <span>Showings</span>
+    </button>
+    <button type="button" class="crm-bottom-nav-btn" data-nav-tab="keydates">
+      <span aria-hidden="true">🎂</span>
+      <span>Key Dates</span>
+    </button>
+  </nav>
+
+  <!-- Dialog 1: Slide-Over Client Profile Drawer -->
+  <dialog id="client-profile-dialog" class="crm-dialog" aria-labelledby="profile-dialog-title">
+    <div id="client-profile-dialog-content"></div>
+  </dialog>
+
+  <!-- Dialog 2: Add / Edit Client Modal -->
+  <dialog id="client-form-dialog" class="crm-dialog" aria-labelledby="client-form-dialog-title">
+    <div id="client-form-dialog-content"></div>
+  </dialog>
+
+  <!-- Dialog 3: Log a Property Showing Modal -->
+  <dialog id="showing-form-dialog" class="crm-dialog" aria-labelledby="showing-form-dialog-title">
+    <div id="showing-form-dialog-content"></div>
+  </dialog>
+
+  <!-- Dialog 4: Add a Key Date Modal -->
+  <dialog id="keydate-form-dialog" class="crm-dialog" aria-labelledby="keydate-form-dialog-title">
+    <div id="keydate-form-dialog-content"></div>
+  </dialog>
+
+  <!-- Dialog 5: Porchlight Auth Gate & Mode / Backup Settings Modal -->
+  <dialog id="auth-gate-dialog" class="crm-dialog" aria-labelledby="auth-gate-dialog-title">
+    <div id="auth-gate-dialog-content"></div>
+  </dialog>
+
+  <script type="module" src="/src/js/crm/crm-app.js"></script>
+</body>
+</html>

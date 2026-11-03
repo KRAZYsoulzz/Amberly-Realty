@@ -9,6 +9,7 @@ function getHtmlInputs() {
     listings: resolve(__dirname, 'listings.html'),
     calculator: resolve(__dirname, 'calculator.html'),
     contact: resolve(__dirname, 'contact.html'),
+    crm: resolve(__dirname, 'crm.html'),
   };
 
   const listingsDir = resolve(__dirname, 'listings');
@@ -30,6 +31,27 @@ function getHtmlInputs() {
 export default defineConfig({
   root: '.',
   publicDir: 'public',
+  plugins: [
+    {
+      name: 'amberly-crm-clean-route',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
+            req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
+          }
+          next();
+        });
+      },
+      configurePreviewServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
+            req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
+          }
+          next();
+        });
+      },
+    },
+  ],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
