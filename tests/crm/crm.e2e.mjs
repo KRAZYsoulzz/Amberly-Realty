@@ -480,7 +480,7 @@ for (const vp of VIEWPORTS) {
       assert.ok(underTotal < baseTotal);
       for (const v of Object.values(counts)) assert.equal(v.badge, v.cards);
       await page.selectOption('#crm-filter-price', 'all');
-      await page.selectOption('#crm-filter-area', 'Aledo');
+      await page.selectOption('#crm-filter-area', 'Northfield');
       counts = await boardCounts();
       const aledoTotal = Object.values(counts).reduce((n, v) => n + v.cards, 0);
       assert.ok(aledoTotal > 0 && aledoTotal < baseTotal);
@@ -858,7 +858,7 @@ for (const vp of VIEWPORTS) {
       assert.ok(!/#Pre-Approved/.test(text), 'tags hidden in safe view');
       await page.locator('#btn-open-auth-gate').click();
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
-      assert.match(download.suggestedFilename(), /^amberly-crm-backup-\d{4}-\d{2}-\d{2}\.json$/);
+      assert.match(download.suggestedFilename(), /^homeward-backup-\d{4}-\d{2}-\d{2}\.json$/);
       await context.close();
     });
 
@@ -1342,12 +1342,12 @@ for (const vp of VIEWPORTS) {
       // Edit: pick one of her listings instead.
       await page.click('#purchased-panel [data-open-purchased]');
       await page.waitForSelector('#purchased-dialog[open]');
-      const listingVal = await page.$eval('#pf-pick optgroup[label="Amberly listings"] option', (o) => o.value);
+      const listingVal = await page.$eval('#pf-pick optgroup[label="My listings"] option', (o) => o.value);
       await page.selectOption('#pf-pick', listingVal);
       const picked = await page.inputValue('#pf-address');
       assert.ok(picked.length > 5);
       assert.equal(await page.inputValue('#pf-link'), '', 'her listings link to her site, not a pasted URL');
-      assert.ok((await page.inputValue('#pf-photo')).startsWith('https://'), 'her listing photo is used directly');
+      assert.ok(/^(https:\/\/|\/)/.test(await page.inputValue('#pf-photo')), 'her listing photo is used directly');
       await page.click('#btn-save-purchased');
       await page.waitForFunction(() => !document.querySelector('#purchased-dialog[open]'));
       client = await clientById(page, id);
@@ -1385,7 +1385,6 @@ for (const vp of VIEWPORTS) {
       });
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#b04a28"/></svg>';
       await page.route('https://thumbs.test/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }));
-      await page.route('https://i16.moxi.onl/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }));
       await goTab(page, 'clients');
       const id = 'demo-client-garrett-boone';
       await openProfile(page, id, 'liked');
@@ -1435,7 +1434,7 @@ for (const vp of VIEWPORTS) {
       await page.waitForSelector('#liked-form-dialog[open]');
       await page.selectOption('#lf-listing', await page.$eval('#lf-listing option:nth-child(2)', (o) => o.value));
       await page.click('#btn-save-liked');
-      await page.waitForFunction(() => [...document.querySelectorAll('#client-profile-dialog .crm-liked')].some((el) => el.querySelector('img.crm-thumb[src*="moxi.onl"]')));
+      await page.waitForFunction(() => [...document.querySelectorAll('#client-profile-dialog .crm-liked')].some((el) => el.querySelector('img.crm-thumb[src*="listing-fallback"]')));
       assert.equal(calls.length, callsBefore, 'no preview request for her own listing');
 
       // 5. Bad link text never reaches the function.
@@ -1470,7 +1469,7 @@ for (const vp of VIEWPORTS) {
       await logTour(async () => {
         await page.selectOption('#sf-listing-source', await page.$eval('#sf-listing-source option:nth-child(2)', (o) => o.value));
       });
-      assert.ok((await readState(page)).showings.some((x) => x.is_amberly_listing && /moxi\.onl/.test(x.property_thumb_url || '')), "her listing tour keeps her site's photo");
+      assert.ok((await readState(page)).showings.some((x) => x.is_amberly_listing && /listing-fallback/.test(x.property_thumb_url || '')), "her listing tour keeps her site's photo");
       await shot(page, 'showings-thumbs', vp);
       await layoutChecks(page, 'showings thumbs', '#crm-view-root');
       await context.close();
@@ -1496,7 +1495,7 @@ for (const vp of VIEWPORTS) {
       await context.close();
     });
 
-    it('Sign-in screen: short copy, forgot password, owner-list message, local mode still works (screenshots saved)', async () => {
+    it('Sign-in screen: short copy, forgot password, sign-up entry, local mode still works (screenshots saved)', async () => {
       // 1. Local mode (no Supabase): the screen renders, nothing breaks, demo mode stays on.
       const { page, context, errors } = await openCrm(vp);
       await page.locator('#btn-open-auth-gate').click();
@@ -1504,7 +1503,8 @@ for (const vp of VIEWPORTS) {
       const text = await page.locator('#crm-supabase-login-form').innerText();
       assert.match(text, /Sign in/);
       assert.match(text, /Forgot password\?/);
-      assert.ok(!/sign.?up|create account|magic/i.test(text), 'no public sign-up or extra options');
+      assert.ok(!/magic/i.test(text), 'no extra options besides the sign-up entry');
+      assert.match(text, /Create an agent account/);
       await shot(page, 'signin', vp);
       await layoutChecks(page, 'sign-in', '#auth-gate-dialog');
       await page.fill('#auth-email', 'amberly@example.com');
@@ -1557,9 +1557,13 @@ for (const vp of VIEWPORTS) {
       await p.waitForFunction(() => /wrong email or password/i.test(document.getElementById('auth-login-error').textContent));
 
       await submit('guest@example.com', 'right-pass');
-      await p.waitForFunction(() => /isn.t on the owner list/i.test(document.getElementById('auth-login-error').textContent));
-      assert.equal(await p.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '', 'no session kept for a non-owner');
-      await shot(p, 'signin-notowner', vp);
+      await p.waitForSelector('#crm-profile-form');
+      assert.match(await p.textContent('#set-password-dialog-title'), /Set up your profile/);
+      assert.equal(await p.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '', 'no saved session until the profile exists');
+      await shot(p, 'signin-onboard', vp);
+      await p.click('#set-password-dialog [data-close-dialog="set-password-dialog"]');
+      await p.click('#btn-open-auth-gate');
+      await p.waitForSelector('#auth-gate-dialog[open]');
 
       await p.fill('#auth-email', 'owner@example.com');
       await p.click('#btn-auth-forgot');
@@ -1572,6 +1576,185 @@ for (const vp of VIEWPORTS) {
       await submit('owner@example.com', 'right-pass');
       await p.waitForFunction(() => !document.querySelector('#auth-gate-dialog[open]'));
       await p.waitForFunction(() => /Signed in/.test(document.getElementById('crm-toast').textContent));
+      await ctx.close();
+    });
+
+    it('Sign-up: email+password and magic link, onboarding validation, slug taken, workspace starts empty, profile edit, another agent never sees the first one\'s data', async () => {
+      const url = await startAuthServer();
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+      const seen = { signup: [], otp: [], register: [], patch: [], lists: 0 };
+      const db = { registered: false, slugTaken: true, profile: null };
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      await ctx.route(/crm-test\.supabase\.co/, async (route) => {
+        const u = new URL(route.request().url());
+        const method = route.request().method();
+        const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+        if (method === 'OPTIONS') return json(200, {});
+        if (u.pathname.endsWith('/auth/v1/signup')) { seen.signup.push(route.request().postDataJSON()); return json(200, { id: 'u-new', email: route.request().postDataJSON().email }); }
+        if (u.pathname.endsWith('/auth/v1/otp')) { seen.otp.push(route.request().postDataJSON()); return json(200, {}); }
+        if (u.pathname.endsWith('/auth/v1/token')) {
+          const body = route.request().postDataJSON();
+          return json(200, { access_token: 'tok-' + body.email, refresh_token: 'ref', expires_in: 3600, user: { id: body.email.startsWith('a@') ? 'u-a' : 'u-new', email: body.email, role: 'authenticated' } });
+        }
+        if (u.pathname.endsWith('/rpc/register_self')) {
+          const args = route.request().postDataJSON();
+          seen.register.push({ args, auth: route.request().headers().authorization, profile: route.request().headers()['content-profile'] });
+          if (db.slugTaken) { db.slugTaken = false; return json(200, { ok: false, error: 'slug_taken' }); }
+          db.registered = true;
+          db.profile = { owner_id: 'u-new', slug: args.p_slug, display_name: args.p_display_name, brokerage: args.p_brokerage, phone: args.p_phone, public_email: args.p_public_email, website_url: args.p_website_url, listing_source_url: args.p_listing_source_url, area_label: args.p_area_label, service_areas: args.p_service_areas, brand: args.p_brand };
+          return json(200, { ok: true, slug: args.p_slug });
+        }
+        if (u.pathname.endsWith('/rest/v1/owners')) return json(200, db.registered ? [{ user_id: 'u-new', slug: db.profile.slug, display_name: db.profile.display_name }] : []);
+        if (u.pathname.endsWith('/rest/v1/agent_profiles')) {
+          if (method === 'PATCH') { seen.patch.push(route.request().postDataJSON()); db.profile = { ...db.profile, ...route.request().postDataJSON() }; return json(200, [db.profile]); }
+          return json(200, db.profile ? [db.profile] : []);
+        }
+        if (u.pathname.endsWith('/rest/v1/listings')) {
+          seen.lists += 1;
+          return json(200, db.registered ? [{ id: 'row-1', source_listing_id: 'L-1', slug: '1-test-ln', address: '1 Test Ln', city: 'Northfield', state: 'ST', zip: '00001', price: 425000, mls: 'T123', status: 'Active', beds: 3, baths: 2, photos: [], hero_index: 0, details: { attribution: { credit: 'Listing courtesy of Test MLS', disclaimer: 'Test MLS disclaimer text.' } } }] : []);
+        }
+        return json(200, []);
+      });
+      const p = await ctx.newPage();
+      await p.addInitScript(() => { window.__CRM_SUPPRESS_PROTOCOL_NAV__ = true; });
+      await p.goto(`${url}/crm?login=1`);
+      await p.waitForSelector('#auth-gate-dialog[open]');
+
+      // Sign-up entry: the demo shows only generic fake data before anyone signs in.
+      const demoText = await p.evaluate(() => document.body.innerText);
+      assert.ok(!/Amberly|Plyler|Weatherford|Judge Fite/i.test(demoText), 'no personal data in the demo');
+      await p.click('[data-open-signup]');
+      await p.waitForSelector('#crm-signup-form');
+      await shot(p, 'signup', vp);
+      await layoutChecks(p, 'sign-up', '#set-password-dialog');
+
+      // Short password and bad email are caught before any request.
+      await p.fill('#su-email', 'not-an-email');
+      await p.click('#btn-signup');
+      await p.waitForFunction(() => /valid email/i.test(document.getElementById('su-error').textContent));
+      await p.fill('#su-email', 'new@example.com');
+      await p.fill('#su-password', 'short');
+      await p.click('#btn-signup');
+      await p.waitForFunction(() => /8 characters/i.test(document.getElementById('su-error').textContent));
+      assert.equal(seen.signup.length, 0);
+
+      // Email + password: no session comes back, so "check your email" (same answer for any address).
+      await p.fill('#su-password', 'long-enough-1');
+      await p.click('#btn-signup');
+      await p.waitForFunction(() => /Check your email/.test(document.getElementById('set-password-dialog-title').textContent));
+      assert.deepEqual(seen.signup.map((s) => s.email), ['new@example.com']);
+      await p.click('#set-password-dialog [data-close-dialog="set-password-dialog"]');
+
+      // Magic link instead: asks Supabase to create the user.
+      await p.click('#btn-open-auth-gate');
+      await p.click('[data-open-signup]');
+      await p.fill('#su-email', 'link@example.com');
+      await p.click('#btn-signup-link');
+      await p.waitForFunction(() => /Check your email/.test(document.getElementById('set-password-dialog-title').textContent));
+      assert.equal(seen.otp.length, 1);
+      assert.equal(seen.otp[0].create_user, true);
+      await p.click('#set-password-dialog [data-close-dialog="set-password-dialog"]');
+
+      // Someone with an account but no profile: sign in leads to onboarding.
+      await p.click('#btn-open-auth-gate');
+      await p.fill('#auth-email', 'new@example.com');
+      await p.fill('#auth-password', 'long-enough-1');
+      await p.locator('#crm-supabase-login-form button[type="submit"]').click();
+      await p.waitForSelector('#crm-profile-form');
+      await shot(p, 'onboard', vp);
+      await layoutChecks(p, 'onboarding', '#set-password-dialog');
+
+      // The web address follows the name until typed over.
+      await p.fill('#pr-name', 'Jordan Rivera');
+      assert.equal(await p.inputValue('#pr-slug'), 'jordan-rivera');
+      // Validation, no request made.
+      await p.fill('#pr-slug', 'admin');
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => /reserved/i.test(document.getElementById('pr-error').textContent));
+      await p.fill('#pr-slug', 'Bad Slug!');
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => /letters, numbers/i.test(document.getElementById('pr-error').textContent));
+      await p.fill('#pr-slug', 'jordan-rivera');
+      await p.fill('#pr-source', 'http://insecure.example.com/listings');
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => /https/i.test(document.getElementById('pr-error').textContent));
+      assert.equal(seen.register.length, 0, 'invalid input never reaches the database');
+      await p.fill('#pr-source', 'https://jordan.example.com/listings');
+      await p.fill('#pr-brokerage', 'Maple Realty');
+      await p.fill('#pr-areas', 'Northfield, Lakeview, Northfield');
+      await p.fill('#pr-area-label', 'Northfield County');
+
+      // Slug taken (mock says so on the first try), then success.
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => /address is taken/i.test(document.getElementById('pr-error').textContent));
+      await p.fill('#pr-slug', 'jordan-rivera-2');
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => !document.querySelector('#set-password-dialog[open]'));
+      await p.waitForFunction(() => /workspace is ready/i.test(document.getElementById('crm-toast').textContent));
+      const last = seen.register[seen.register.length - 1];
+      assert.equal(last.profile, 'crm', 'RPC goes to the crm schema');
+      assert.equal(last.auth, 'Bearer tok-new@example.com', 'called as the signed-in user');
+      assert.equal(last.args.p_slug, 'jordan-rivera-2');
+      assert.deepEqual(last.args.p_service_areas, ['Northfield', 'Lakeview'], 'duplicates dropped');
+      assert.equal(last.args.p_listing_source_url, 'https://jordan.example.com/listings');
+      assert.ok(!('p_owner_id' in last.args) && !('owner_id' in last.args), 'the client never names the owner id');
+
+      // New workspace: signed in, empty, their own name, no Amberly anywhere.
+      const st = await readState(p);
+      assert.equal(st.clients.length, 0, 'a new agent starts with no clients');
+      assert.equal(st.showings.length, 0);
+      assert.equal(await p.locator('#crm-demo-banner').isHidden(), true, 'no demo banner in a real workspace');
+      const body = await p.evaluate(() => document.body.innerText + document.title);
+      assert.ok(!/Amberly|Plyler|Weatherford|Judge Fite/i.test(body));
+      assert.match(await p.title(), /Jordan Rivera/);
+      assert.ok(seen.lists > 0, 'their own listings are requested');
+
+      // Their own synced listings show up (not the demo ones), with the MLS credit and disclaimer.
+      await goTab(p, 'showings');
+      await p.waitForFunction(() => /1 Test Ln/.test(document.getElementById('crm-view-root').innerText));
+      const showText = await p.locator('#crm-view-root').innerText();
+      assert.match(showText, /Listing courtesy of Test MLS/);
+      assert.match(showText, /Test MLS disclaimer text\./);
+      assert.ok(!/Maple Bend|demo listing/i.test(showText));
+      await shot(p, 'new-agent-listings', vp);
+
+      // Edit profile: slug is read-only and never sent.
+      await p.click('#btn-open-auth-gate');
+      await p.click('#btn-edit-profile');
+      await p.waitForSelector('#crm-profile-form[data-mode="edit"]');
+      assert.equal(await p.locator('#pr-slug').count(), 0, 'web address cannot be changed');
+      assert.equal(await p.inputValue('#pr-brokerage'), 'Maple Realty');
+      await p.fill('#pr-phone', '(555) 555-0142');
+      await p.click('#btn-save-profile');
+      await p.waitForFunction(() => /Profile saved/.test(document.getElementById('crm-toast').textContent));
+      const patch = seen.patch[seen.patch.length - 1];
+      assert.equal(patch.phone, '(555) 555-0142');
+      assert.ok(!('slug' in patch) && !('owner_id' in patch), 'slug and owner id are never sent on edit');
+
+      // Another agent signing in on this device never sees the first agent's local data.
+      await p.evaluate((k) => {
+        const s = JSON.parse(localStorage.getItem(k));
+        s.clients.push({ id: 'c-private', full_name: 'Zed Private', stage: 'lead', areas: [], tags: [], must_haves: [], created_at: '2026-10-01T12:00:00Z', updated_at: '2026-10-01T12:00:00Z' });
+        localStorage.setItem(k, JSON.stringify(s));
+      }, STORE_KEY);
+      assert.ok((await readState(p)).clients.some((c) => c.id === 'c-private'));
+      await p.goto(`${url}/crm`);
+      await p.waitForSelector('#crm-view-root');
+      await p.click('#btn-open-auth-gate');
+      await p.click('#btn-auth-signout');
+      assert.ok(!(await p.evaluate(() => document.body.innerText + document.title)).match(/Jordan Rivera/), 'profile cleared on sign-out');
+      assert.ok(!JSON.stringify(await readState(p)).includes('Zed Private'), 'signed-out device does not keep the last agent\'s clients');
+      assert.equal(await p.evaluate(() => localStorage.getItem('homeward_local_owner_v1')), 'u-new');
+      db.registered = true;
+      await p.click('#btn-open-auth-gate');
+      await p.fill('#auth-email', 'a@example.com');
+      await p.fill('#auth-password', 'right-pass');
+      await p.locator('#crm-supabase-login-form button[type="submit"]').click();
+      await p.waitForFunction(() => !document.querySelector('#auth-gate-dialog[open]') || document.querySelector('#crm-profile-form'));
+      await p.waitForTimeout(500);
+      const after = await readState(p);
+      assert.ok(!after.clients.some((c) => c.id === 'c-private'), "agent B never sees agent A's local client");
+      assert.ok(!JSON.stringify(after).includes('Zed Private'));
       await ctx.close();
     });
 
@@ -1642,7 +1825,7 @@ for (const vp of VIEWPORTS) {
       await ctx.close();
     });
 
-    it('Invite / reset link: set-password screen, validation, owner sign-in, not-on-the-list, expired link (screenshots saved)', async () => {
+    it('Invite / reset link: set-password screen, validation, owner sign-in, no-profile-yet goes to onboarding, expired link (screenshots saved)', async () => {
       const url = await startAuthServer();
       const open = async ({ owner, hash }) => {
         const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
@@ -1695,10 +1878,10 @@ for (const vp of VIEWPORTS) {
       await page.fill('#sp-password', 'long-enough-1');
       await page.fill('#sp-confirm', 'long-enough-1');
       await page.click('#btn-save-password');
-      await page.waitForFunction(() => /isn.t on the owner list/i.test(document.getElementById('set-password-dialog').textContent));
-      assert.equal(calls.put.length, 0, 'password is never changed for non-owners');
-      assert.equal(await page.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '');
-      await shot(page, 'signin-notowner-link', vp);
+      await page.waitForSelector('#crm-profile-form');
+      assert.equal(calls.put.length, 1, 'their new password is saved, then onboarding starts');
+      assert.equal(await page.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '', 'no saved session until the profile exists');
+      await shot(page, 'signin-onboard-link', vp);
       await ctx.close();
 
       // Expired link.

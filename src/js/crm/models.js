@@ -3,6 +3,8 @@
  * Zero DOM or storage side effects; safe to import in both `/crm` and public lead bridge.
  */
 
+import { defaultArea } from './profile.js';
+
 export const CRM_STORAGE_KEY = 'amberly_crm_v1';
 export const CRM_BROADCAST_CHANNEL = 'amberly_crm_channel';
 export const CRM_SUPABASE_SCHEMA = 'crm';
@@ -69,23 +71,10 @@ export const STAGE_DEFAULT_INTERVALS = Object.fromEntries(
   STAGES.map((s) => [s.key, s.defaultIntervalDays]),
 );
 
-export const PARKER_COUNTY_AREAS = [
-  'Weatherford',
-  'Aledo',
-  'Horseshoe Bend',
-  'Brock',
-  'Springtown',
-  'Benbrook',
-  'Willow Park',
-  'Hudson Oaks',
-  'Peaster',
-  'Mineral Wells',
-];
-
 export const HOME_TYPES = [
   'Single Family',
   'Acreage / Ranch',
-  'Waterfront / Brazos River',
+  'Waterfront',
   'New Construction',
   'Historic / Craftsman',
   'Land / Lot',
@@ -230,14 +219,34 @@ export function formatPriceRange(minPrice, maxPrice) {
   return 'Flexible budget';
 }
 
+let crmTimeZone = 'America/Chicago';
+
+/** Set the agent's IANA time zone (from their profile). Invalid names are ignored. Returns the zone in use. */
+export function setCrmTimeZone(tz) {
+  const name = String(tz || '').trim();
+  if (name) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: name });
+      crmTimeZone = name;
+    } catch {
+      /* keep the current zone */
+    }
+  }
+  return crmTimeZone;
+}
+
+export function getCrmTimeZone() {
+  return crmTimeZone;
+}
+
 /**
- * Return today's calendar date string (`YYYY-MM-DD`) in Texas local time (`America/Chicago`).
+ * Return today's calendar date string (`YYYY-MM-DD`) in the agent's time zone (default `America/Chicago`; see setCrmTimeZone).
  * @param {Date} [now=new Date()]
  * @returns {string}
  */
 export function getTodayDateString(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Chicago',
+    timeZone: crmTimeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -249,7 +258,7 @@ export function getTodayDateString(now = new Date()) {
 }
 
 /**
- * Convert an ISO timestamp (or `YYYY-MM-DD` string) to its `America/Chicago` calendar date `YYYY-MM-DD`.
+ * Convert an ISO timestamp (or `YYYY-MM-DD` string) to its calendar date in the agent's time zone, `YYYY-MM-DD`.
  * @param {string|null|undefined} isoOrDate
  * @returns {string|null}
  */
@@ -637,7 +646,7 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
 
   const noteBody = `[Website Inquiry · ${sourcePage}] (${inquiryType})${
     property ? ` Re: ${property}` : ''
-  }: ${message || 'Requested follow-up from Amberly.'}`;
+  }: ${message || 'Requested follow-up.'}`;
 
   const clients = Array.isArray(state.clients) ? [...state.clients] : [];
   const notes = Array.isArray(state.notes) ? [...state.notes] : [];
@@ -691,7 +700,7 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
       min_beds: null,
       min_baths: null,
       home_type: 'Single Family',
-      areas: ['Weatherford'],
+      areas: defaultArea() ? [defaultArea()] : [],
       must_haves: property ? [`Interested in ${property.slice(0, 120)}`] : [],
       tags: ['Website Lead', boundedSourceTag].slice(0, 5),
       check_in_interval_days: 7,

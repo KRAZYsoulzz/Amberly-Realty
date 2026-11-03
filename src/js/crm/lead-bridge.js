@@ -71,13 +71,13 @@ function mapRpcErrorToFriendlyMessage(code) {
     case 'missing_contact':
       return 'Please provide a valid email address or 10-digit US phone number.';
     case 'rate_limited':
-      return 'Too many inquiries were sent recently. Please call or text Amberly directly.';
+      return 'Too many inquiries were sent recently. Please call or text directly.';
     case 'owner_not_configured':
       return 'Online inquiry routing is still being set up.';
     case 'spam_detected':
       return 'Unable to process this submission.';
     default:
-      return "We couldn't save your inquiry to Amberly's CRM right now.";
+      return "We couldn't send your inquiry right now.";
   }
 }
 
@@ -187,7 +187,7 @@ export async function captureWebsiteLead(payload) {
       bc.close();
     }
   } catch (err) {
-    console.warn('[Amberly CRM Lead Bridge] Local storage mirror failed:', err);
+    console.warn('[Homeward Lead Bridge] Local storage mirror failed:', err);
   }
 
   const supabaseUrl =
@@ -200,17 +200,34 @@ export async function captureWebsiteLead(payload) {
     (typeof import.meta !== 'undefined' && import.meta.env
       ? String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
       : '');
-  const ownerSlug =
+  // Every site names the agent it belongs to. There is no default agent.
+  const ownerSlug = String(
     payload?.ownerSlug ||
-    (typeof import.meta !== 'undefined' && import.meta.env
-      ? String(import.meta.env.VITE_CRM_OWNER_SLUG || 'amberly-plyler').trim()
-      : 'amberly-plyler') ||
-    'amberly-plyler';
+      (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_CRM_OWNER_SLUG : '') ||
+      '',
+  )
+    .trim()
+    .toLowerCase();
+
+  if (!ownerSlug) {
+    const message =
+      'This site is not linked to an agent (VITE_CRM_OWNER_SLUG is not set), so this inquiry could not be delivered online.';
+    console.error(`[Homeward Lead Bridge] ${message}`);
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal,
+      client: localResult?.client || null,
+      deduplicated: Boolean(localResult?.deduplicated),
+      error: 'owner_slug_missing',
+      message,
+    };
+  }
 
   if (!supabaseUrl || !supabaseKey || typeof fetch !== 'function') {
     const missingMsg =
       'Supabase environment variables (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) are not configured, so this inquiry could not be delivered online.';
-    console.error(`[Amberly CRM Lead Bridge] ${missingMsg}`);
+    console.error(`[Homeward Lead Bridge] ${missingMsg}`);
     return {
       ok: false,
       persistedRemote: false,
@@ -261,7 +278,7 @@ export async function captureWebsiteLead(payload) {
         errDetail = await response.text().catch(() => '');
       }
       console.error(
-        `[Amberly CRM Lead Bridge] Supabase RPC HTTP ${response.status}:`,
+        `[Homeward Lead Bridge] Supabase RPC HTTP ${response.status}:`,
         errDetail || response.statusText,
       );
       return {
@@ -278,7 +295,7 @@ export async function captureWebsiteLead(payload) {
     const rpcResult = await response.json().catch(() => null);
     if (!rpcResult || rpcResult.ok !== true) {
       const errCode = rpcResult?.error || 'rpc_rejected';
-      console.error('[Amberly CRM Lead Bridge] Supabase RPC rejected lead:', rpcResult);
+      console.error('[Homeward Lead Bridge] Supabase RPC rejected lead:', rpcResult);
       return {
         ok: false,
         persistedRemote: false,
@@ -298,7 +315,7 @@ export async function captureWebsiteLead(payload) {
       deduplicated: Boolean(rpcResult.deduplicated ?? localResult?.deduplicated),
     };
   } catch (networkErr) {
-    console.error('[Amberly CRM Lead Bridge] Network error saving lead to Supabase:', networkErr);
+    console.error('[Homeward Lead Bridge] Network error saving lead to Supabase:', networkErr);
     return {
       ok: false,
       persistedRemote: false,

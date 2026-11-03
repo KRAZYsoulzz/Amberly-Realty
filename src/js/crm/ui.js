@@ -1,7 +1,7 @@
 /**
  * Small shared rendering helpers (pure string builders, no state).
  */
-import { escapeHtml, plain } from './models.js';
+import { escapeHtml, getCrmTimeZone, plain } from './models.js';
 
 
 /** Escape and strip legacy emoji from stored text. */
@@ -46,7 +46,7 @@ export function formatDateTimeShort(isoStr) {
   const dt = new Date(isoStr);
   if (Number.isNaN(dt.getTime())) return String(isoStr);
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Chicago',
+    timeZone: getCrmTimeZone(),
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -74,7 +74,7 @@ export function formatIsoDate(isoStr) {
   const dt = new Date(isoStr);
   if (Number.isNaN(dt.getTime())) return '';
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Chicago',
+    timeZone: getCrmTimeZone(),
     month: 'short',
     day: 'numeric',
     year: 'numeric',

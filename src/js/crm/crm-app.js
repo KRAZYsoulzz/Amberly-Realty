@@ -1,5 +1,5 @@
 /**
- * Homeward (Amberly CRM) — main controller (`src/js/crm/crm-app.js`).
+ * Homeward (agent CRM) — main controller (`src/js/crm/crm-app.js`).
  * Renders the shell state, picks the active view, and wires delegated events.
  * Views live in views.js, dialogs in dialogs.js, Today buckets in today.js.
  */
@@ -9,7 +9,8 @@ import '@fontsource-variable/fraunces/full-italic.css';
 import '@fontsource-variable/inter/index.css';
 import '../../css/crm.css';
 
-import syncedListings from '../../data/listings.json';
+import { findListing, getListings } from './listings.js';
+import { areaLabel, defaultArea, getProfile, getServiceAreas, validateProfileInput } from './profile.js';
 import {
   ACTIVE_STAGES,
   ACTIVE_STAGE_KEYS,
@@ -18,7 +19,6 @@ import {
   extractShowingInstructions,
   getFriendlyFirstName,
   getTodayDateString,
-  PARKER_COUNTY_AREAS,
   STAGE_MAP,
 } from './models.js';
 import { createCrmStore } from './storage.js';
@@ -53,6 +53,7 @@ import {
   openMoreSheet,
   openPurchasedHomeModal,
   openSetPasswordModal,
+  openSignupModal,
   openShowingFormModal,
   readLikedForm,
   readPurchasedForm,
@@ -146,7 +147,7 @@ function syncFilterSelectOptions(state) {
   const areaSelect = document.getElementById('crm-filter-area');
   if (areaSelect) {
     const allAreas = Array.from(
-      new Set([...PARKER_COUNTY_AREAS, ...state.clients.flatMap((c) => (Array.isArray(c.areas) ? c.areas : []))]),
+      new Set([...getServiceAreas(), ...state.clients.flatMap((c) => (Array.isArray(c.areas) ? c.areas : []))]),
     );
     areaSelect.innerHTML =
       '<option value="all">All areas</option>' +
@@ -231,6 +232,17 @@ function renderClientProfileModal(state, todayStr) {
   if (!dialog.open) dialog.showModal();
 }
 
+/** Put the signed-in agent's name and area in the header, sidebar and tab title (nothing is hardcoded). */
+function applyBrand() {
+  const profile = getProfile();
+  const sub = areaLabel() || profile.brokerage || '';
+  document.querySelectorAll('.crm-brand-sub:not([id])').forEach((el) => {
+    el.textContent = sub;
+    el.hidden = !sub;
+  });
+  document.title = profile.display_name ? `Homeward | ${profile.display_name}` : 'Homeward';
+}
+
 function renderApp(state) {
   const todayStr = getTodayDateString();
 
@@ -238,6 +250,8 @@ function renderApp(state) {
   if (sidebarMark && !sidebarMark.innerHTML) sidebarMark.innerHTML = brandMark(40);
   const topbarMark = document.getElementById('topbar-crest-slot');
   if (topbarMark && !topbarMark.innerHTML) topbarMark.innerHTML = brandMark(32);
+
+  applyBrand();
 
   const label = document.getElementById('crm-desktop-view-label');
   if (label) label.textContent = VIEW_LABELS[uiState.activeTab] || 'Homeward';
@@ -374,11 +388,71 @@ function handleAuthLink() {
         await store.finishLinkSession();
         showCrmToast('Signed in.');
       } catch (err) {
-        if (err.code === 'not_owner') openSetPasswordModal({ view: 'notowner', email: link.email });
+        if (err.code === 'needs_profile') openSignupModal({ view: 'onboard', email: link.email });
         else openSetPasswordModal({ view: 'expired', error: err.message });
       }
     })
     .catch((err) => openSetPasswordModal({ view: 'expired', error: err.message }));
+}
+
+/** Create an account (password) or send a sign-up link (no password). Never reveals whether the email already exists. */
+function submitSignup(email, password) {
+  const errEl = document.getElementById('su-error');
+  if (errEl) errEl.textContent = '';
+  const btns = ['btn-signup', 'btn-signup-link'].map((id) => document.getElementById(id));
+  btns.forEach((b) => b && (b.disabled = true));
+  store
+    .signUpWithSupabase({ email, password })
+    .then((res) => {
+      if (res?.checkEmail) openSignupModal({ view: 'check_email', email: res.email });
+      else {
+        document.getElementById('set-password-dialog')?.close();
+        showCrmToast('Signed in.');
+      }
+    })
+    .catch((err) => {
+      if (err.code === 'needs_profile') {
+        openSignupModal({ view: 'onboard', email });
+        return;
+      }
+      btns.forEach((b) => b && (b.disabled = false));
+      if (errEl) errEl.textContent = err.message;
+    });
+}
+
+/** Onboarding (create the agent profile) or edit-profile submit. */
+function submitProfile(formEl) {
+  const editing = formEl.getAttribute('data-mode') === 'edit';
+  const errEl = document.getElementById('pr-error');
+  if (errEl) errEl.textContent = '';
+  const fd = new FormData(formEl);
+  const input = Object.fromEntries(fd.entries());
+  if (editing) input.tagline = getProfile().brand?.tagline || '';
+  const check = validateProfileInput(input, { requireSlug: !editing });
+  formEl.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+  if (!check.ok) {
+    const [field, msg] = Object.entries(check.errors)[0];
+    formEl.querySelector(`[name="${field}"]`)?.classList.add('is-invalid');
+    if (errEl) errEl.textContent = msg;
+    return;
+  }
+  const btn = document.getElementById('btn-save-profile');
+  if (btn) btn.disabled = true;
+  const done = editing ? store.saveProfile(check.value) : store.registerSelf(check.value);
+  done
+    .then(() => {
+      document.getElementById('set-password-dialog')?.close();
+      showCrmToast(editing ? 'Profile saved.' : "You're in. Your workspace is ready.");
+    })
+    .catch((err) => {
+      if (err.code === 'link_expired') {
+        openSetPasswordModal({ view: 'expired', error: err.message });
+        return;
+      }
+      if (btn) btn.disabled = false;
+      if (errEl) errEl.textContent = err.message;
+      if (/slug/.test(err.code || '')) formEl.querySelector('[name="slug"]')?.classList.add('is-invalid');
+    });
 }
 
 /** Look up a link's preview photo in the background and save it on the record. */
@@ -926,11 +1000,28 @@ function bindEvents() {
       store
         .sendPasswordReset(emailEl?.value || '')
         .then(() => {
-          if (infoEl) infoEl.textContent = 'If that email is on the owner list, a reset link is on its way.';
+          if (infoEl) infoEl.textContent = 'If that email has an account, a reset link is on its way.';
         })
         .catch((err) => {
           if (errEl) errEl.textContent = err.message;
         });
+      return;
+    }
+
+    if (e.target.closest('[data-open-signup]')) {
+      document.getElementById('auth-gate-dialog')?.close();
+      openSignupModal({ view: 'start' });
+      return;
+    }
+
+    if (e.target.closest('#btn-signup-link')) {
+      submitSignup(document.getElementById('su-email')?.value || '', '');
+      return;
+    }
+
+    if (e.target.closest('#btn-edit-profile')) {
+      document.getElementById('auth-gate-dialog')?.close();
+      openSignupModal({ view: 'edit' });
       return;
     }
 
@@ -987,7 +1078,7 @@ function bindEvents() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `amberly-crm-backup-${getTodayDateString()}.json`;
+      a.download = `homeward-backup-${getTodayDateString()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showCrmToast('Backup downloaded.');
@@ -1155,8 +1246,14 @@ function bindEvents() {
     if (formId === 'crm-client-modal-form' || formKind === 'client-modal') {
       e.preventDefault();
       const fd = new FormData(formEl);
-      const selectedAreas = Array.from(formEl.querySelectorAll('[data-toggle-area].is-selected')).map((b) =>
-        b.getAttribute('data-toggle-area'),
+      const selectedAreas = Array.from(
+        new Set([
+          ...Array.from(formEl.querySelectorAll('[data-toggle-area].is-selected')).map((b) => b.getAttribute('data-toggle-area')),
+          ...String(fd.get('area_add') || '')
+            .split(',')
+            .map((a) => a.trim().slice(0, 60))
+            .filter(Boolean),
+        ]),
       );
       try {
         const { client, deduplicated } = store.upsertClient({
@@ -1173,7 +1270,7 @@ function bindEvents() {
           min_beds: fd.get('min_beds'),
           min_baths: fd.get('min_baths'),
           home_type: fd.get('home_type'),
-          areas: selectedAreas.length > 0 ? selectedAreas : ['Weatherford'],
+          areas: selectedAreas.length > 0 ? selectedAreas : defaultArea() ? [defaultArea()] : [],
           must_haves: fd.get('must_haves'),
           tags: fd.get('tags'),
         });
@@ -1221,14 +1318,14 @@ function bindEvents() {
       const source = fd.get('listing_source');
       let payload;
       if (source !== 'custom') {
-        const synced = syncedListings.find((l) => String(l.id) === String(source));
+        const synced = findListing(source);
         payload = {
           client_id: fd.get('client_id'),
           listing_id: String(synced?.id || source),
           listing_slug: synced?.slug || null,
           mls_number: synced?.mlsNumber || null,
-          property_address: synced?.address || 'Parker County Listing',
-          property_city: synced ? `${synced.city}, ${synced.state} ${synced.zip}` : 'Weatherford, TX',
+          property_address: synced?.address || 'Listing',
+          property_city: synced ? [synced.city, [synced.state, synced.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '',
           property_price: synced?.price || null,
           property_thumb_url:
             synced?.photos?.[synced.heroIndex || 0]?.galleryUrl || synced?.photos?.[0]?.galleryUrl || null,
@@ -1246,7 +1343,7 @@ function bindEvents() {
           listing_slug: null,
           mls_number: null,
           property_address: document.getElementById('sf-custom-addr')?.value || 'Custom Tour Address',
-          property_city: document.getElementById('sf-custom-city')?.value || 'Weatherford, TX',
+          property_city: document.getElementById('sf-custom-city')?.value || '',
           property_price: document.getElementById('sf-custom-price')?.value || null,
           property_thumb_url: cleanImageUrl(document.getElementById('sf-custom-photo')?.value) || null,
           property_listing_url: cleanHttpUrl(document.getElementById('sf-custom-link')?.value) || null,
@@ -1306,8 +1403,25 @@ function bindEvents() {
           showCrmToast('Signed in.');
         })
         .catch((err) => {
+          if (err.code === 'needs_profile') {
+            document.getElementById('auth-gate-dialog')?.close();
+            openSignupModal({ view: 'onboard', email });
+            return;
+          }
           if (errEl) errEl.textContent = err.message;
         });
+      return;
+    }
+
+    if (formId === 'crm-signup-form' || formKind === 'signup') {
+      e.preventDefault();
+      submitSignup(document.getElementById('su-email')?.value || '', document.getElementById('su-password')?.value || '');
+      return;
+    }
+
+    if (formId === 'crm-profile-form' || formKind === 'profile') {
+      e.preventDefault();
+      submitProfile(formEl);
       return;
     }
 
@@ -1333,8 +1447,8 @@ function bindEvents() {
           showCrmToast('Password saved. You are signed in.');
         })
         .catch((err) => {
-          if (err.code === 'not_owner') {
-            openSetPasswordModal({ view: 'notowner', email: store.getState().authUser?.email || '' });
+          if (err.code === 'needs_profile') {
+            openSignupModal({ view: 'onboard', email: store.getPendingSignup()?.email || '' });
           } else if (err.code === 'link_expired') {
             openSetPasswordModal({ view: 'expired', error: err.message });
           } else {
