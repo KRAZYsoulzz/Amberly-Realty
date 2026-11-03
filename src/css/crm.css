@@ -1973,8 +1973,9 @@
   text-align: center;
   font-family: var(--font-head);
   font-variation-settings: 'SOFT' 100;
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--ink);
 }
 .crm-cal-arrow {
@@ -1982,115 +1983,142 @@
   padding: 0;
   justify-content: center;
 }
+.crm-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.crm-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.crm-cal-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--honey);
+}
+.crm-cal-dot.k-birthday { background: var(--terra); }
+.crm-cal-dot.k-anniv { background: var(--teal); }
+.crm-cal-dot.k-other { background: var(--honey); }
 .crm-cal-grid {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 1px 2px rgba(70, 52, 28, 0.08), 0 8px 20px rgba(70, 52, 28, 0.07);
-  padding: 6px;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(70, 52, 28, 0.06), 0 10px 28px rgba(70, 52, 28, 0.07);
+  padding: 10px 8px 8px;
 }
 .crm-cal-weekdays,
 .crm-cal-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
+  gap: 4px;
 }
 .crm-cal-weekdays span {
-  padding: 6px 0;
+  padding: 2px 0 8px;
   text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .crm-cal-cell {
   position: relative;
-  min-height: 62px;
-  border-radius: 10px;
-  background: var(--bg);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 56px;
+  border-radius: 12px;
+  background: rgba(233, 228, 220, 0.4);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.crm-cal-cell.has-events {
+  background: rgba(233, 228, 220, 0.75);
 }
 .crm-cal-cell.is-blank {
   background: transparent;
 }
+.crm-cal-cell:not(.is-blank):hover {
+  background: rgba(15, 94, 92, 0.08);
+  z-index: 3;
+}
 .crm-cal-cell.is-today {
-  box-shadow: inset 0 0 0 2px var(--teal);
+  background: rgba(15, 94, 92, 0.1);
+  box-shadow: inset 0 0 0 1.5px rgba(15, 94, 92, 0.35);
 }
 .crm-cal-cell.is-selected {
-  background: var(--teal-tint);
-  box-shadow: inset 0 0 0 2px var(--terra);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px rgba(176, 74, 40, 0.6), 0 3px 10px rgba(70, 52, 28, 0.1);
+}
+.crm-cal-cell.is-today.is-selected {
+  background: rgba(15, 94, 92, 0.1);
 }
 .crm-cal-day {
   position: absolute;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
-  padding: 4px 6px;
+  padding: 6px 4px;
   background: none;
   border: 0;
-  border-radius: 10px;
-  text-align: left;
+  border-radius: inherit;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: center;
   cursor: pointer;
   color: var(--ink);
   font: inherit;
 }
-.crm-cal-day:hover {
-  background: rgba(15, 94, 92, 0.08);
+.crm-cal-day:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
 }
 .crm-cal-num {
-  font-size: 14px;
-  font-weight: 700;
-}
-.crm-cal-cell.is-today .crm-cal-num {
-  color: var(--teal-ink);
-}
-.crm-cal-chips {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  bottom: 3px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-  pointer-events: none;
-}
-.crm-cal-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--honey-tint);
-  color: var(--honey-ink);
-  font-size: 12px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
-.crm-cal-chip.is-birthday { background: var(--terra-tint); color: var(--terra-ink); }
-.crm-cal-chip.is-anniversary,
-.crm-cal-chip.is-closing_anniversary { background: var(--teal-tint); color: var(--teal-ink); }
-.crm-cal-chip .crm-icon,
-.crm-cal-chip svg,
-.crm-cal-chip img {
-  flex: none;
-  width: 16px;
-  height: 16px;
+.crm-cal-cell.is-today .crm-cal-num {
+  background: var(--teal);
+  color: var(--surface);
 }
-.crm-cal-chip-text {
-  display: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.crm-cal-items {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding-bottom: 7px;
+  pointer-events: none;
 }
-.crm-cal-more {
-  font-size: 11px;
-  font-weight: 700;
+.crm-cal-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.crm-cal-dots-more {
+  font-size: 10px;
+  line-height: 1;
   color: var(--muted);
+}
+.crm-cal-chips {
+  display: none;
 }
 .crm-cal-side .crm-section {
   margin-bottom: 18px;
@@ -2105,9 +2133,9 @@
 .crm-agenda-row {
   padding: 12px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 1px 2px rgba(70, 52, 28, 0.08), 0 8px 20px rgba(70, 52, 28, 0.06);
+  border: 1px solid rgba(207, 200, 187, 0.5);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(70, 52, 28, 0.06), 0 8px 20px rgba(70, 52, 28, 0.06);
   display: grid;
   gap: 10px;
 }
@@ -2122,40 +2150,164 @@
   border: 1px dashed var(--line);
   border-radius: var(--radius);
 }
+.crm-month-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.crm-month-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px 8px 10px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(70, 52, 28, 0.06), 0 4px 12px rgba(70, 52, 28, 0.05);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.crm-month-row.is-selected {
+  box-shadow: inset 0 0 0 1.5px rgba(176, 74, 40, 0.55), 0 4px 12px rgba(70, 52, 28, 0.06);
+}
+.crm-month-date {
+  display: grid;
+  justify-items: center;
+  width: 40px;
+  flex: none;
+  line-height: 1.05;
+}
+.crm-month-date small {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.crm-month-date strong {
+  font-family: var(--font-head);
+  font-variation-settings: 'SOFT' 100;
+  font-size: 20px;
+  font-weight: 600;
+}
+.crm-month-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.crm-month-main strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.crm-cal-nextsec {
+  display: none;
+}
 
 @media (min-width: 1024px) {
+  .crm-cal-title {
+    font-size: 22px;
+  }
   .crm-cal-layout {
     grid-template-columns: minmax(0, 1fr) 340px;
     align-items: start;
     gap: 28px;
   }
+  .crm-cal-monthsec {
+    display: none;
+  }
+  .crm-cal-nextsec {
+    display: block;
+  }
+  .crm-cal-days {
+    gap: 6px;
+  }
   .crm-cal-cell {
-    min-height: 104px;
+    min-height: 108px;
   }
   .crm-cal-day {
-    padding: 6px 8px;
+    padding: 8px 9px;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .crm-cal-dots {
+    display: none;
+  }
+  .crm-cal-items {
+    display: block;
+    margin-top: 36px;
+    padding: 0 6px 7px;
   }
   .crm-cal-chips {
-    justify-content: flex-start;
+    display: flex;
     flex-direction: column;
-    flex-wrap: nowrap;
     align-items: stretch;
-    gap: 2px;
-    top: 30px;
-    bottom: auto;
+    gap: 3px;
   }
   .crm-cal-chip {
-    justify-content: flex-start;
-    padding: 2px 5px;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 7px;
+    border-radius: 8px;
+    background: var(--honey-tint);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
     pointer-events: auto;
     cursor: pointer;
   }
+  .crm-cal-chip.is-birthday { background: rgba(176, 74, 40, 0.14); }
+  .crm-cal-chip.is-anniversary,
+  .crm-cal-chip.is-closing_anniversary { background: rgba(15, 94, 92, 0.13); }
+  .crm-cal-chip .crm-cal-dot {
+    margin-top: 4px;
+  }
   .crm-cal-chip:hover {
-    filter: brightness(0.95);
-    text-decoration: underline;
+    filter: brightness(0.96);
   }
   .crm-cal-chip-text {
-    display: inline;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .crm-cal-chip:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 6;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--surface);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(22, 48, 47, 0.25);
+    pointer-events: none;
+  }
+  .crm-cal-cell:nth-child(7n) .crm-cal-chip:hover::after {
+    left: auto;
+    right: 0;
+  }
+  .crm-cal-more {
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--teal-ink);
+    pointer-events: auto;
+    cursor: pointer;
   }
 }
 

@@ -752,6 +752,11 @@ function renderAgendaRow({ kd, client }, dateStr, todayStr) {
   </li>`;
 }
 
+const KD_KIND = (kd) =>
+  kd.date_type === 'birthday' ? 'birthday' : kd.date_type === 'closing_anniversary' || kd.date_type === 'anniversary' ? 'anniv' : 'other';
+
+const calDot = (kd) => `<i class="crm-cal-dot k-${KD_KIND(kd)}" aria-hidden="true"></i>`;
+
 export function renderKeyDatesView(state, todayStr) {
   const ui = ctx.ui;
   const month = ui.calMonth && /^\d{4}-\d{2}$/.test(ui.calMonth) ? ui.calMonth : todayStr.slice(0, 7);
@@ -774,18 +779,21 @@ export function renderKeyDatesView(state, todayStr) {
   for (let d = 1; d <= dayCount; d += 1) {
     const dateStr = `${month}-${pad2(d)}`;
     const list = byDay.get(dateStr) || [];
-    const shown = list.slice(0, 3);
+    const shown = list.slice(0, 2);
     const label = `${dayLabel(dateStr, { month: 'long', day: 'numeric' })}${list.length ? `, ${plural(list.length, 'key date')}` : ''}`;
     cells.push(`<div class="crm-cal-cell${dateStr === todayStr ? ' is-today' : ''}${dateStr === selected ? ' is-selected' : ''}${list.length ? ' has-events' : ''}" role="gridcell" data-cal-day="${dateStr}">
       <button type="button" class="crm-cal-day" aria-label="${escapeHtml(label)}" aria-pressed="${dateStr === selected}"><span class="crm-cal-num">${d}</span></button>
       ${
         list.length
-          ? `<div class="crm-cal-chips">${shown
+          ? `<div class="crm-cal-items"><span class="crm-cal-dots" aria-hidden="true">${list
+              .slice(0, 3)
+              .map(({ kd }) => calDot(kd))
+              .join('')}${list.length > 3 ? '<b class="crm-cal-dots-more">+</b>' : ''}</span><div class="crm-cal-chips">${shown
               .map(
                 ({ kd, client }) =>
-                  `<span class="crm-cal-chip is-${escapeHtml(kd.date_type)}" data-open-profile="${escapeHtml(client.id)}" data-cal-chip="${escapeHtml(kd.id)}" title="${escapeHtml(`${kd.label} · ${client.full_name}`)}">${icon(keyDateIcon(kd), 18)}<span class="crm-cal-chip-text">${t(getFriendlyFirstName(client.full_name))}</span></span>`,
+                  `<span class="crm-cal-chip is-${escapeHtml(kd.date_type)}" data-open-profile="${escapeHtml(client.id)}" data-cal-chip="${escapeHtml(kd.id)}" data-tip="${escapeHtml(`${kd.label} \u00B7 ${client.full_name}`)}" aria-label="${escapeHtml(`${kd.label}, ${client.full_name}`)}">${calDot(kd)}<span class="crm-cal-chip-text">${t(getFriendlyFirstName(client.full_name))}</span></span>`,
               )
-              .join('')}${list.length > shown.length ? `<span class="crm-cal-more">+${list.length - shown.length}</span>` : ''}</div>`
+              .join('')}${list.length > shown.length ? `<span class="crm-cal-more">+${list.length - shown.length} more</span>` : ''}</div></div>`
           : ''
       }
     </div>`);
@@ -798,6 +806,7 @@ export function renderKeyDatesView(state, todayStr) {
     .filter((ev) => ev.status.daysUntil >= 0)
     .sort((a, b) => a.status.daysUntil - b.status.daysUntil)
     .slice(0, 5);
+  const monthRows = [...byDay.entries()].flatMap(([dateStr, list]) => list.map((ev) => ({ ...ev, dateStr })));
 
   return `
     <section aria-labelledby="kd-h" class="crm-cal">
@@ -813,6 +822,7 @@ export function renderKeyDatesView(state, todayStr) {
             <button type="button" class="crm-btn crm-btn-outline crm-cal-arrow" data-cal-nav="next" aria-label="Next month">${CHEVRON('next')}</button>
             ${btn('Today', 'data-cal-nav="today"', { variant: 'soft' })}
           </div>
+          <div class="crm-cal-legend" aria-hidden="true"><span><i class="crm-cal-dot k-birthday"></i>Birthday</span><span><i class="crm-cal-dot k-anniv"></i>Anniversary</span><span><i class="crm-cal-dot k-other"></i>Other</span></div>
           <div class="crm-cal-grid" role="grid" aria-labelledby="crm-cal-title">
             <div class="crm-cal-weekdays" role="row">${WEEKDAYS.map((w) => `<span role="columnheader">${w}</span>`).join('')}</div>
             <div class="crm-cal-days">${cells.join('')}</div>
@@ -827,14 +837,28 @@ export function renderKeyDatesView(state, todayStr) {
                 : `<div class="crm-empty crm-empty-compact"><h3 class="crm-empty-title">Nothing this day</h3>${btn('Add', `data-open-new-keydate="" data-keydate-date="${selected}"`, { variant: 'soft', ico: 'add' })}</div>`
             }
           </section>
+          <section class="crm-section crm-cal-monthsec" id="crm-cal-month" aria-labelledby="crm-cal-month-h">
+            ${sectionHead('crm-cal-month', 'This month', null)}
+            ${
+              monthRows.length
+                ? `<ul class="crm-month-list">${monthRows
+                    .map(
+                      ({ kd, client, dateStr }) => `<li><button type="button" class="crm-month-row${dateStr === selected ? ' is-selected' : ''}" data-cal-day="${dateStr}">
+                <span class="crm-month-date"><small>${escapeHtml(dayLabel(dateStr, { weekday: 'short' }))}</small><strong>${Number(dateStr.slice(8))}</strong></span>
+                <span class="crm-month-main"><strong>${t(client.full_name)}</strong><span class="crm-muted crm-small">${t(kd.label)}</span></span>${calDot(kd)}</button></li>`,
+                    )
+                    .join('')}</ul>`
+                : '<div class="crm-empty crm-empty-compact"><h3 class="crm-empty-title">Nothing this month</h3></div>'
+            }
+          </section>
           ${
             upcoming.length
-              ? `<section class="crm-section" aria-labelledby="crm-cal-next-h">
+              ? `<section class="crm-section crm-cal-nextsec" aria-labelledby="crm-cal-next-h">
             ${sectionHead('crm-cal-next', 'Next up', null)}
             <ul class="crm-kd-list">${upcoming
               .map(
                 ({ kd, client, status }) => `<li class="crm-kd-row"><span class="crm-kd-icon">${icon(keyDateIcon(kd), 28)}</span>
-                <div class="crm-kd-main"><button type="button" class="crm-name-btn" data-cal-day="${status.nextOccurrenceStr}">${t(client.full_name)}</button><span class="crm-muted crm-small">${t(kd.label)} · ${escapeHtml(formatDateReadable(status.nextOccurrenceStr))}</span></div>
+                <div class="crm-kd-main"><button type="button" class="crm-name-btn" data-cal-day="${status.nextOccurrenceStr}">${t(client.full_name)}</button><span class="crm-muted crm-small">${t(kd.label)} \u00B7 ${escapeHtml(formatDateReadable(status.nextOccurrenceStr))}</span></div>
                 ${badge(status.badgeLabel, status.daysUntil <= 3 ? 'terra' : 'honey')}</li>`,
               )
               .join('')}</ul>

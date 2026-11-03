@@ -623,6 +623,7 @@ function bindEvents() {
       uiState.calSelected = day;
       renderApp(store.getState());
       document.querySelector(`.crm-cal-cell[data-cal-day="${day}"] .crm-cal-day`)?.focus({ preventScroll: true });
+      if (window.matchMedia('(max-width: 1023px)').matches) document.getElementById('crm-cal-agenda')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
     const editKd = e.target.closest('[data-edit-keydate]');
