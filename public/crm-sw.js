@@ -63,7 +63,9 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() =>
-        caches.match(request).then((cached) => cached || caches.match('/crm.html')),
+        caches
+          .match(request)
+          .then((cached) => cached || (request.mode === 'navigate' ? caches.match('/crm.html') : undefined)),
       ),
   );
 });

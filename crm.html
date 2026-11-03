@@ -62,7 +62,7 @@
       </div>
 
       <div style="border-top: 1.5px solid var(--crm-border); padding-top: 14px; display: flex; flex-direction: column; gap: 8px;">
-        <button type="button" id="btn-sidebar-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;">
+        <button type="button" id="btn-sidebar-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;" aria-pressed="false">
           <span>👁️ Client-Safe View: Off</span>
         </button>
         <button type="button" id="btn-sidebar-auth" class="crm-btn crm-btn-soft crm-btn-sm" style="width: 100%;">
@@ -88,8 +88,8 @@
           </div>
 
           <div class="crm-topbar-actions">
-            <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" title="Hide private notes &amp; internal tags when showing screen to a client">
-              <span>👁️ Client View</span>
+            <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" aria-pressed="false" title="Hide private notes &amp; internal tags when showing screen to a client">
+              <span>👁️ Client-Safe View: Off</span>
             </button>
             <button type="button" id="btn-open-auth-gate" class="crm-btn crm-btn-soft crm-btn-sm">
               <span>🔐 Mode</span>
@@ -103,7 +103,7 @@
 
       <!-- Demo Mode Controls Banner (Wipe / Reset Demo Data) -->
       <div id="crm-demo-banner" class="crm-demo-banner" role="region" aria-label="Demo Data Controls">
-        <div class="crm-demo-banner-text">
+        <div id="crm-demo-banner-text" class="crm-demo-banner-text">
           <span>🌼 <strong>Interactive Demo Sandbox</strong> — Exploring fake <code>[DEMO]</code> clients &amp; Parker County showings.</span>
         </div>
         <div class="crm-demo-banner-actions">
@@ -145,12 +145,15 @@
             <button type="button" id="btn-filter-overdue-toggle" class="crm-btn crm-btn-outline crm-btn-sm" aria-pressed="false">
               <span>⏰ Due / Overdue Only</span>
             </button>
+            <button type="button" id="btn-toggle-mobile-filters" class="crm-btn crm-btn-outline crm-btn-sm crm-mobile-only" aria-expanded="false">
+              <span>⚙️ Filters</span>
+            </button>
             <button type="button" id="btn-clear-filters" class="crm-btn crm-btn-soft crm-btn-sm" hidden>
               <span>✕ Clear</span>
             </button>
           </div>
 
-          <div class="crm-filter-controls">
+          <div id="crm-filter-controls" class="crm-filter-controls">
             <div>
               <label for="crm-filter-stage" class="crm-sr-only">Filter by Stage</label>
               <select id="crm-filter-stage" class="crm-select">

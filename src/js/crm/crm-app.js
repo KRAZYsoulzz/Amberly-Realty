@@ -51,6 +51,7 @@ const uiState = {
   filterTag: 'all',
   filterPrice: 'all',
   filterOverdueOnly: false,
+  mobileFiltersExpanded: false,
   activeProfileClientId: null,
   activeProfileTab: 'overview', // 'overview' | 'notes' | 'logs' | 'showings' | 'keydates'
   lastQuickLog: null, // { logId, clientId, clientName, channel, phone, email, outcome }
@@ -77,6 +78,8 @@ function formatDateTimeShort(isoStr) {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   }).format(dt);
 }
 
@@ -108,7 +111,7 @@ function getFilteredClients(state, todayStr, ignoreStageFilter = false) {
         return false;
       }
     }
-    if (uiState.filterTag !== 'all') {
+    if (!state.client_safe_view && uiState.filterTag !== 'all') {
       const tags = Array.isArray(client.tags) ? client.tags : [];
       if (!tags.some((t) => t.toLowerCase() === uiState.filterTag.toLowerCase())) {
         return false;
@@ -125,10 +128,12 @@ function getFilteredClients(state, todayStr, ignoreStageFilter = false) {
       if (follow.status !== 'overdue' && follow.status !== 'due_today') return false;
     }
     if (q) {
-      const clientNotes = state.notes
-        .filter((n) => n.client_id === client.id)
-        .map((n) => n.body)
-        .join(' ');
+      const clientNotes = state.client_safe_view
+        ? ''
+        : state.notes
+            .filter((n) => n.client_id === client.id)
+            .map((n) => n.body)
+            .join(' ');
       const haystack = [
         client.full_name,
         client.email,
@@ -137,7 +142,7 @@ function getFilteredClients(state, todayStr, ignoreStageFilter = false) {
         client.home_type,
         client.source_label,
         ...(client.areas || []),
-        ...(client.tags || []),
+        ...(state.client_safe_view ? [] : client.tags || []),
         ...(client.must_haves || []),
         clientNotes,
       ]
@@ -217,6 +222,16 @@ function syncFilterSelectOptions(state) {
     uiState.filterOverdueOnly;
   const clearBtn = document.getElementById('btn-clear-filters');
   if (clearBtn) clearBtn.hidden = !hasActiveFilter;
+
+  const filterControls = document.getElementById('crm-filter-controls');
+  const mobFilterBtn = document.getElementById('btn-toggle-mobile-filters');
+  const isFilterOpen = Boolean(uiState.mobileFiltersExpanded || hasActiveFilter);
+  if (filterControls) {
+    filterControls.classList.toggle('is-expanded', isFilterOpen);
+  }
+  if (mobFilterBtn) {
+    mobFilterBtn.setAttribute('aria-expanded', String(isFilterOpen));
+  }
 }
 
 /**
@@ -683,7 +698,7 @@ function renderPipelineView(state, todayStr) {
                               <select
                                 id="kanban-stage-${escapeHtml(client.id)}"
                                 class="crm-select"
-                                style="min-height:38px; padding:4px 8px; font-size:0.76rem;"
+                                style="min-height:44px; padding:4px 8px; font-size:0.76rem;"
                                 data-stage-select-client="${escapeHtml(client.id)}"
                               >
                                 ${STAGES.map(
@@ -773,7 +788,7 @@ function renderShowingCard(sh, state, todayStr) {
       <div class="crm-showing-media-row">
         ${
           sh.property_thumb_url
-            ? `<img src="${escapeHtml(sh.property_thumb_url)}" alt="${escapeHtml(sh.property_address)}" class="crm-showing-thumb" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`
+            ? `<img src="${escapeHtml(sh.property_thumb_url)}" alt="${escapeHtml(sh.property_address)}" class="crm-showing-thumb" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/listing-fallback.svg'">`
             : ''
         }
         <div style="flex:1; min-width:0;">
@@ -882,7 +897,7 @@ function renderShowingsView(state, todayStr) {
               return `
                 <div class="crm-showing-card">
                   <div class="crm-showing-media-row">
-                    <img src="${escapeHtml(heroUrl)}" alt="${escapeHtml(l.address)}" class="crm-showing-thumb" loading="lazy" referrerpolicy="no-referrer">
+                    <img src="${escapeHtml(heroUrl)}" alt="${escapeHtml(l.address)}" class="crm-showing-thumb" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/listing-fallback.svg'">
                     <div>
                       <div style="font-family:var(--crm-font-display); font-weight:700; font-size:0.95rem;">${escapeHtml(l.address)}</div>
                       <div style="font-family:var(--crm-font-mono); font-size:0.84rem; font-weight:700; color:var(--crm-primary);">${escapeHtml(l.priceFormatted)}</div>
@@ -1177,9 +1192,9 @@ function renderClientProfileModal(state, todayStr) {
                     .map(
                       (n) => `
                         <div class="crm-showing-card">
-                          <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--crm-ink-muted);">
+                          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--crm-ink-muted);">
                             <span>🕒 ${escapeHtml(formatDateTimeShort(n.created_at))} ${n.via_voice ? '· 🎙️ Voice Note' : ''}</span>
-                            <button type="button" style="background:none; border:none; color:var(--crm-coral); cursor:pointer; font-size:0.75rem;" data-delete-note="${escapeHtml(n.id)}">Delete</button>
+                            <button type="button" style="background:none; border:none; color:var(--crm-coral); cursor:pointer; font-size:0.75rem; min-height:44px; min-width:44px; padding:4px 8px;" data-delete-note="${escapeHtml(n.id)}">Delete</button>
                           </div>
                           <div style="font-size:0.9rem; white-space:pre-wrap;">${escapeHtml(n.body)}</div>
                         </div>
@@ -1310,7 +1325,7 @@ function renderClientProfileModal(state, todayStr) {
     <div style="padding:10px 16px; background:var(--crm-surface); border-bottom:1px solid var(--crm-border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:8px;">
         <label for="profile-stage-select" style="font-size:0.78rem; font-weight:700;">Stage:</label>
-        <select id="profile-stage-select" class="crm-select" style="width:auto; min-height:40px;" data-stage-select-client="${escapeHtml(client.id)}">
+        <select id="profile-stage-select" class="crm-select" style="width:auto; min-height:44px;" data-stage-select-client="${escapeHtml(client.id)}">
           ${STAGES.map(
             (s) =>
               `<option value="${escapeHtml(s.key)}"${s.key === client.stage ? ' selected' : ''}>${s.emoji} ${escapeHtml(s.label)}</option>`,
@@ -1324,12 +1339,12 @@ function renderClientProfileModal(state, todayStr) {
       </div>
     </div>
 
-    <div class="crm-profile-tabs" role="tablist">
-      <button type="button" class="crm-stage-tab-btn ${tab === 'overview' ? 'is-active' : ''}" data-profile-tab="overview">Overview</button>
-      <button type="button" class="crm-stage-tab-btn ${tab === 'notes' ? 'is-active' : ''}" data-profile-tab="notes">Notes (${clientNotes.length})</button>
-      <button type="button" class="crm-stage-tab-btn ${tab === 'logs' ? 'is-active' : ''}" data-profile-tab="logs">Call Log (${clientLogs.length})</button>
-      <button type="button" class="crm-stage-tab-btn ${tab === 'showings' ? 'is-active' : ''}" data-profile-tab="showings">Showings (${clientShowings.length})</button>
-      <button type="button" class="crm-stage-tab-btn ${tab === 'keydates' ? 'is-active' : ''}" data-profile-tab="keydates">Key Dates (${clientKeyDates.length})</button>
+    <div class="crm-profile-tabs" role="tablist" aria-label="Client Profile Sections">
+      <button type="button" role="tab" aria-selected="${tab === 'overview'}" class="crm-stage-tab-btn ${tab === 'overview' ? 'is-active' : ''}" data-profile-tab="overview">Overview</button>
+      <button type="button" role="tab" aria-selected="${tab === 'notes'}" class="crm-stage-tab-btn ${tab === 'notes' ? 'is-active' : ''}" data-profile-tab="notes">Notes (${clientNotes.length})</button>
+      <button type="button" role="tab" aria-selected="${tab === 'logs'}" class="crm-stage-tab-btn ${tab === 'logs' ? 'is-active' : ''}" data-profile-tab="logs">Call Log (${clientLogs.length})</button>
+      <button type="button" role="tab" aria-selected="${tab === 'showings'}" class="crm-stage-tab-btn ${tab === 'showings' ? 'is-active' : ''}" data-profile-tab="showings">Showings (${clientShowings.length})</button>
+      <button type="button" role="tab" aria-selected="${tab === 'keydates'}" class="crm-stage-tab-btn ${tab === 'keydates' ? 'is-active' : ''}" data-profile-tab="keydates">Key Dates (${clientKeyDates.length})</button>
     </div>
 
     <div class="crm-dialog-body">
@@ -1353,13 +1368,15 @@ function openClientFormModal(clientId = null) {
   if (!dialog || !container) return;
 
   const selectedAreas = new Set(existing?.areas || ['Weatherford']);
+  const defaultInterval =
+    existing?.check_in_interval_days || STAGE_DEFAULT_INTERVALS[existing?.stage || 'lead'] || 14;
 
   container.innerHTML = `
     <div class="crm-dialog-header">
       <h2 id="client-form-dialog-title" class="crm-dialog-title">
         ${existing ? `Edit ${escapeHtml(existing.full_name)}` : '＋ Add New Client'}
       </h2>
-      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="client-form-dialog">✕</button>
+      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="client-form-dialog" aria-label="Close dialog">✕</button>
     </div>
     <form id="crm-client-modal-form" class="crm-dialog-body crm-form-grid">
       <input type="hidden" name="id" value="${escapeHtml(existing?.id || '')}">
@@ -1393,19 +1410,29 @@ function openClientFormModal(clientId = null) {
 
       <div class="crm-form-grid-2">
         <div>
-          <label class="crm-form-label" for="cf-role">Client Role</label>
-          <select id="cf-role" name="client_role" class="crm-select">
-            ${['Buyer', 'Seller', 'Buyer & Seller']
-              .map(
-                (r) =>
-                  `<option value="${r}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${r}</option>`,
-              )
-              .join('')}
-          </select>
+          <label class="crm-form-label" for="cf-role">Client Role &amp; Preferred Contact</label>
+          <div style="display:flex; gap:8px;">
+            <select id="cf-role" name="client_role" class="crm-select">
+              ${['Buyer', 'Seller', 'Buyer & Seller']
+                .map(
+                  (r) =>
+                    `<option value="${r}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${r}</option>`,
+                )
+                .join('')}
+            </select>
+            <select id="cf-preferred-contact" name="preferred_contact" class="crm-select" aria-label="Preferred Contact Channel">
+              ${['Text', 'Call', 'Email']
+                .map(
+                  (ch) =>
+                    `<option value="${ch}"${(existing?.preferred_contact || 'Text') === ch ? ' selected' : ''}>Prefers ${ch}</option>`,
+                )
+                .join('')}
+            </select>
+          </div>
         </div>
         <div>
           <label class="crm-form-label" for="cf-interval">Check-In Interval (Days)</label>
-          <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${existing?.check_in_interval_days || 14}">
+          <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
         </div>
       </div>
 
@@ -1473,6 +1500,16 @@ function openClientFormModal(clientId = null) {
     </form>
   `;
 
+  if (!existing) {
+    const cfStage = container.querySelector('#cf-stage');
+    const cfInterval = container.querySelector('#cf-interval');
+    if (cfStage && cfInterval) {
+      cfStage.addEventListener('change', () => {
+        cfInterval.value = String(STAGE_DEFAULT_INTERVALS[cfStage.value] || 14);
+      });
+    }
+  }
+
   if (!dialog.open) dialog.showModal();
 }
 
@@ -1493,7 +1530,7 @@ function openShowingFormModal(preselectedClientId = '', preselectedListingId = '
   container.innerHTML = `
     <div class="crm-dialog-header">
       <h2 id="showing-form-dialog-title" class="crm-dialog-title">🏡 Log a Property Showing</h2>
-      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="showing-form-dialog">✕</button>
+      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="showing-form-dialog" aria-label="Close dialog">✕</button>
     </div>
 
     <form id="crm-showing-modal-form" class="crm-dialog-body crm-form-grid">
@@ -1601,7 +1638,7 @@ function openKeyDateFormModal(preselectedClientId = '') {
   container.innerHTML = `
     <div class="crm-dialog-header">
       <h2 id="keydate-form-dialog-title" class="crm-dialog-title">🎂 Add Client Key Date</h2>
-      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="keydate-form-dialog">✕</button>
+      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="keydate-form-dialog" aria-label="Close dialog">✕</button>
     </div>
 
     <form id="crm-keydate-modal-form" class="crm-dialog-body crm-form-grid">
@@ -1643,9 +1680,9 @@ function openKeyDateFormModal(preselectedClientId = '') {
           <label class="crm-form-label" for="kf-reminder">Advance Reminder (Days Before)</label>
           <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="7">
         </div>
-        <div style="display:flex; align-items:center; gap:8px; padding-top:22px;">
+        <div style="display:flex; align-items:center; gap:8px; padding-top:22px; min-height:44px;">
           <input type="checkbox" id="kf-recurring" name="recurring_annual" checked style="width:20px; height:20px;">
-          <label for="kf-recurring" style="font-size:0.86rem; font-weight:600;">Repeats every year</label>
+          <label for="kf-recurring" style="font-size:0.86rem; font-weight:600; cursor:pointer;">Repeats every year</label>
         </div>
       </div>
 
@@ -1655,6 +1692,19 @@ function openKeyDateFormModal(preselectedClientId = '') {
       </div>
     </form>
   `;
+
+  const kfType = container.querySelector('#kf-type');
+  const kfRecurring = container.querySelector('#kf-recurring');
+  const kfLabel = container.querySelector('#kf-label');
+  if (kfType && kfRecurring) {
+    kfType.addEventListener('change', () => {
+      const meta = KEY_DATE_TYPES.find((t) => t.key === kfType.value);
+      if (meta) {
+        kfRecurring.checked = Boolean(meta.defaultRecurring);
+        if (kfLabel) kfLabel.value = meta.label;
+      }
+    });
+  }
 
   if (!dialog.open) dialog.showModal();
 }
@@ -1679,7 +1729,7 @@ function openAuthGateModal() {
           </div>
         </div>
       </div>
-      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="auth-gate-dialog">✕</button>
+      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="auth-gate-dialog" aria-label="Close dialog">✕</button>
     </div>
 
     <div class="crm-dialog-body crm-form-grid">
@@ -1822,6 +1872,19 @@ function renderApp(state) {
     syncPill.textContent = `${state.syncStatus} · schema: crm`;
   }
 
+  const demoBannerText = document.getElementById('crm-demo-banner-text');
+  const wipeDemoBtn = document.getElementById('btn-wipe-demo');
+  const hasDemoRecords = state.clients.some((c) => c.is_demo);
+  if (demoBannerText) {
+    demoBannerText.innerHTML =
+      state.demo_wiped || !hasDemoRecords
+        ? '<span>✨ <strong>Demo Data Wiped</strong> — Your porch is clean! Add real clients or tap <strong>Reset Demo Data</strong> anytime.</span>'
+        : '<span>🌼 <strong>Interactive Demo Sandbox</strong> — Exploring fake <code>[DEMO]</code> clients &amp; Parker County showings.</span>';
+  }
+  if (wipeDemoBtn) {
+    wipeDemoBtn.disabled = Boolean(state.demo_wiped || !hasDemoRecords);
+  }
+
   // Client-safe view buttons
   const safeBtns = [
     document.getElementById('btn-header-safe-view'),
@@ -1829,10 +1892,11 @@ function renderApp(state) {
   ];
   safeBtns.forEach((btn) => {
     if (!btn) return;
+    btn.setAttribute('aria-pressed', String(Boolean(state.client_safe_view)));
     btn.classList.toggle('crm-btn-safe-active', state.client_safe_view);
     btn.innerHTML = state.client_safe_view
-      ? '<span>👁️ Client-Safe: ON</span>'
-      : '<span>👁️ Client View</span>';
+      ? '<span>👁️ Client-Safe View: ON</span>'
+      : '<span>👁️ Client-Safe View: Off</span>';
   });
 
   // Compute daily metrics
@@ -1898,6 +1962,16 @@ function renderApp(state) {
         <span class="crm-stat-pill-label">Upcoming Key Dates</span>
       </button>
     `;
+  }
+
+  // Show the Morning Greeting hero on the Today tab, and the Client Search/Filter bar on Today, Pipeline, and Clients tabs
+  const greetingSection = document.getElementById('crm-greeting-section');
+  if (greetingSection) {
+    greetingSection.hidden = uiState.activeTab !== 'today';
+  }
+  const filterSection = document.getElementById('crm-filter-section');
+  if (filterSection) {
+    filterSection.hidden = uiState.activeTab === 'showings' || uiState.activeTab === 'keydates';
   }
 
   syncFilterSelectOptions(state);
@@ -2065,8 +2139,12 @@ function bindEvents() {
     // Open Client Profile Drawer
     const openProfileBtn = e.target.closest('[data-open-profile]');
     if (openProfileBtn) {
-      uiState.activeProfileClientId = openProfileBtn.getAttribute('data-open-profile');
+      const profileId = openProfileBtn.getAttribute('data-open-profile');
+      uiState.activeProfileClientId = profileId;
       uiState.activeProfileTab = 'overview';
+      if (profileId) {
+        store.markLeadRead(profileId);
+      }
       renderClientProfileModal(store.getState(), getTodayDateString());
       return;
     }
@@ -2312,6 +2390,15 @@ function bindEvents() {
     renderApp(store.getState());
   });
 
+  document.getElementById('btn-toggle-mobile-filters')?.addEventListener('click', () => {
+    uiState.mobileFiltersExpanded = !uiState.mobileFiltersExpanded;
+    syncFilterSelectOptions(store.getState());
+  });
+
+  document.getElementById('client-profile-dialog')?.addEventListener('close', () => {
+    uiState.activeProfileClientId = null;
+  });
+
   document.getElementById('btn-clear-filters')?.addEventListener('click', () => {
     uiState.searchQuery = '';
     uiState.filterStage = 'all';
@@ -2319,6 +2406,7 @@ function bindEvents() {
     uiState.filterTag = 'all';
     uiState.filterPrice = 'all';
     uiState.filterOverdueOnly = false;
+    uiState.mobileFiltersExpanded = false;
     if (searchInput) searchInput.value = '';
     renderApp(store.getState());
   });
@@ -2365,6 +2453,7 @@ function bindEvents() {
         phone: fd.get('phone'),
         email: fd.get('email'),
         client_role: fd.get('client_role'),
+        preferred_contact: fd.get('preferred_contact') || 'Text',
         check_in_interval_days: fd.get('check_in_interval_days'),
         min_price: fd.get('min_price'),
         max_price: fd.get('max_price'),

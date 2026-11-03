@@ -56,6 +56,10 @@
   box-sizing: border-box;
 }
 
+.crm-body [hidden] {
+  display: none !important;
+}
+
 .crm-sr-only {
   position: absolute;
   width: 1px;
@@ -289,24 +293,24 @@
   background: linear-gradient(135deg, #FFFFFF 0%, #F5EFE4 100%);
   border: 1.5px solid var(--crm-border);
   border-radius: var(--crm-radius-card);
-  padding: 16px;
-  margin-bottom: 16px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
   box-shadow: var(--crm-shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .crm-greeting-headline {
   font-family: var(--crm-font-display);
-  font-size: 1.35rem;
+  font-size: 1.22rem;
   font-weight: 700;
   color: var(--crm-ink);
-  margin: 0 0 4px;
+  margin: 0 0 2px;
 }
 
 .crm-greeting-sub {
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   color: var(--crm-ink-muted);
   margin: 0;
 }
@@ -314,20 +318,20 @@
 .crm-stat-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .crm-stat-pill {
   background: var(--crm-surface);
   border: 1.5px solid var(--crm-border);
   border-radius: var(--crm-radius-md);
-  padding: 10px 12px;
+  padding: 7px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   cursor: pointer;
   text-align: left;
-  min-height: 60px;
+  min-height: 48px;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
@@ -400,9 +404,13 @@
 }
 
 .crm-filter-controls {
-  display: grid;
+  display: none;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.crm-filter-controls.is-expanded {
+  display: grid;
 }
 
 /* ==========================================================================
@@ -949,8 +957,8 @@
 
 .crm-profile-tabs {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 10px 16px;
   background: var(--crm-surface-oat);
   border-bottom: 1.5px solid var(--crm-border);
@@ -1103,7 +1111,12 @@
     grid-template-columns: repeat(4, minmax(135px, 1fr));
   }
 
+  .crm-mobile-only {
+    display: none !important;
+  }
+
   .crm-filter-controls {
+    display: grid !important;
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
@@ -1119,10 +1132,9 @@
 
   .crm-kanban-board {
     display: grid;
-    grid-template-columns: repeat(6, minmax(195px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
     align-items: start;
-    overflow-x: auto;
     padding-bottom: 12px;
   }
 
@@ -1130,7 +1142,8 @@
     background: var(--crm-surface-oat);
     border: 1.5px solid var(--crm-border);
     border-radius: var(--crm-radius-card);
-    padding: 12px;
+    padding: 10px;
+    min-width: 0;
     min-height: 440px;
     display: flex;
     flex-direction: column;

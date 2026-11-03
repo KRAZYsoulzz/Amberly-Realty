@@ -104,7 +104,6 @@ export function initContactForm(root = document) {
       // Ignore query parse error
     }
 
-    const btnSubmit = form.querySelector('#btn-form-submit');
     const btnMailto = form.querySelector('#btn-form-mailto');
     const btnCopy = form.querySelector('#btn-form-copy');
     const errorContainer = form.querySelector('#form-error-msg');
@@ -173,17 +172,6 @@ export function initContactForm(root = document) {
       }
       body += `\nThank you!`;
       return body;
-    }
-
-    if (btnSubmit) {
-      btnSubmit.addEventListener('click', (e) => {
-        e.preventDefault();
-        const data = getFormData();
-        if (!validate(data)) return;
-        recordLead(data);
-        showToast('Inquiry sent to Amberly! She will reach out shortly.');
-        form.reset();
-      });
     }
 
     if (btnMailto) {

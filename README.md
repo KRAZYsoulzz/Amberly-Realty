@@ -154,6 +154,49 @@ To keep property inventory synchronized with Amberly's Century 21 listings witho
 
 ---
 
+## Amberly CRM ("Parker County Porchlight") — Setup & Usage Guide
+
+**Amberly CRM** is a private, mobile-first (`390px` Android phone) and desktop-ready (`1440px`) Client Relationship Management (CRM) Progressive Web Application (PWA) built alongside the marketing site at `/crm` ([`crm.html`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/crm.html)).
+
+### 1. Opening Amberly CRM Locally (Demo Sandbox Mode)
+1. Start the dev or preview server (`npm run dev` or `npm run preview`).
+2. Open `http://localhost:5173/crm` (or `http://localhost:4173/crm`).
+3. By default, Amberly CRM boots into the **Interactive Demo Sandbox** pre-seeded with clearly labeled `[DEMO]` clients across all 6 pipeline stages, overdue follow-ups, due-today leads, birthdays, closing anniversaries, call logs, notes, and property showings linked to [`src/data/listings.json`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/src/data/listings.json).
+4. **Wiping or Restoring Demo Data**:
+   - Click **🧹 Wipe Demo Data** in the top Demo Banner (or inside **🔐 Mode**) to remove all `is_demo: true` records and view the custom SVG empty states.
+   - Click **🌱 Reset Demo Data** at any time to restore the canonical `[DEMO]` dataset.
+
+### 2. Supabase Backend Setup (Walled-Off `crm` Schema)
+Amberly CRM is designed to share the existing Hearth Supabase project (`https://esptevwgjgfvwdxwesgs.supabase.co`) while remaining **100% walled off**:
+- **Dedicated `crm` Schema Only (Never `public`)**: Every CRM table (`crm.owners`, `crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`, `crm.notification_prefs`, `crm.reminder_queue`), view (`crm.due_reminders_v`), function (`crm.normalize_us_phone`, `crm.is_crm_owner`, `crm.register_crm_owner`, `crm.set_updated_at`, `crm.sync_client_last_contacted`, `crm.capture_website_lead`), and RLS policy lives inside the `crm` schema (`CREATE SCHEMA IF NOT EXISTS crm;`).
+- **Two-Way Isolation**:
+  - Zero Hearth tables (`public.*` or `private.*`) are ever read or modified.
+  - CRM users are assigned the PostgreSQL role `crm_authenticated` (`NOLOGIN NOINHERIT`), which has `USAGE` **only** on schema `crm` and explicitly **zero** privileges on `public` or `private`, making CRM users unable to access any Hearth data.
+  - Every RLS policy in `crm.*` enforces `crm.is_crm_owner()`, making Hearth users unable to access any CRM data.
+
+#### Applying the Migration (Owner Review Only):
+1. Copy [`.env.example`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/.env.example) to `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Review [`supabase/migrations/20261103000000_amberly_crm.sql`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/supabase/migrations/20261103000000_amberly_crm.sql) and apply it in your Supabase SQL Editor when ready.
+3. After creating Amberly's user account in Supabase Auth, register her as a walled-off CRM owner in the Supabase SQL Editor:
+   ```sql
+   SELECT crm.register_crm_owner('amberlyplyler@judgefite.com');
+   ```
+4. Sign in via the **🔐 Mode** dialog at `/crm` (or `/crm.html?login=1`). All PostgREST and RPC calls automatically send `Accept-Profile: crm` and `Content-Profile: crm`.
+
+### 3. Feature Guide
+- **Auto-Add & Deduplicate Website Leads**: Submitting the inquiry form on [`/contact.html`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/contact.html) or the inline **Ask Amberly About This Home** form on any listing detail page (`/listings/<slug>/index.html`) automatically creates or merges a lead in the CRM, tagged with the source page/listing and timestamp, deduplicated by normalized email or 10-digit US phone number.
+- **6-Stage Pipeline & Closing Confetti**: Move clients across `Lead` → `Touring` → `Offer` → `Under Contract` → `Closed` (plus `Lost / Archived`) via 6-column drag-and-drop Kanban on desktop or 1-tap stage buttons / horizontal swipe on mobile. Moving a client to `Closed` triggers a warm confetti celebration and creates their annual **Closing Anniversary 🏡🎉** key date reminder.
+- **One-Tap Call/Text/Email Auto-Logging**: Tapping `📞 Call`, `💬 Text`, or `✉️ Email` on any client card automatically logs the contact, updates `"Last contacted today"` across the app, and opens a bottom **Quick Outcome & Undo Bar** (`Connected`, `Left Voicemail`, `Scheduled Showing`, `Sent Listings`, `Undo`).
+- **Timestamped Notes & Voice-to-Text**: Open any client profile drawer → **Notes** tab and tap **🎙️ Dictate via Mic** to dictate notes between showings via browser `SpeechRecognition`.
+- **Showing Tracker Linked to `src/data/listings.json`**: Log toured homes per client with date, 1–5 heart rating, interest level, and feedback—selecting directly from Amberly's synced Century 21 listings (with decoded showing instructions and direct page links) or entering any custom MLS address.
+- **Client-Safe View**: Toggle **👁️ Client View** in the header when showing your screen to a client to hide private notes and internal tags.
+- **Installable Android PWA & Capacitor Wrap**: Install directly to an Android home screen from Chrome (`Add to Home Screen`), or wrap `dist/` as a native Android APK using [`capacitor.config.json`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/capacitor.config.json) (`npx cap add android && npx cap sync`).
+
+---
+
 ## Verified Contact & Brokerage Information
 
 - **Agent**: Amberly Plyler, Real Estate Salesperson (REALTOR®)

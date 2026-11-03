@@ -18,7 +18,6 @@ import {
   normalizeEmail,
   normalizePhone,
   STAGE_DEFAULT_INTERVALS,
-  upsertLeadIntoState,
 } from './models.js';
 import { buildDemoSeedState } from './seed-data.js';
 
@@ -375,14 +374,6 @@ export function createCrmStore() {
     notify();
   }
 
-  function enterDemoMode() {
-    state.mode = 'demo';
-    state.error = null;
-    state.syncStatus = 'Demo Mode · Saved locally';
-    hydrateFromLocalStorage();
-    notify();
-  }
-
   function upsertClient(clientInput) {
     const nowIso = new Date().toISOString();
     const fullName = String(clientInput?.full_name || '').trim();
@@ -665,8 +656,6 @@ export function createCrmStore() {
     if (!client) throw new Error('Client not found.');
 
     const nowIso = contactedAt || new Date().toISOString();
-    const previousLastContactedAt = client.last_contacted_at;
-    const previousUnreadLead = client.has_unread_lead;
 
     const logEntry = {
       id: generateUuid(),
@@ -710,8 +699,6 @@ export function createCrmStore() {
     return {
       logEntry,
       client: state.clients.find((c) => c.id === clientId),
-      previousLastContactedAt,
-      previousUnreadLead,
     };
   }
 
@@ -835,6 +822,19 @@ export function createCrmStore() {
         method: 'POST',
         body: JSON.stringify(showingRecord),
       }).catch(() => {});
+      if (autoAdvancedStage) {
+        const updatedClient = state.clients.find((c) => c.id === clientId);
+        crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            stage: 'touring',
+            check_in_interval_days:
+              updatedClient?.check_in_interval_days ?? STAGE_DEFAULT_INTERVALS.touring,
+            has_unread_lead: false,
+            updated_at: nowIso,
+          }),
+        }).catch(() => {});
+      }
     }
 
     return { showing: showingRecord, autoAdvancedStage };
@@ -919,27 +919,30 @@ export function createCrmStore() {
     );
     persistLocal();
     notify();
+
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ snoozed_until: snoozedUntil }),
+      }).catch(() => {});
+    }
   }
 
   function markLeadRead(clientId) {
+    const target = state.clients.find((c) => c.id === clientId);
+    if (!target || !target.has_unread_lead) return;
     state.clients = state.clients.map((c) =>
       c.id === clientId ? { ...c, has_unread_lead: false } : c,
     );
     persistLocal();
     notify();
-  }
 
-  function captureLeadInStore(payload) {
-    const result = upsertLeadIntoState(state, payload, new Date().toISOString());
-    state = {
-      ...state,
-      clients: result.state.clients,
-      notes: result.state.notes,
-      contact_logs: result.state.contact_logs,
-    };
-    persistLocal();
-    notify();
-    return result;
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ has_unread_lead: false }),
+      }).catch(() => {});
+    }
   }
 
   /**
@@ -992,15 +995,6 @@ export function createCrmStore() {
     notify();
   }
 
-  function updateNotificationPrefs(prefs) {
-    state.notification_prefs = {
-      ...state.notification_prefs,
-      ...prefs,
-    };
-    persistLocal();
-    notify();
-  }
-
   function exportBackupJson() {
     return JSON.stringify(
       {
@@ -1019,25 +1013,6 @@ export function createCrmStore() {
     );
   }
 
-  function importBackupJson(jsonStr) {
-    const parsed = JSON.parse(jsonStr);
-    if (!parsed || !Array.isArray(parsed.clients)) {
-      throw new Error('Invalid Amberly CRM backup JSON file.');
-    }
-    state = {
-      ...state,
-      clients: parsed.clients,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-      contact_logs: Array.isArray(parsed.contact_logs) ? parsed.contact_logs : [],
-      key_dates: Array.isArray(parsed.key_dates) ? parsed.key_dates : [],
-      showings: Array.isArray(parsed.showings) ? parsed.showings : [],
-      notification_prefs: parsed.notification_prefs || state.notification_prefs,
-      syncStatus: 'Backup imported',
-    };
-    persistLocal();
-    notify();
-  }
-
   return {
     getState: () => state,
     subscribe: (fn) => {
@@ -1047,7 +1022,6 @@ export function createCrmStore() {
     init,
     signInWithSupabase,
     signOut,
-    enterDemoMode,
     upsertClient,
     updateClientStage,
     deleteClient,
@@ -1062,12 +1036,9 @@ export function createCrmStore() {
     deleteKeyDate,
     snoozeClientFollowUp,
     markLeadRead,
-    captureLeadInStore,
     wipeDemoData,
     resetDemoData,
     setClientSafeView,
-    updateNotificationPrefs,
     exportBackupJson,
-    importBackupJson,
   };
 }
