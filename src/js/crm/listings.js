@@ -22,6 +22,8 @@ const BUNDLED_OWNER_SLUG = String(ENV.VITE_CRM_OWNER_SLUG || '').trim().toLowerC
 function demoListing(n, slug, address, price, mls) {
   return {
     id: `demo-listing-${n}`,
+    rowId: `demo-row-${n}`,
+    isActive: true,
     mlsNumber: mls,
     slug,
     address,
@@ -46,10 +48,25 @@ export const DEMO_LISTINGS = [
 ];
 
 let loaded = null; // listings from the database (already mapped); null = not loaded
+let linked = []; // listings a seller client points at that are no longer active (not in `loaded`)
+
+/** Remember inactive listings that clients are linked to, so a link keeps its photo and last status. */
+export function setLinkedListings(rows) {
+  linked = Array.isArray(rows) ? rows.map(rowToListing).filter((l) => l.rowId && l.address) : [];
+}
+
+/** Find a listing by its crm.listings row id (active ones first, then linked inactive ones). */
+export function findListingByRowId(rowId) {
+  const key = String(rowId ?? '');
+  if (!key) return null;
+  const all = getListings();
+  return all.find((l) => l.rowId === key) || linked.find((l) => l.rowId === key) || null;
+}
 
 /** Replace the listings with rows loaded from the database. Pass null to clear. */
 export function setListings(rows) {
   loaded = Array.isArray(rows) ? rows.map(rowToListing).filter((l) => l.id && l.address) : null;
+  if (!Array.isArray(rows)) linked = [];
 }
 
 /** True when this signed-in agent is the owner whose listings are bundled with the build. */

@@ -9,7 +9,7 @@ export const CRM_STORAGE_KEY = 'amberly_crm_v1';
 export const CRM_BROADCAST_CHANNEL = 'amberly_crm_channel';
 export const CRM_SUPABASE_SCHEMA = 'crm';
 
-export const STAGES = [
+export const BUYER_STAGES = [
   {
     key: 'lead',
     icon: 'lead',
@@ -50,6 +50,21 @@ export const STAGES = [
     defaultIntervalDays: 60,
     description: 'Deal closed & funded! Keep warm for referrals & anniversaries',
   },
+].map((s) => ({ ...s, pipeline: 'buyers' }));
+
+/** Seller pipeline: Lead, Listing appt, Listing prep (photos and paperwork), Active, Under contract, Closed. */
+export const SELLER_STAGES = [
+  { key: 'seller_lead', icon: 'lead', label: 'Lead', shortLabel: 'Lead', defaultIntervalDays: 7, description: 'New seller inquiry or referral' },
+  { key: 'listing_appt', icon: 'today', label: 'Listing appt', shortLabel: 'Appt', defaultIntervalDays: 3, description: 'Listing appointment booked or done' },
+  { key: 'listing_prep', icon: 'note', label: 'Listing prep', shortLabel: 'Prep', defaultIntervalDays: 5, description: 'Photos and paperwork before it goes live' },
+  { key: 'seller_active', icon: 'showings', label: 'Active', shortLabel: 'Active', defaultIntervalDays: 7, description: 'On the market' },
+  { key: 'seller_under_contract', icon: 'keydates', label: 'Under contract', shortLabel: 'Contract', defaultIntervalDays: 5, description: 'Accepted offer, working to close' },
+  { key: 'seller_closed', icon: 'heart', label: 'Closed', shortLabel: 'Closed', defaultIntervalDays: 60, description: 'Sold and funded. Keep warm for referrals' },
+].map((s) => ({ ...s, pipeline: 'sellers' }));
+
+export const STAGES = [
+  ...BUYER_STAGES,
+  ...SELLER_STAGES,
   {
     key: 'lost_archived',
     icon: 'archived',
@@ -60,16 +75,97 @@ export const STAGES = [
   },
 ];
 
-/** The five stages shown on the pipeline board (archived clients live in their own view). */
+/** Every stage shown on a pipeline board (archived clients live in their own view). */
 export const ACTIVE_STAGES = STAGES.filter((s) => s.key !== 'lost_archived');
 export const ACTIVE_STAGE_KEYS = ACTIVE_STAGES.map((s) => s.key);
 export const ARCHIVE_STAGE_KEY = 'lost_archived';
+export const BUYER_STAGE_KEYS = BUYER_STAGES.map((s) => s.key);
+export const SELLER_STAGE_KEYS = SELLER_STAGES.map((s) => s.key);
 
 export const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.key, s]));
 
 export const STAGE_DEFAULT_INTERVALS = Object.fromEntries(
   STAGES.map((s) => [s.key, s.defaultIntervalDays]),
 );
+
+export const PIPELINES = [
+  { key: 'buyers', label: 'Buyers', stages: BUYER_STAGES },
+  { key: 'sellers', label: 'Sellers', stages: SELLER_STAGES },
+];
+
+/** 'buyers' | 'sellers' | null for a stage key. */
+export function pipelineOf(stageKey) {
+  return STAGE_MAP[stageKey]?.pipeline || null;
+}
+
+export function stagesForPipeline(pipelineKey) {
+  return pipelineKey === 'sellers' ? SELLER_STAGES : BUYER_STAGES;
+}
+
+/** 'buyer' | 'seller' | 'both' for a client_role value ('Buyer', 'Seller', 'Buyer & Seller'). */
+export function roleKind(role) {
+  const r = String(role || 'Buyer').trim().toLowerCase();
+  if (r.includes('&') || r.includes(' and ') || r.includes('both')) return 'both';
+  return r.startsWith('seller') ? 'seller' : 'buyer';
+}
+
+/** Stages a client of this role can be in. Buyer & Seller clients can use both sets, buyer stages first. */
+export function stagesForRole(role) {
+  const kind = roleKind(role);
+  if (kind === 'both') return ACTIVE_STAGES;
+  return kind === 'seller' ? SELLER_STAGES : BUYER_STAGES;
+}
+
+/** Like stagesForRole, plus the client's current stage if it sits outside the role's set (old or odd data). */
+export function stagesForClient(client) {
+  const base = stagesForRole(client?.client_role);
+  const cur = STAGE_MAP[client?.stage];
+  if (!cur || cur.key === 'lost_archived' || base.includes(cur)) return base;
+  return ACTIVE_STAGES.filter((s) => base.includes(s) || s.key === cur.key);
+}
+
+const BUYER_TO_SELLER = {
+  lead: 'seller_lead',
+  touring: 'listing_prep',
+  offer: 'seller_active',
+  under_contract: 'seller_under_contract',
+  closed: 'seller_closed',
+};
+const SELLER_TO_BUYER = {
+  seller_lead: 'lead',
+  listing_appt: 'lead',
+  listing_prep: 'touring',
+  seller_active: 'offer',
+  seller_under_contract: 'under_contract',
+  seller_closed: 'closed',
+};
+
+/** The nearest stage in the other pipeline (used when a client's role changes). */
+export function convertStage(stageKey, toPipeline) {
+  if (!STAGE_MAP[stageKey] || stageKey === 'lost_archived') return stageKey;
+  if (pipelineOf(stageKey) === toPipeline) return stageKey;
+  return (toPipeline === 'sellers' ? BUYER_TO_SELLER : SELLER_TO_BUYER)[stageKey] || stageKey;
+}
+
+export function defaultStageForRole(role) {
+  return roleKind(role) === 'seller' ? 'seller_lead' : 'lead';
+}
+
+/** Keep a stage valid for a role: buyers get buyer stages, sellers get seller stages, both can use any. */
+export function stageForRole(stageKey, role) {
+  if (!stageKey) return defaultStageForRole(role);
+  if (stageKey === 'lost_archived') return stageKey;
+  const kind = roleKind(role);
+  if (kind === 'both') return stageKey;
+  return convertStage(stageKey, kind === 'seller' ? 'sellers' : 'buyers');
+}
+
+/** Menu label for a stage. Combined menus (Buyer & Seller, filters) tag seller stages so two "Lead"s are clear. */
+export function stageMenuLabel(stageKey, prefixSeller = false) {
+  const meta = STAGE_MAP[stageKey];
+  if (!meta) return stageKey;
+  return prefixSeller && meta.pipeline === 'sellers' ? `Seller: ${meta.label}` : meta.label;
+}
 
 export const HOME_TYPES = [
   'Single Family',
@@ -688,7 +784,7 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
       email_norm: emailNorm,
       phone: rawPhone || null,
       phone_norm: phoneNorm,
-      stage: 'lead',
+      stage: clientRole === 'Seller' ? 'seller_lead' : 'lead',
       archive_reason: null,
       client_role: clientRole,
       preferred_contact: phoneNorm ? 'Text' : 'Email',

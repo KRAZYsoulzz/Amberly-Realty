@@ -2,7 +2,7 @@
  * Pure view builders for the CRM. Each returns an HTML string.
  * All free text from storage goes through t() (escape + strip legacy emoji).
  */
-import { findListing, getListings, listingCredit, listingDisclaimer } from './listings.js';
+import { findListing, findListingByRowId, getListings, listingCredit, listingDisclaimer } from './listings.js';
 import { areaLabel, listingPageUrl, profileFirstName } from './profile.js';
 import {
   ACTIVE_STAGES,
@@ -19,8 +19,15 @@ import {
   KEY_DATE_TYPES,
   keyDateOccursOn,
   getCrmTimeZone,
+  PIPELINES,
+  pipelineOf,
+  roleKind,
+  stageMenuLabel,
+  stagesForClient,
+  stagesForPipeline,
   STAGE_MAP,
 } from './models.js';
+import { resolveSellerListing, statusTone } from './seller-listing.js';
 import { art, icon } from './icons.js';
 import { avatarSrc, hasAvatar } from './avatars.js';
 import { SORT_OPTIONS, sortClients } from './sort.js';
@@ -186,6 +193,7 @@ export function renderClientCard(client, state, todayStr, options = {}) {
   const safe = state.client_safe_view;
   const everContacted = Boolean(client.last_contacted_at);
   const stageMeta = STAGE_MAP[client.stage] || STAGE_MAP.lead;
+  const stageBadgeLabel = roleKind(client.client_role) === 'both' ? stageMenuLabel(client.stage, true) : stageMeta.label;
 
   const metaLine = everContacted
     ? follow.lastContactedLabel
@@ -244,6 +252,7 @@ export function renderClientCard(client, state, todayStr, options = {}) {
       </div>
       <button type="button" class="crm-card-toggle" data-toggle-card="${escapeHtml(client.id)}" aria-expanded="${expanded}" aria-controls="${escapeHtml(moreId)}" aria-label="${expanded ? 'Hide' : 'Show'} details for ${escapeHtml(plainText(client.full_name))}"><span class="crm-card-chevron" aria-hidden="true"></span></button>
     </div>
+    ${sellerListingStrip(client)}
     <div class="crm-actions">
       ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
       ${btn('Note', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="notes"`, { variant: 'soft', ico: 'note' })}
@@ -271,12 +280,13 @@ export function renderClientCard(client, state, todayStr, options = {}) {
           ${client.is_demo ? demoMark() : ''}
         </div>
         <div class="crm-badges">
-          ${badge(stageMeta.label, 'teal')}
+          ${badge(stageBadgeLabel, 'teal')}
           ${client.has_unread_lead ? badge('New', 'teal-solid') : ''}
           ${urgency}
         </div>
       </div>
     </div>
+    ${sellerListingStrip(client)}
     <p class="crm-card-line">${t(metaLine)}${keyChip}</p>
     ${chips.length ? `<div class="crm-chips">${chips.map((c) => `<span class="crm-chip">${t(c)}</span>`).join('')}</div>` : ''}
     ${detailsHtml}
@@ -302,11 +312,73 @@ function plainText(text) {
 export function stageSelect(client, id, { pill = false } = {}) {
   return `<label class="crm-sr-only" for="${escapeHtml(id)}">Stage for ${t(client.full_name)}</label>
   <select id="${escapeHtml(id)}" class="crm-select${pill ? ' crm-stage-pill' : ''}"${pill ? ' data-stage-confirm="1"' : ''} data-stage-select-client="${escapeHtml(client.id)}">
-    ${ACTIVE_STAGES.map(
-      (s) =>
-        `<option value="${escapeHtml(s.key)}"${s.key === client.stage ? ' selected' : ''}>${escapeHtml(s.label)}</option>`,
-    ).join('')}
+    ${stageOptionsHtml(client)}
   </select>`;
+}
+
+/** <option>s for a client's stage dropdown: their role's stages, seller ones tagged "Seller:" when both are listed. */
+export function stageOptionsHtml(client) {
+  const stages = stagesForClient(client);
+  const both = new Set(stages.map((s) => s.pipeline)).size > 1;
+  return stages
+    .map(
+      (s) =>
+        `<option value="${escapeHtml(s.key)}"${s.key === client.stage ? ' selected' : ''}>${escapeHtml(stageMenuLabel(s.key, both))}</option>`,
+    )
+    .join('');
+}
+
+/* ---------- seller's listing (thumbnail, status, suggested stage) ---------- */
+
+function sellerListingHref(r) {
+  return r.listing ? listingPageUrl(r.listing.slug, r.listing) : r.url;
+}
+
+function suggestionButton(client, r) {
+  if (!r?.suggestion) return '';
+  const label = STAGE_MAP[r.suggestion]?.label || r.suggestion;
+  return `<button type="button" class="crm-suggest" data-apply-stage-suggestion="${escapeHtml(client.id)}" data-suggest-stage="${escapeHtml(r.suggestion)}">Move to ${escapeHtml(label)}?</button>`;
+}
+
+/** Compact listing row on a seller's card. Empty for buyers and for sellers with no listing yet. */
+export function sellerListingStrip(client) {
+  if (roleKind(client.client_role) === 'buyer' || client.stage === 'lost_archived') return '';
+  const r = resolveSellerListing(client, findListingByRowId);
+  if (!r) return '';
+  const href = sellerListingHref(r);
+  const addr = href
+    ? `<a class="crm-addr-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${t(r.address)}</a>`
+    : `<span>${t(r.address)}</span>`;
+  const status = r.offSite ? badge('Off the site', 'neutral') : r.status ? badge(r.status, statusTone(r.status)) : '';
+  return `<div class="crm-seller-listing" data-seller-listing="${r.kind}">
+    ${houseThumb(r.thumb, 'crm-thumb crm-thumb-sm')}
+    <div class="crm-seller-listing-main">
+      <span class="crm-seller-listing-addr">${addr}</span>
+      <span class="crm-badges">${status}${suggestionButton(client, r)}</span>
+    </div>
+  </div>`;
+}
+
+/** Their listing panel for the profile overview (sellers and Buyer & Seller clients). */
+function sellerListingPanel(client) {
+  if (roleKind(client.client_role) === 'buyer' || client.stage === 'lost_archived') return '';
+  const r = resolveSellerListing(client, findListingByRowId);
+  if (!r) {
+    return `<div class="crm-panel crm-purchased is-empty" data-seller-listing-panel="empty"><div><strong>Their listing</strong><p class="crm-muted crm-small">Link the home they are selling.</p></div>${btn('Add listing', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'add' })}</div>`;
+  }
+  const href = sellerListingHref(r);
+  const meta = [r.cityLine, r.price].filter(Boolean).join(' \u00B7 ');
+  const status = r.offSite ? badge('Off the site', 'neutral') : r.status ? badge(r.status, statusTone(r.status)) : '';
+  return `<div class="crm-panel crm-purchased crm-seller-panel" id="seller-listing-panel" data-seller-listing-panel="${r.kind}">
+    ${houseThumb(r.thumb, 'crm-thumb')}
+    <div class="crm-purchased-main">
+      <strong class="crm-label-strong">Their listing</strong>
+      ${href ? `<a class="crm-addr-strong crm-addr-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${t(r.address)}</a>` : `<span class="crm-addr-strong">${t(r.address)}</span>`}
+      ${meta ? `<span class="crm-muted crm-small">${t(meta)}</span>` : ''}
+      <span class="crm-badges">${status}${suggestionButton(client, r)}</span>
+    </div>
+    ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+  </div>`;
 }
 
 /* ---------- key date row (Today side column) ---------- */
@@ -438,6 +510,7 @@ function renderKanbanCard(client, todayStr, state) {
     <p class="crm-card-line">${t(everContacted ? follow.lastContactedLabel : 'Not contacted yet')}</p>
     <p class="crm-card-line crm-muted">${t((client.areas || []).slice(0, 2).join(', ') || areaLabel() || 'Any area')} · ${t(priceText)}</p>
     ${client.stage === 'closed' && client.purchased_address ? `<p class="crm-card-line crm-bought-line">${icon('today', 16)}${purchasedLink(client)}</p>` : ''}
+    ${sellerListingStrip(client)}
     ${stageSelect(client, `kanban-stage-${client.id}`)}
     <div class="crm-actions crm-actions-stack">
       ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
@@ -461,11 +534,17 @@ export function renderPipelineView(state, todayStr) {
     );
   }
 
+  // Which pipeline: Buyers or Sellers. Filtering by one stage jumps to the pipeline it belongs to.
+  if (ui.filterStage !== 'all' && pipelineOf(ui.filterStage)) ui.pipelineTab = pipelineOf(ui.filterStage);
+  if (!PIPELINES.some((p) => p.key === ui.pipelineTab)) ui.pipelineTab = 'buyers';
+  const stages = stagesForPipeline(ui.pipelineTab);
+  const pipelineCount = (key) => stagesForPipeline(key).reduce((n, s) => n + byStage[s.key].length, 0);
+
   const visible =
     ui.filterStage !== 'all' && ACTIVE_STAGE_KEYS.includes(ui.filterStage)
-      ? ACTIVE_STAGES.filter((s) => s.key === ui.filterStage)
-      : ACTIVE_STAGES;
-  if (!ACTIVE_STAGE_KEYS.includes(ui.mobilePipelineStage)) ui.mobilePipelineStage = 'lead';
+      ? stages.filter((s) => s.key === ui.filterStage)
+      : stages;
+  if (!stages.some((s) => s.key === ui.mobilePipelineStage)) ui.mobilePipelineStage = stages[0].key;
   const mobileClients = byStage[ui.mobilePipelineStage] || [];
 
   return `
@@ -475,13 +554,24 @@ export function renderPipelineView(state, todayStr) {
         ${btn('Add', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })}
       </div>
 
+      <div class="crm-pipe-switch" role="tablist" aria-label="Pipeline">
+        ${PIPELINES.map(
+          (p) => `<button type="button" role="tab" aria-selected="${ui.pipelineTab === p.key}"
+            class="crm-pipe-tab ${ui.pipelineTab === p.key ? 'is-active' : ''}" data-pipeline-tab="${escapeHtml(p.key)}">
+            <span>${escapeHtml(p.label)}</span><span class="crm-count" data-pipeline-count="${escapeHtml(p.key)}">${pipelineCount(p.key)}</span>
+          </button>`,
+        ).join('')}
+      </div>
+
       <div class="crm-stage-tabs" role="tablist" aria-label="Stages">
-        ${ACTIVE_STAGES.map(
-          (s) => `<button type="button" role="tab" aria-selected="${ui.mobilePipelineStage === s.key}"
+        ${stages
+          .map(
+            (s) => `<button type="button" role="tab" aria-selected="${ui.mobilePipelineStage === s.key}"
             class="crm-stage-tab ${ui.mobilePipelineStage === s.key ? 'is-active' : ''}" data-mobile-stage-tab="${escapeHtml(s.key)}">
             <span>${escapeHtml(s.shortLabel)}</span><span class="crm-count" data-stage-count="${escapeHtml(s.key)}">${byStage[s.key].length}</span>
           </button>`,
-        ).join('')}
+          )
+          .join('')}
       </div>
 
       <div class="crm-mobile-pipeline-list">
@@ -665,7 +755,7 @@ export function renderShowingsView(state, todayStr) {
         }
       </section>
       <section aria-labelledby="listings-h">
-        ${sectionHead('listings', 'Your listings', getListings().length)}
+        ${sectionHead('listings', 'Your listings', getListings().length, '<span class="crm-sync-slot" data-sync-slot></span>')}
         <div class="crm-card-grid">
           ${getListings()
             .map((l) => {
@@ -894,6 +984,7 @@ export function renderQuickOutcomeHtml(info) {
 function profileOverview(client, state) {
   return `
     <div class="crm-stack">
+      ${sellerListingPanel(client)}
       ${purchasedPanel(client)}
       <dl class="crm-dl crm-dl-wide">
         <div><dt>Phone</dt><dd>${t(formatPhoneDisplay(client.phone))}</dd></div>

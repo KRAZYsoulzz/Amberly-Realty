@@ -14,6 +14,12 @@ const STAGE_COLORS = {
   offer: '#c8683f',
   under_contract: '#8662b3',
   closed: '#3f9564',
+  seller_lead: '#4f8fb0',
+  listing_appt: '#7a8fc4',
+  listing_prep: '#d49a2c',
+  seller_active: '#2f8a8a',
+  seller_under_contract: '#8662b3',
+  seller_closed: '#3f9564',
   lost_archived: '#8d877b',
 };
 

@@ -2,16 +2,18 @@
  * Dialog builders (native <dialog>): confirm, archive, contact chooser, more sheet,
  * client form, showing form, key date form, liked house form, auth gate.
  */
-import { findListing, getListings, listingCredit } from './listings.js';
+import { findListing, findListingByRowId, getListings, listingCredit } from './listings.js';
+import { sellerListingPickHtml, stageOptionsHtmlForRole } from './seller-listing.js';
 import { areaLabel, defaultArea, getProfile, getServiceAreas, slugify } from './profile.js';
 import {
-  ACTIVE_STAGES,
   escapeHtml,
   getFriendlyFirstName,
   getTodayDateString,
   HOME_TYPES,
   KEY_DATE_TYPES,
+  roleKind,
   STAGE_DEFAULT_INTERVALS,
+  stageForRole,
 } from './models.js';
 import { icon } from './icons.js';
 import { listingHeroUrl } from './liked.js';
@@ -152,6 +154,9 @@ export function openClientFormModal(clientId = null) {
   const defaultInterval =
     existing?.check_in_interval_days || STAGE_DEFAULT_INTERVALS[existing?.stage || 'lead'] || 14;
   const archived = existing?.stage === 'lost_archived';
+  const formRole = existing?.client_role || 'Buyer';
+  const formStage = existing?.stage || stageForRole('lead', formRole);
+  const sellerListings = getListings();
 
   const container = show(
     'client-form-dialog',
@@ -171,7 +176,7 @@ export function openClientFormModal(clientId = null) {
               : `<div>
             <label class="crm-label" for="cf-stage">Stage</label>
             <select id="cf-stage" name="stage" class="crm-select">
-              ${ACTIVE_STAGES.map((s) => `<option value="${escapeHtml(s.key)}"${(existing?.stage || 'lead') === s.key ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+              ${stageOptionsHtmlForRole(formRole, formStage)}
             </select>
           </div>`
           }
@@ -200,6 +205,19 @@ export function openClientFormModal(clientId = null) {
             </select>
           </div>
         </div>
+        <fieldset class="crm-fieldset" id="cf-seller-listing"${roleKind(formRole) === 'buyer' ? ' hidden' : ''}>
+          <legend class="crm-label">Their listing</legend>
+          <label class="crm-label" for="cf-sl-pick">Pick one of your listings</label>
+          <select id="cf-sl-pick" name="seller_listing_pick" class="crm-select">
+            ${sellerListingPickHtml(existing, sellerListings, findListingByRowId)}
+          </select>
+          <div id="cf-sl-custom" hidden>
+            <label class="crm-label" for="cf-sl-address">Address</label>
+            <input type="text" id="cf-sl-address" name="seller_listing_address" class="crm-input" maxlength="240" value="${escapeHtml(existing?.seller_listing_address || '')}" placeholder="412 Maple Street" autocomplete="off">
+            <label class="crm-label" for="cf-sl-url">Link</label>
+            <input type="text" id="cf-sl-url" name="seller_listing_url" class="crm-input" inputmode="url" maxlength="500" value="${escapeHtml(existing?.seller_listing_url || '')}" placeholder="https://" autocomplete="off">
+          </div>
+        </fieldset>
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="cf-interval">Check in every (days)</label>
@@ -256,10 +274,31 @@ export function openClientFormModal(clientId = null) {
     </form>`,
   );
 
-  if (container && !existing) {
+  if (container) {
     const cfStage = container.querySelector('#cf-stage');
     const cfInterval = container.querySelector('#cf-interval');
-    if (cfStage && cfInterval) {
+    const cfRole = container.querySelector('#cf-role');
+    const slWrap = container.querySelector('#cf-seller-listing');
+    const slPick = container.querySelector('#cf-sl-pick');
+    const slCustom = container.querySelector('#cf-sl-custom');
+    const syncCustom = () => {
+      if (slCustom && slPick) slCustom.hidden = slPick.value !== 'custom';
+    };
+    syncCustom();
+    slPick?.addEventListener('change', syncCustom);
+
+    // Changing the role swaps the stage list (buyer, seller, or both) and shows or hides "Their listing".
+    cfRole?.addEventListener('change', () => {
+      if (slWrap) slWrap.hidden = roleKind(cfRole.value) === 'buyer';
+      if (cfStage) {
+        const next = stageForRole(cfStage.value, cfRole.value);
+        cfStage.innerHTML = stageOptionsHtmlForRole(cfRole.value, next);
+        cfStage.value = next;
+        if (!existing && cfInterval) cfInterval.value = String(STAGE_DEFAULT_INTERVALS[next] || 14);
+      }
+    });
+
+    if (!existing && cfStage && cfInterval) {
       cfStage.addEventListener('change', () => {
         cfInterval.value = String(STAGE_DEFAULT_INTERVALS[cfStage.value] || 14);
       });

@@ -43,7 +43,7 @@ export function describeSyncStatus({ latest, lastGood } = {}, nowMs = Date.now()
     if (startedAt !== null && nowMs - startedAt > STALLED_AFTER_MS) {
       return { state: 'failed', label: 'Listing sync failed', title: `The sync stopped before it finished. ${goodText}` };
     }
-    return { state: 'running', label: 'Syncing listings…', title: goodText };
+    return { state: 'running', label: 'Syncing listings\u2026', title: goodText };
   }
   if (latest.status === 'failed') {
     const why = latest.error ? ` ${String(latest.error).slice(0, 200)}` : '';
@@ -109,7 +109,7 @@ function ensureStyle(doc) {
 }
 
 /** Renders the indicator into `container` and keeps it fresh. Returns { refresh, destroy }. */
-export function mountSyncIndicator(container, { fetchRuns, refreshMs = 5 * 60 * 1000, now = () => Date.now() } = {}) {
+export function mountSyncIndicator(container, { fetchRuns, refreshMs = 5 * 60 * 1000, now = () => Date.now(), initial = null } = {}) {
   const doc = container.ownerDocument;
   ensureStyle(doc);
   const el = doc.createElement('span');
@@ -122,7 +122,7 @@ export function mountSyncIndicator(container, { fetchRuns, refreshMs = 5 * 60 * 
     el.textContent = view.label; // textContent only: server-provided text is never parsed as HTML
     el.title = view.title;
   };
-  paint({ state: 'none', label: 'Checking listings…', title: '' });
+  paint(initial ? describeSyncStatus(initial, now()) : { state: 'none', label: 'Checking listings\u2026', title: '' });
 
   let timer = null;
   let alive = true;

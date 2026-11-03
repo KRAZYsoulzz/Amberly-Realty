@@ -32,6 +32,8 @@ export function rowToListing(row = {}) {
   return {
     ...details,
     id: String(row.source_listing_id ?? row.id ?? ''),
+    rowId: row.id ? String(row.id) : '',
+    isActive: row.is_active !== false,
     mlsNumber: row.mls || '',
     slug: row.slug || '',
     address: row.address || '',

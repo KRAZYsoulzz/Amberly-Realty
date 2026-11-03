@@ -9,7 +9,7 @@ import '@fontsource-variable/fraunces/full-italic.css';
 import '@fontsource-variable/inter/index.css';
 import '../../css/crm.css';
 
-import { findListing, getListings } from './listings.js';
+import { findListing, findListingByRowId, getListings } from './listings.js';
 import { areaLabel, defaultArea, getProfile, getServiceAreas, validateProfileInput } from './profile.js';
 import {
   ACTIVE_STAGES,
@@ -19,8 +19,14 @@ import {
   extractShowingInstructions,
   getFriendlyFirstName,
   getTodayDateString,
+  pipelineOf,
+  roleKind,
+  stageMenuLabel,
+  stagesForPipeline,
   STAGE_MAP,
 } from './models.js';
+import { readSellerListingInput, resolveSellerListing, NO_SELLER_LISTING } from './seller-listing.js';
+import { mountSyncIndicator } from './sync-status.js';
 import { createCrmStore } from './storage.js';
 import { triggerClosingConfetti } from './confetti.js';
 import { ctx } from './ctx.js';
@@ -76,6 +82,7 @@ const VIEW_LABELS = {
 const uiState = {
   activeTab: 'today',
   mobilePipelineStage: 'lead',
+  pipelineTab: 'buyers',
   searchQuery: '',
   filterStage: 'all',
   filterArea: 'all',
@@ -137,7 +144,7 @@ function syncFilterSelectOptions(state) {
       for (const s of ACTIVE_STAGES) {
         const opt = document.createElement('option');
         opt.value = s.key;
-        opt.textContent = s.label;
+        opt.textContent = stageMenuLabel(s.key, true);
         stageSelect.appendChild(opt);
       }
     }
@@ -340,8 +347,25 @@ function renderApp(state) {
     }
   }
 
+  mountListingSyncIndicator(state);
   renderQuickOutcomeBar();
   if (uiState.activeProfileClientId) renderClientProfileModal(state, todayStr);
+}
+
+let syncRunsLast = null; // last result, so a re-render paints the indicator at once instead of flashing "Checking"
+/** "Listings synced 3h ago" next to Your listings (signed-in agents only). */
+function mountListingSyncIndicator(state) {
+  const slot = document.querySelector('#crm-view-root [data-sync-slot]');
+  if (!slot || state.mode !== 'supabase' || !state.authUser?.access_token) return;
+  mountSyncIndicator(slot, {
+    initial: syncRunsLast,
+    refreshMs: 0,
+    fetchRuns: async () => {
+      const runs = await store.getSyncRuns();
+      syncRunsLast = runs;
+      return runs;
+    },
+  });
 }
 
 /* ---------- actions ---------- */
@@ -464,6 +488,15 @@ async function attachLikedPreview(houseId, link) {
   store.updateLikedHouse(houseId, { thumbnail_url: image });
 }
 
+/** Look up a seller's listing link photo in the background and save it on the client. */
+async function attachSellerListingPreview(clientId, link) {
+  const image = await fetchListingPreview(link);
+  if (!image) return;
+  const client = store.getState().clients.find((c) => c.id === clientId);
+  if (!client || client.seller_listing_thumbnail_url || client.seller_listing_url !== link) return;
+  store.upsertClient({ ...client, seller_listing_thumbnail_url: image });
+}
+
 async function attachShowingPreview(showingId, link) {
   const image = await fetchListingPreview(link);
   if (image) store.setShowingThumbnail(showingId, image);
@@ -492,7 +525,7 @@ function handleStageChange(clientId, newStage) {
   if (result.celebratoryClosed) {
     triggerClosingConfetti();
     showCrmToast(`Closed! Anniversary reminder added for ${getFriendlyFirstName(result.client.full_name)}.`);
-    if (!result.client.purchased_address) openPurchasedHomeModal(clientId, { prompt: true });
+    if (newStage === 'closed' && !result.client.purchased_address) openPurchasedHomeModal(clientId, { prompt: true });
   } else {
     showCrmToast(`Moved ${getFriendlyFirstName(result.client.full_name)} to ${STAGE_MAP[newStage]?.label || newStage}`);
   }
@@ -681,6 +714,34 @@ function bindEvents() {
     const scrollBtn = e.target.closest('[data-scroll-to]');
     if (scrollBtn) {
       document.getElementById(scrollBtn.getAttribute('data-scroll-to'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    const pipeTab = e.target.closest('[data-pipeline-tab]');
+    if (pipeTab) {
+      const next = pipeTab.getAttribute('data-pipeline-tab') === 'sellers' ? 'sellers' : 'buyers';
+      uiState.pipelineTab = next;
+      if (uiState.filterStage !== 'all' && pipelineOf(uiState.filterStage) !== next) uiState.filterStage = 'all';
+      uiState.mobilePipelineStage = stagesForPipeline(next)[0].key;
+      renderApp(store.getState());
+      return;
+    }
+
+    // A synced listing status points at a seller stage: ask before moving.
+    const suggestBtn = e.target.closest('[data-apply-stage-suggestion]');
+    if (suggestBtn) {
+      const suggestId = suggestBtn.getAttribute('data-apply-stage-suggestion');
+      const suggestStage = suggestBtn.getAttribute('data-suggest-stage');
+      const suggestClient = store.getState().clients.find((c) => c.id === suggestId);
+      if (!suggestClient || !STAGE_MAP[suggestStage]) return;
+      const linked = resolveSellerListing(suggestClient, findListingByRowId);
+      openConfirmModal({
+        title: `Move ${suggestClient.full_name} to ${STAGE_MAP[suggestStage].label}?`,
+        message: linked?.status ? `The listing now shows ${linked.status}.` : '',
+        confirmLabel: 'Move',
+        confirmVariant: 'primary',
+        onConfirm: () => handleStageChange(suggestId, suggestStage),
+      });
       return;
     }
 
@@ -1147,7 +1208,7 @@ function bindEvents() {
         if (!client || targetStage === client.stage) return;
         openConfirmModal({
           title: `Move ${client.full_name} to ${STAGE_MAP[targetStage]?.label || targetStage}?`,
-          message: '',
+          message: roleKind(client.client_role) === 'both' && STAGE_MAP[targetStage] ? `${STAGE_MAP[targetStage].pipeline === 'sellers' ? 'Seller' : 'Buyer'} stage.` : '',
           confirmLabel: 'Move',
           confirmVariant: 'primary',
           onConfirm: () => handleStageChange(clientId, targetStage),
@@ -1257,7 +1318,15 @@ function bindEvents() {
         ]),
       );
       try {
+        const isBuyerOnly = roleKind(fd.get('client_role')) === 'buyer';
+        const listingFields = isBuyerOnly
+          ? NO_SELLER_LISTING
+          : readSellerListingInput(
+              { pick: fd.get('seller_listing_pick'), address: fd.get('seller_listing_address'), url: fd.get('seller_listing_url') },
+              getListings(),
+            );
         const { client, deduplicated } = store.upsertClient({
+          ...listingFields,
           id: fd.get('client_id') || null,
           full_name: fd.get('full_name'),
           stage: fd.get('stage'),
@@ -1277,6 +1346,9 @@ function bindEvents() {
         });
         document.getElementById('client-form-dialog')?.close();
         showCrmToast(deduplicated ? `Merged with ${client.full_name}.` : `Saved ${client.full_name}.`);
+        if (client.seller_listing_url && !client.seller_listing_thumbnail_url && !client.seller_listing_id) {
+          attachSellerListingPreview(client.id, client.seller_listing_url);
+        }
       } catch (err) {
         showFormError('cf-error', err?.message || "Couldn't save. Try again.");
       }
@@ -1521,14 +1593,15 @@ function bindEvents() {
       if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.8) {
         const client = store.getState().clients.find((c) => c.id === cid);
         if (!client) return;
-        const idx = ACTIVE_STAGES.findIndex((s) => s.key === client.stage);
+        const lane = stagesForPipeline(pipelineOf(client.stage));
+        const idx = lane.findIndex((s) => s.key === client.stage);
         if (idx < 0) return;
-        if (dx < 0 && idx < ACTIVE_STAGES.length - 1) {
-          const next = ACTIVE_STAGES[idx + 1].key;
+        if (dx < 0 && idx < lane.length - 1) {
+          const next = lane[idx + 1].key;
           uiState.mobilePipelineStage = next;
           handleStageChange(cid, next);
         } else if (dx > 0 && idx > 0) {
-          const prev = ACTIVE_STAGES[idx - 1].key;
+          const prev = lane[idx - 1].key;
           uiState.mobilePipelineStage = prev;
           handleStageChange(cid, prev);
         }

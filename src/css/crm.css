@@ -2634,3 +2634,98 @@
   border-radius: 50%;
   background: #ffffff;
 }
+
+/* ===== Pipeline switch (Buyers / Sellers) ===== */
+.crm-pipe-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+.crm-pipe-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.crm-pipe-tab.is-active {
+  background: var(--teal);
+  color: #fff;
+}
+.crm-pipe-tab.is-active .crm-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+/* ===== Seller's listing (card strip, profile panel, suggestion) ===== */
+.crm-seller-listing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--teal-tint);
+}
+.crm-thumb-sm {
+  width: 56px;
+  height: 44px;
+  border-radius: 8px;
+}
+.crm-seller-listing-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.crm-seller-listing-addr {
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.crm-seller-listing-addr .crm-addr-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--teal-ink) !important;
+}
+.crm-seller-panel {
+  background: var(--teal-tint);
+  border-color: var(--line);
+}
+.crm-seller-panel .crm-label-strong {
+  color: var(--teal-ink);
+}
+.crm-suggest {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 4px 12px;
+  border: 1px solid var(--honey);
+  border-radius: 999px;
+  background: var(--honey-tint);
+  color: var(--honey-ink);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.crm-suggest:hover {
+  filter: brightness(0.97);
+}
+.crm-sync-slot {
+  display: inline-flex;
+  max-width: 100%;
+}

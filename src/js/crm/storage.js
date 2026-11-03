@@ -28,10 +28,12 @@ import {
   normalizePhone,
   ACTIVE_STAGE_KEYS,
   STAGE_DEFAULT_INTERVALS,
+  defaultStageForRole,
+  stageForRole,
 } from './models.js';
 import { normalizeLikedHouseInput } from './liked.js';
 import { defaultArea, getProfile, profileTimeZone, REGISTER_ERRORS, resetProfile, setProfile, toRegisterSelfArgs } from './profile.js';
-import { OWN_LISTINGS_PATH, setListings } from './listings.js';
+import { OWN_LISTINGS_PATH, setLinkedListings, setListings } from './listings.js';
 import {
   AVATAR_BUCKET,
   avatarPath,
@@ -92,6 +94,10 @@ function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
   // Follow-up labels and the photo path come from the avatars/follow-ups migration. Same rule:
   // omit while empty, send explicit nulls only for the columns listed in `_clear_cols`.
   const clearCols = new Set(Array.isArray(_clear_cols) ? _clear_cols : []);
+  // Seller listing link columns come from the seller-stages migration. Same rule: omit while empty.
+  for (const key of SELLER_LISTING_KEYS) {
+    if ((rest[key] === null || rest[key] === undefined) && !clearCols.has(key)) delete rest[key];
+  }
   const migrationMissing = getAvatarCloudAvailable() === false; // columns not there yet: never send them
   for (const key of EXTRA_CLIENT_KEYS) {
     if (migrationMissing || ((rest[key] === null || rest[key] === undefined) && !clearCols.has(key))) delete rest[key];
@@ -104,6 +110,9 @@ function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
 
 /** Client columns added by the 20261106 migration (follow-up reasons, photo). */
 export const EXTRA_CLIENT_KEYS = ['followup_label', 'next_followup_on', 'next_followup_label', 'avatar_path'];
+
+/** Client columns added by the seller-stages migration (the seller's own listing). */
+export const SELLER_LISTING_KEYS = ['seller_listing_id', 'seller_listing_address', 'seller_listing_url', 'seller_listing_thumbnail_url'];
 
 const PURCHASED_KEYS = [
   'purchased_address',
@@ -643,6 +652,20 @@ export function createCrmStore() {
     return res;
   }
 
+  let syncRunsCache = { at: 0, value: null };
+  /** Latest and last-good listing sync runs for the sync indicator (cached for a minute). */
+  async function getSyncRuns() {
+    if (state.mode !== 'supabase' || !state.authUser?.access_token) return { latest: null, lastGood: null };
+    if (syncRunsCache.value && Date.now() - syncRunsCache.at < 60_000) return syncRunsCache.value;
+    const cols = 'select=status,started_at,finished_at,error,upserted_count';
+    const [latest, lastGood] = await Promise.all([
+      crmRestFetch(`listing_sync_runs?${cols}&order=started_at.desc&limit=1`),
+      crmRestFetch(`listing_sync_runs?${cols}&status=in.(success,partial)&order=started_at.desc&limit=1`),
+    ]);
+    syncRunsCache = { at: Date.now(), value: { latest: latest?.[0] || null, lastGood: lastGood?.[0] || null } };
+    return syncRunsCache.value;
+  }
+
   /**
    * Sync from the walled-off `crm` schema, flushing pending local writes first and
    * merging remote records with any remaining unsynced local records (never overwriting).
@@ -673,7 +696,22 @@ export function createCrmStore() {
         ]);
 
       const remoteListings = await listingsPromise;
-      if (Array.isArray(remoteListings)) setListings(remoteListings);
+      if (Array.isArray(remoteListings)) {
+        setListings(remoteListings);
+        // Sellers can point at a listing that has since left the site: fetch just those so the link keeps its photo.
+        const activeIds = new Set(remoteListings.map((r) => r.id));
+        const wanted = [...new Set((Array.isArray(remoteClients) ? remoteClients : []).map((c) => c.seller_listing_id).filter((id) => id && !activeIds.has(id)))];
+        if (wanted.length) {
+          try {
+            const extra = await crmRestFetch(`listings?select=*&id=in.(${wanted.map((id) => encodeURIComponent(id)).join(',')})`);
+            setLinkedListings(extra);
+          } catch {
+            setLinkedListings([]);
+          }
+        } else {
+          setLinkedListings([]);
+        }
+      }
       const remoteLiked = await likedPromise;
       const mergedLiked = Array.isArray(remoteLiked)
         ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
@@ -1230,7 +1268,8 @@ export function createCrmStore() {
 
     const targetId = incomingId || duplicate?.id || generateUuid();
     const existing = state.clients.find((c) => c.id === targetId);
-    const stage = clientInput?.stage || existing?.stage || 'lead';
+    const role = clientInput?.client_role || existing?.client_role || 'Buyer';
+    const stage = stageForRole(clientInput?.stage || existing?.stage || defaultStageForRole(role), role);
     const defaultInterval = STAGE_DEFAULT_INTERVALS[stage] || 14;
 
     const parseArray = (val) => {
@@ -1247,6 +1286,7 @@ export function createCrmStore() {
     const record = {
       id: targetId,
       ...Object.fromEntries(PURCHASED_KEYS.map((k) => [k, existing?.[k] ?? null])),
+      ...Object.fromEntries(SELLER_LISTING_KEYS.map((k) => [k, existing?.[k] ?? null])),
       ...Object.fromEntries(EXTRA_CLIENT_KEYS.map((k) => [k, existing?.[k] ?? null])),
       ...(existing?.avatar_data_url ? { avatar_data_url: existing.avatar_data_url } : {}),
       owner_id: existing?.owner_id || state.authUser?.id || null,
@@ -1263,7 +1303,7 @@ export function createCrmStore() {
       archive_note: stage === 'lost_archived' ? (existing?.archive_note ?? null) : null,
       archived_at: stage === 'lost_archived' ? (existing?.archived_at ?? null) : null,
       archived_from_stage: stage === 'lost_archived' ? (existing?.archived_from_stage ?? null) : null,
-      client_role: clientInput?.client_role || existing?.client_role || 'Buyer',
+      client_role: role,
       preferred_contact: clientInput?.preferred_contact || existing?.preferred_contact || 'Text',
       source_page: clientInput?.source_page ?? existing?.source_page ?? null,
       source_listing_id: clientInput?.source_listing_id ?? existing?.source_listing_id ?? null,
@@ -1324,13 +1364,23 @@ export function createCrmStore() {
       updated_at: nowIso,
     };
 
+    // The seller's listing link: only touched when the form sends it; an explicit null clears it.
+    const clearListingCols = [];
+    for (const key of SELLER_LISTING_KEYS) {
+      if (clientInput && key in clientInput) {
+        const next = clientInput[key] === '' || clientInput[key] === undefined ? null : clientInput[key];
+        if (next === null && existing?.[key] != null) clearListingCols.push(key);
+        record[key] = next;
+      }
+    }
+
     if (existing) {
       state.clients = state.clients.map((c) => (c.id === targetId ? record : c));
     } else {
       state.clients = [record, ...state.clients];
     }
 
-    enqueueDirtyOp('clients', 'upsert', record.id, record);
+    enqueueDirtyOp('clients', 'upsert', record.id, clearListingCols.length ? { ...record, _clear_cols: clearListingCols } : record);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
@@ -1399,7 +1449,7 @@ export function createCrmStore() {
     );
 
     let createdAnniversary = null;
-    if (newStage === 'closed') {
+    if (newStage === 'closed' || newStage === 'seller_closed') {
       const hasAnniv = state.key_dates.some(
         (kd) => kd.client_id === clientId && kd.date_type === 'closing_anniversary',
       );
@@ -1431,7 +1481,7 @@ export function createCrmStore() {
     return {
       client: updatedClient,
       previousStage: prevStage,
-      celebratoryClosed: newStage === 'closed' && prevStage !== 'closed',
+      celebratoryClosed: (newStage === 'closed' || newStage === 'seller_closed') && prevStage !== newStage,
       createdAnniversary,
     };
   }
@@ -2189,6 +2239,7 @@ export function createCrmStore() {
     loadAgentProfile,
     refreshSupabaseSession,
     syncFromSupabase,
+    getSyncRuns,
     retryPendingWrites,
     signOut,
     upsertClient,

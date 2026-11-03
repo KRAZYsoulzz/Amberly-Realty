@@ -115,7 +115,7 @@ export function buildReasons(state, client, bucket, follow, todayStr) {
 
   // 4. Stuck in a stage: no contact for twice the check-in gap
   const interval = Math.max(1, Number(client.check_in_interval_days) || 14);
-  if (everContacted && ['touring', 'offer', 'under_contract'].includes(client.stage) && follow.daysAgo >= interval * 2) {
+  if (everContacted && ['touring', 'offer', 'under_contract', 'listing_prep', 'seller_active', 'seller_under_contract'].includes(client.stage) && follow.daysAgo >= interval * 2) {
     reasons.push({ kind: 'stage', icon: 'pipeline', label: `Stage check-in: ${STAGE_MAP[client.stage].shortLabel} ${follow.daysAgo}d`, days: follow.daysAgo });
   }
 
@@ -155,7 +155,7 @@ export function buildTodayBuckets(state, todayStr, clients) {
     const follow = computeFollowUpStatus(client, todayStr);
     const snoozed = isSnoozed(client, todayStr);
     const everContacted = Boolean(client.last_contacted_at);
-    const isNewLead = Boolean(client.has_unread_lead) || (client.stage === 'lead' && !everContacted);
+    const isNewLead = Boolean(client.has_unread_lead) || ((client.stage === 'lead' || client.stage === 'seller_lead') && !everContacted);
 
     if (!snoozed && follow.status === 'overdue') {
       overdue.push({ client, follow });
