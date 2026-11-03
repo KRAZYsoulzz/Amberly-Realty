@@ -222,15 +222,19 @@
           </div>
         </div>
 
-        <!-- Zero-Backend Form Column -->
+        <!-- Inquiry Form Column -->
         <div class="contact-form-card">
           <div class="eyebrow">Message Amberly</div>
           <h2 style="font-size:1.6rem; margin-bottom:var(--space-xs);">Send an Inquiry</h2>
           <p class="text-sm text-muted" style="margin-bottom:var(--space-lg);">
-            Fill out the form below. You can send it directly through your mail app or copy the completed message to your clipboard with a single click.
+            Fill out the form below to send your inquiry to Amberly, or use the email and clipboard options below to reach out directly.
           </p>
 
           <form id="contact-form" novalidate>
+            <div class="sr-only" aria-hidden="true">
+              <label for="inq-website-url">Website</label>
+              <input type="text" id="inq-website-url" name="website_url" class="inq-honeypot" tabindex="-1" autocomplete="off">
+            </div>
             <div id="form-error-msg" style="color:var(--color-accent-warm); font-size:0.85rem; font-weight:600; margin-bottom:var(--space-md);" role="alert" aria-live="polite"></div>
             <div id="form-success-msg" style="display:none; padding:0.75rem 1rem; border-radius:var(--radius-sm); background-color:var(--color-surface); border:1px solid var(--color-accent); color:var(--color-accent); font-size:0.88rem; font-weight:600; margin-bottom:var(--space-md);" role="status" aria-live="polite"></div>
 
@@ -303,7 +307,7 @@
             </div>
 
             <div style="font-size:0.78rem; color:var(--color-ink-muted); margin-top:var(--space-md); text-align:center;">
-              Zero third-party form trackers or remote databases. Your inquiry transmits directly to Amberly's inbox.
+              Prefer to reach out directly? Call or text Amberly at <a href="tel:16828039296" style="color:var(--color-accent); font-weight:600;">(682) 803-9296</a> or email <a href="mailto:amberlyplyler@judgefite.com" style="color:var(--color-accent); font-weight:600;">amberlyplyler@judgefite.com</a>.
             </div>
           </form>
         </div>

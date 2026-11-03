@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import fs from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
 function getHtmlInputs() {
   const inputs = {
@@ -28,35 +28,58 @@ function getHtmlInputs() {
   return inputs;
 }
 
-export default defineConfig({
-  root: '.',
-  publicDir: 'public',
-  plugins: [
-    {
-      name: 'amberly-crm-clean-route',
-      configureServer(server) {
-        server.middlewares.use((req, _res, next) => {
-          if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
-            req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const supabaseUrl = String(env.VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const supabaseKey = String(
+    env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '',
+  ).trim();
+
+  return {
+    root: '.',
+    publicDir: 'public',
+    plugins: [
+      {
+        name: 'amberly-crm-supabase-env-guard',
+        buildStart() {
+          if (command === 'build' && (!supabaseUrl || !supabaseKey)) {
+            const msg =
+              '[AMBERLY CRM BUILD NOTICE] VITE_SUPABASE_URL and/or VITE_SUPABASE_ANON_KEY are not set in .env or build environment. ' +
+              'Production lead forms require Supabase credentials to persist leads remotely (no silent local-only mode). ' +
+              'Copy .env.example to .env or configure VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY in your deployment environment.';
+            console.warn(`\n⚠️  ${msg}\n`);
+            if (process.env.REQUIRE_SUPABASE_ENV === '1') {
+              throw new Error(msg);
+            }
           }
-          next();
-        });
+        },
       },
-      configurePreviewServer(server) {
-        server.middlewares.use((req, _res, next) => {
-          if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
-            req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
-          }
-          next();
-        });
+      {
+        name: 'amberly-crm-clean-route',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
+              req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
+            }
+            next();
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url && /^\/crm(?:\/)?(?:\?.*)?$/.test(req.url)) {
+              req.url = req.url.replace(/^\/crm(?:\/)?/, '/crm.html');
+            }
+            next();
+          });
+        },
+      },
+    ],
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+      rollupOptions: {
+        input: getHtmlInputs(),
       },
     },
-  ],
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    rollupOptions: {
-      input: getHtmlInputs(),
-    },
-  },
+  };
 });

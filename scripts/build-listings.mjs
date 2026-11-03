@@ -901,6 +901,10 @@ ${renderFloorplanSection(listing)}
             <p class="text-sm text-muted" style="font-size:0.8rem; margin-bottom:var(--space-sm);">
               Request a private tour or ask a question about ${escapeHtml(listing.address)}.
             </p>
+            <div class="sr-only" aria-hidden="true">
+              <label for="listing-inq-website-${escapeHtml(String(listing.id))}">Website</label>
+              <input type="text" id="listing-inq-website-${escapeHtml(String(listing.id))}" name="website_url" class="inq-honeypot" tabindex="-1" autocomplete="off">
+            </div>
             <div class="listing-form-error" style="color:var(--color-accent-warm); font-size:0.8rem; font-weight:600; margin-bottom:0.4rem;" role="alert" aria-live="polite"></div>
             <div class="listing-form-success" style="display:none; padding:0.55rem 0.75rem; border-radius:var(--radius-sm); background-color:var(--color-surface); border:1px solid var(--color-accent); color:var(--color-accent); font-size:0.82rem; font-weight:600; margin-bottom:0.6rem;" role="status" aria-live="polite"></div>
             <div class="form-group" style="margin-bottom:0.6rem;">
