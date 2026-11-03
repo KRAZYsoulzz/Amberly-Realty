@@ -1,0 +1,71 @@
+{
+  "id": "/crm.html",
+  "name": "Amberly CRM · Parker County Porchlight",
+  "short_name": "Amberly CRM",
+  "description": "Cozy mobile-first client CRM, showing tracker, and pipeline board for Amberly Plyler (Century 21 Judge Fite Company, Weatherford, TX).",
+  "start_url": "/crm.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF6F0",
+  "theme_color": "#234233",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/crm-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/crm-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/crm-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/crm-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/crm-splash.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Amberly CRM Today Dashboard on Android"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today Dashboard",
+      "short_name": "Today",
+      "description": "See overdue follow-ups, due today, and new leads",
+      "url": "/crm.html?tab=today",
+      "icons": [{ "src": "/crm-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Pipeline Board",
+      "short_name": "Pipeline",
+      "description": "Open Lead -> Closed pipeline",
+      "url": "/crm.html?tab=pipeline",
+      "icons": [{ "src": "/crm-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Log a Showing",
+      "short_name": "+Showing",
+      "description": "Record a toured property and rating",
+      "url": "/crm.html?tab=showings&action=new-showing",
+      "icons": [{ "src": "/crm-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

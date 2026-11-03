@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Amberly CRM App Icon">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#274939"/>
+      <stop offset="100%" stop-color="#193125"/>
+    </linearGradient>
+    <linearGradient id="keyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F6CE71"/>
+      <stop offset="100%" stop-color="#C88719"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Cozy App Tile -->
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#bgGrad)"/>
+
+  <!-- Warm Porchlight Halo -->
+  <circle cx="256" cy="256" r="196" fill="#FAF6F0" stroke="#E2D9C8" stroke-width="8"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#D49B2A" stroke-width="3" stroke-dasharray="8 8" opacity="0.65"/>
+
+  <!-- Cute Roofline Arch & Porch Lantern Glow -->
+  <path d="M138 228 L256 132 L374 228" fill="none" stroke="#234233" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="176" r="14" fill="#F6CE71" stroke="#B84320" stroke-width="4"/>
+
+  <!-- Wildflower Sprigs (Left & Right) -->
+  <g stroke="#234233" stroke-width="5" fill="none" stroke-linecap="round">
+    <path d="M156 320 C150 285 162 256 184 240"/>
+    <path d="M356 320 C362 285 350 256 328 240"/>
+  </g>
+  <circle cx="164" cy="268" r="10" fill="#B84320"/>
+  <circle cx="184" cy="242" r="9" fill="#2E4A7D"/>
+  <circle cx="348" cy="268" r="10" fill="#B84320"/>
+  <circle cx="328" cy="242" r="9" fill="#2E4A7D"/>
+
+  <!-- Brass Heart-Bow House Key -->
+  <g transform="translate(0, 6)">
+    <!-- Heart Key Bow -->
+    <path d="M256 272 C256 250 220 236 208 258 C196 280 222 306 256 328 C290 306 316 280 304 258 C292 236 256 250 256 272 Z" fill="url(#keyGrad)" stroke="#234233" stroke-width="10" stroke-linejoin="round"/>
+    <circle cx="256" cy="278" r="11" fill="#FAF6F0" stroke="#234233" stroke-width="6"/>
+    <!-- Key Stem & Bit -->
+    <path d="M256 328 L256 398 M256 366 L284 366 M256 388 L276 388" stroke="#234233" stroke-width="14" stroke-linecap="round"/>
+    <path d="M256 328 L256 396 M256 366 L282 366 M256 388 L274 388" stroke="url(#keyGrad)" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -59,6 +59,47 @@ async function convert() {
     console.log(`ℹ️ Headshot already exists at ${headshotDest}`);
   }
 
+  // Generate Amberly CRM PWA Icons & Splash Screen from public/crm-icon.svg
+  const publicDir = path.join(rootDir, 'public');
+  const crmIconSvg = path.join(publicDir, 'crm-icon.svg');
+  if (fs.existsSync(crmIconSvg)) {
+    const icon192 = path.join(publicDir, 'crm-icon-192.png');
+    const icon512 = path.join(publicDir, 'crm-icon-512.png');
+    const iconMaskable512 = path.join(publicDir, 'crm-icon-maskable-512.png');
+    const splashPng = path.join(publicDir, 'crm-splash.png');
+
+    await sharp(crmIconSvg).resize(192, 192).png({ compressionLevel: 9 }).toFile(icon192);
+    await sharp(crmIconSvg).resize(512, 512).png({ compressionLevel: 9 }).toFile(icon512);
+
+    const innerIconBuffer = await sharp(crmIconSvg).resize(384, 384).png().toBuffer();
+    await sharp({
+      create: {
+        width: 512,
+        height: 512,
+        channels: 4,
+        background: { r: 35, g: 66, b: 51, alpha: 1 }, // #234233
+      },
+    })
+      .composite([{ input: innerIconBuffer, top: 64, left: 64 }])
+      .png({ compressionLevel: 9 })
+      .toFile(iconMaskable512);
+
+    const splashIconBuffer = await sharp(crmIconSvg).resize(320, 320).png().toBuffer();
+    await sharp({
+      create: {
+        width: 1080,
+        height: 1920,
+        channels: 4,
+        background: { r: 250, g: 246, b: 240, alpha: 1 }, // #FAF6F0
+      },
+    })
+      .composite([{ input: splashIconBuffer, top: 800, left: 380 }])
+      .png({ compressionLevel: 9 })
+      .toFile(splashPng);
+
+    console.log('✅ Generated Amberly CRM PWA icons (192, 512, maskable-512) and splash screen.');
+  }
+
   console.log('✨ Image conversion completed.');
 }
 

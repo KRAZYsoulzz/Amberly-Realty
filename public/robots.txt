@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /crm
+Disallow: /crm.html
 
 Sitemap: https://amberlyplyler.com/sitemap.xml
