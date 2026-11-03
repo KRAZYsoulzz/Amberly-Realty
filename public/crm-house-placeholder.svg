@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="House">
+  <rect width="320" height="200" fill="#ddd7ca"/>
+  <ellipse cx="160" cy="176" rx="120" ry="10" fill="#c9c1b1"/>
+  <rect x="236" y="96" width="10" height="76" rx="4" fill="#8a6a46"/>
+  <circle cx="241" cy="84" r="30" fill="#4f8a7a"/>
+  <circle cx="224" cy="98" r="20" fill="#3f7a6c"/>
+  <rect x="86" y="92" width="120" height="82" rx="6" fill="#f6f3ee" stroke="#b9b0a0" stroke-width="3"/>
+  <path d="M70 98 L146 40 L222 98 Z" fill="#b04a28" stroke="#8e3517" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="172" y="48" width="14" height="28" rx="2" fill="#8e3517"/>
+  <rect x="132" y="122" width="28" height="52" rx="14" fill="#0f5e5c"/>
+  <circle cx="153" cy="150" r="2.5" fill="#f0b13e"/>
+  <rect x="98" y="112" width="24" height="24" rx="4" fill="#f0b13e" stroke="#b5871f" stroke-width="2"/>
+  <rect x="170" y="112" width="24" height="24" rx="4" fill="#f0b13e" stroke="#b5871f" stroke-width="2"/>
+  <path d="M110 112v24M98 124h24M182 112v24M170 124h24" stroke="#b5871f" stroke-width="2"/>
+  <g fill="#e9a23b"><circle cx="100" cy="176" r="5"/><circle cx="116" cy="178" r="4"/></g>
+  <g fill="#b04a28"><circle cx="196" cy="177" r="4"/><circle cx="208" cy="175" r="5"/></g>
+</svg>

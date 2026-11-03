@@ -154,20 +154,20 @@ To keep property inventory synchronized with Amberly's Century 21 listings witho
 
 ---
 
-## Amberly CRM ("Parker County Porchlight") — Setup & Usage Guide
+## Homeward (Amberly's CRM, "Parker County Porchlight") — Setup & Usage Guide
 
-**Amberly CRM** is a private, mobile-first (`390px` Android phone) and desktop-ready (`1440px`) Client Relationship Management (CRM) Progressive Web Application (PWA) built alongside the marketing site at `/crm` ([`crm.html`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/crm.html)).
+**Homeward** is a private, mobile-first (`390px` Android phone) and desktop-ready (`1440px`) Client Relationship Management (CRM) Progressive Web Application (PWA) built alongside the marketing site at `/crm` ([`crm.html`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/crm.html)).
 
-### 1. Opening Amberly CRM Locally (Demo Sandbox Mode)
+### 1. Opening Homeward Locally (Demo Sandbox Mode)
 1. Start the dev or preview server (`npm run dev` or `npm run preview`).
 2. Open `http://localhost:5173/crm` (or `http://localhost:4173/crm`).
-3. By default, Amberly CRM boots into the **Interactive Demo Sandbox** pre-seeded with clearly labeled `[DEMO]` clients across all 6 pipeline stages, overdue follow-ups, due-today leads, birthdays, closing anniversaries, call logs, notes, and property showings linked to [`src/data/listings.json`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/src/data/listings.json).
+3. By default, Homeward boots into the **Interactive Demo Sandbox** pre-seeded with clearly labeled `[DEMO]` clients across all 6 pipeline stages, overdue follow-ups, due-today leads, birthdays, closing anniversaries, call logs, notes, and property showings linked to [`src/data/listings.json`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/src/data/listings.json).
 4. **Wiping or Restoring Demo Data**:
    - Click **🧹 Wipe Demo Data** in the top Demo Banner (or inside **🔐 Mode**) to remove all `is_demo: true` records and view the custom SVG empty states.
    - Click **🌱 Reset Demo Data** at any time to restore the canonical `[DEMO]` dataset.
 
 ### 2. Supabase Backend Setup (Walled-Off `crm` Schema)
-Amberly CRM is designed to share the existing Hearth Supabase project (`esptevwgjgfvwdxwesgs`) while remaining **100% walled off and zero-impact to Hearth**:
+Homeward is designed to share the existing Hearth Supabase project (`esptevwgjgfvwdxwesgs`) while remaining **100% walled off and zero-impact to Hearth**:
 - **Dedicated `crm` Schema Only (Never `public`)**: Every CRM table (`crm.owners`, `crm.lead_rate_limits`, `crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`, `crm.notification_prefs`, `crm.reminder_queue`), view (`crm.due_reminders_v`), function (`crm.normalize_us_phone`, `crm.is_crm_owner`, `crm.register_crm_owner`, `crm.set_updated_at`, `crm.sync_client_last_contacted`, `crm.capture_website_lead`), and RLS policy lives strictly inside the `crm` schema (`CREATE SCHEMA IF NOT EXISTS crm;`).
 - **Zero Impact on Hearth Schemas & Settings**:
   - The migration **never overwrites `pgrst.db_schemas`** or runs `NOTIFY pgrst`. Exposing the `crm` schema is done **manually in the Supabase Dashboard** (see steps below), guaranteeing that Hearth's existing exposed schemas are never overridden or disturbed.

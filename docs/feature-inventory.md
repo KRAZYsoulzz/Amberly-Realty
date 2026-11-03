@@ -1,4 +1,4 @@
-# Amberly CRM feature inventory (baseline: commit 345b292, before the redesign)
+# Homeward (Amberly CRM) feature inventory (baseline: commit 345b292, before the redesign)
 
 Written before any redesign code was changed. Every row has an ID. At the end of the pass each row is verified and marked in `docs/2026-11-03_REDESIGN_DRIFT_REPORT.md`.
 "Change" says what the redesign does to it. KEEP means behavior stays the same and only the look changes.

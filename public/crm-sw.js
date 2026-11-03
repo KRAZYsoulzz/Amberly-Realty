@@ -1,14 +1,16 @@
 /**
- * Amberly CRM ("Parker County Porchlight") — Service Worker (`public/crm-sw.js`)
+ * Homeward (Amberly CRM) — Service Worker (`public/crm-sw.js`)
  * Provides offline shell resilience for `/crm.html` and Vite `/assets/*` bundles,
  * plus Web Push notification hooks for future daily digest/reminder delivery.
  */
 
-const CACHE_NAME = 'amberly-crm-storybook-v2';
+const CACHE_NAME = 'homeward-crm-v3';
 const PRECACHE_URLS = [
   '/crm.html',
   '/crm-manifest.webmanifest',
-  '/crm-icon.svg',
+  '/crm-favicon-32.png',
+  '/crm-apple-touch-180.png',
+  '/crm-brand-mark.png',
   '/crm-icon-192.png',
   '/crm-icon-512.png',
 ];

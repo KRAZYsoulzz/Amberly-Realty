@@ -1,6 +1,6 @@
 {
   "appId": "com.amberlyplyler.crm",
-  "appName": "Amberly CRM",
+  "appName": "Homeward",
   "webDir": "dist",
   "server": {
     "androidScheme": "https",
