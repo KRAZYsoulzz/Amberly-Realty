@@ -925,7 +925,7 @@ for (const vp of VIEWPORTS) {
 
       // Open the client: chip (desktop) or day + agenda name (phone).
       if (vp.mobile) {
-        await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click();
+        await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click({ position: { x: 14, y: 14 } });
         await page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party 2' }).locator('[data-open-profile]').click();
       } else {
         await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-chip`).click();
@@ -937,12 +937,12 @@ for (const vp of VIEWPORTS) {
       // Selecting another day swaps the agenda.
       const other = await page.locator('.crm-cal-cell.has-events:not(.is-selected) .crm-cal-day').count();
       if (other) {
-        await page.locator('.crm-cal-cell.has-events:not(.is-selected) .crm-cal-day').first().click();
+        await page.locator('.crm-cal-cell.has-events:not(.is-selected) .crm-cal-day').first().click({ position: { x: 14, y: 14 } });
         assert.equal(await page.locator('#crm-cal-agenda .crm-agenda-row').count() >= 1, true);
       }
 
       // Remove it.
-      await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click();
+      await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click({ position: { x: 14, y: 14 } });
       await page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party 2' }).locator('[data-delete-keydate]').click();
       await page.waitForFunction(() => !/Pool party 2/.test(document.getElementById('crm-view-root').textContent));
       assert.equal(await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-chip`).count(), 0);
