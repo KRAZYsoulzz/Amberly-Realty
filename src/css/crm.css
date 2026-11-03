@@ -999,16 +999,59 @@
   flex: 1 1 120px;
 }
 .crm-select.crm-stage-pill {
+  /* 44px hit area, but only a soft 30px pill is painted (see ::before) */
+  position: relative;
   width: auto;
   max-width: 100%;
   min-height: var(--tap);
+  border: 0;
   border-radius: 999px;
-  background-color: var(--teal-tint);
-  border: 2px solid var(--teal);
+  background: transparent;
   color: var(--teal-ink);
-  font-weight: 700;
-  font-size: 15px;
-  padding-left: 14px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  padding: 3px 10px 3px 9px;
+  gap: 6px;
+  isolation: isolate;
+}
+.crm-stage-pill.crm-ms-trigger::before {
+  content: '';
+  position: absolute;
+  inset: 7px 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--teal-tint) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--teal) 22%, transparent);
+  transition: background-color 0.15s;
+}
+.crm-stage-pill.crm-ms-trigger:hover::before { background: var(--teal-tint); }
+.crm-select.crm-stage-pill:focus { outline: none; border-color: transparent; }
+.crm-stage-pill.crm-ms-trigger:focus-visible::before { outline: 3px solid rgba(15, 94, 92, 0.25); outline-offset: 1px; }.crm-stage-pill .crm-ms-dot { width: 8px; height: 8px; box-shadow: none; }
+.crm-stage-pill .crm-ms-caret { width: 6px; height: 6px; margin: -2px 0 0 2px; border-width: 2px; opacity: 0.6; }
+.crm-stage-pill .crm-ms-trigger[aria-expanded='true'] .crm-ms-caret,
+.crm-stage-pill.crm-ms-trigger[aria-expanded='true'] .crm-ms-caret { margin-top: 2px; }
+
+/* Demo marker: tiny corner tag that never affects layout */
+.crm-demo-mark {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(70, 52, 28, 0.08);
+  color: #7a7468;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 15px;
+  vertical-align: middle;
+}
+.crm-card .crm-demo-mark {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  pointer-events: none;
+  opacity: 0.8;
 }
 
 /* tours */
@@ -2295,7 +2338,7 @@
   display: block;
   min-width: 0;
 }
-.crm-ms-pill { display: inline-block; max-width: 100%; }
+.crm-ms-pill { display: inline-block; max-width: 100%; margin: -7px 0; }
 .crm-ms > select.crm-select {
   position: absolute !important;
   inset: 0;

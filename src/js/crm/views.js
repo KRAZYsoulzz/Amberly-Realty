@@ -41,6 +41,11 @@ export function btn(label, attrs = '', { variant = 'soft', ico = '', cls = '' } 
   return `<button type="button" class="crm-btn crm-btn-${variant} ${cls}" ${attrs}>${ico ? icon(ico, 22) : ''}<span>${escapeHtml(label)}</span></button>`;
 }
 
+/** Tiny corner marker for demo records; positioned absolutely so it never affects layout. */
+function demoMark() {
+  return '<span class="crm-demo-mark" title="Demo data">Demo</span>';
+}
+
 function badge(text, tone = 'neutral') {
   return `<span class="crm-badge crm-badge-${tone}">${t(text)}</span>`;
 }
@@ -232,7 +237,7 @@ export function renderClientCard(client, state, todayStr, options = {}) {
       <div class="crm-card-id">
         <div class="crm-card-title-row">
           <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
-          ${client.is_demo ? badge('Demo', 'neutral') : ''}
+          ${client.is_demo ? demoMark() : ''}
         </div>
         <div class="crm-badges">${stageSelect(client, `stage-select-${client.id}`, { pill: true })}</div>
       </div>
@@ -262,7 +267,7 @@ export function renderClientCard(client, state, todayStr, options = {}) {
       <div class="crm-card-id">
         <div class="crm-card-title-row">
           <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
-          ${client.is_demo ? badge('Demo', 'neutral') : ''}
+          ${client.is_demo ? demoMark() : ''}
         </div>
         <div class="crm-badges">
           ${badge(stageMeta.label, 'teal')}
@@ -423,7 +428,7 @@ function renderKanbanCard(client, todayStr, state) {
     <div class="crm-card-title-row">
       ${avatar(client.full_name, avatarSrc(client))}
       <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
-      ${client.is_demo ? badge('Demo', 'neutral') : ''}
+      ${client.is_demo ? demoMark() : ''}
     </div>
     <div class="crm-badges">
       ${follow.status === 'overdue' ? badge(follow.urgencyLabel, 'terra') : follow.status === 'due_today' && everContacted ? badge('Due today', 'honey') : ''}
@@ -1091,7 +1096,7 @@ export function renderProfileHtml(state, todayStr) {
       <div class="crm-dialog-id">
         ${avatar(client.full_name, avatarSrc(client))}
         <div>
-          <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? badge('Demo', 'neutral') : ''}</h2>
+          <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? demoMark() : ''}</h2>
           <div class="crm-muted crm-small">${escapeHtml(follow.lastContactedLabel)}${client.stage === 'lost_archived' ? '' : ` · ${escapeHtml(follow.urgencyLabel)}`}</div>
           ${client.purchased_address && client.stage !== 'lost_archived' ? `<div class="crm-small crm-bought-line">Bought ${purchasedLink(client)}</div>` : ''}
         </div>
