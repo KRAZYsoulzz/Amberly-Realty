@@ -193,40 +193,51 @@ function renderFloorplanSection(listing) {
   if (!plan) return '';
   const rooms = plan.floors.reduce((n, f) => n + (f.rooms || []).filter((r) => r.label !== 'Open to below').length, 0);
   const multi = plan.floors.length > 1;
+  const hasFurniture = plan.floors.some((f) => (f.furniture || []).length > 0);
   const floorButtons = multi
-    ? `<div class="fp3d-group" role="group" aria-label="Floor">
-          <button type="button" class="fp3d-btn" data-floor="all" data-needs-3d aria-pressed="true">All floors</button>
-          ${plan.floors.map((f) => `<button type="button" class="fp3d-btn" data-floor="${escapeHtml(f.id)}" data-needs-3d aria-pressed="false">${escapeHtml(f.name)}</button>`).join('\n          ')}
-        </div>`
+    ? `<div class="fp3d-seg" role="group" aria-label="Floor">
+            <button type="button" class="fp3d-btn" data-floor="all" data-needs-3d aria-pressed="true" aria-label="All floors">All</button>
+            ${plan.floors.map((f) => `<button type="button" class="fp3d-btn" data-floor="${escapeHtml(f.id)}" data-needs-3d aria-pressed="false" aria-label="${escapeHtml(f.name)}">${escapeHtml(String(f.name).replace(/\s*floor$/i, ''))}</button>`).join('\n            ')}
+          </div>`
     : '';
+  const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
   return `
           <!-- Interactive 3D floor plan -->
           <section class="floorplan-section" id="floor-plan-3d" aria-labelledby="floor-plan-3d-heading">
             <h2 id="floor-plan-3d-heading" style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-xs);">Floor Plan in 3D</h2>
-            <p class="text-sm text-muted">Drag to turn the model, pinch or Ctrl + scroll to zoom, and use two fingers or right-drag to move it. Walls are drawn from the published floor plan; room sizes are the printed ones.</p>
+            <p class="text-sm text-muted">Drag to turn, pinch to zoom, and tap a room for its size. Walls are traced from the published floor plan; room sizes are the printed ones.</p>
             <div class="fp3d" data-plan-id="${escapeHtml(String(listing.id))}" data-mode="2d">
               <div class="fp3d-toolbar" role="toolbar" aria-label="Floor plan view controls">
-                <div class="fp3d-group" role="group" aria-label="View">
-                  <button type="button" class="fp3d-btn" data-mode="3d" aria-pressed="false">3D model</button>
-                  <button type="button" class="fp3d-btn" data-mode="2d" aria-pressed="true">Original plan</button>
+                <div class="fp3d-seg" role="group" aria-label="View">
+                  <button type="button" class="fp3d-btn" data-mode="3d" aria-pressed="false" aria-label="3D model">3D</button>
+                  <button type="button" class="fp3d-btn" data-mode="2d" aria-pressed="true" aria-label="Original plan image">Plan</button>
                 </div>
                 ${floorButtons}
-                <div class="fp3d-group" role="group" aria-label="Model controls">
-                  <button type="button" class="fp3d-btn" data-action="rotate" data-needs-3d aria-pressed="false">Auto-rotate</button>
-                  <button type="button" class="fp3d-btn" data-action="labels" data-needs-3d aria-pressed="true">Labels</button>
-                  <button type="button" class="fp3d-btn" data-action="reset" data-needs-3d>Reset view</button>
+                <div class="fp3d-icons" role="group" aria-label="Model controls">
+                  <button type="button" class="fp3d-icon" data-action="rotate" data-needs-3d aria-pressed="false" aria-label="Auto-rotate" title="Auto-rotate">${icon('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>')}</button>
+                  <button type="button" class="fp3d-icon" data-action="labels" data-needs-3d aria-pressed="false" aria-label="Room names on the floor" title="Room names">${icon('<path d="M5 7V4h14v3"/><path d="M12 4v16"/><path d="M9 20h6"/>')}</button>
+                  ${hasFurniture ? `<button type="button" class="fp3d-icon" data-action="furnish" data-needs-3d aria-pressed="false" aria-label="Show illustrative furniture" title="Furnish">${icon('<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 14a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v4H3z"/><path d="M6 18v2M18 18v2"/>')}</button>` : ''}
+                  <button type="button" class="fp3d-icon" data-action="reset" data-needs-3d aria-label="Reset view" title="Reset view">${icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')}</button>
                 </div>
               </div>
               <div class="fp3d-stage">
                 <img class="fp3d-image" src="${escapeHtml(plan.source.rawUrl)}" width="${plan.source.width}" height="${plan.source.height}" loading="lazy" alt="Floor plan of ${escapeHtml(listing.address)} with ${rooms} labelled rooms and their dimensions">
                 <div class="fp3d-canvas" hidden tabindex="0" role="group" aria-label="Interactive 3D model of the floor plan, ${rooms} rooms. Drag to rotate. Arrow keys move the view, plus and minus zoom."></div>
-                <div class="fp3d-zoom" data-needs-3d-wrap>
+                <div class="fp3d-zoom">
                   <button type="button" class="fp3d-zoom-btn" data-action="zoom-in" data-needs-3d aria-label="Zoom in">+</button>
                   <button type="button" class="fp3d-zoom-btn" data-action="zoom-out" data-needs-3d aria-label="Zoom out">&minus;</button>
                 </div>
                 <p class="fp3d-status" role="status" hidden></p>
               </div>
-              <p class="fp3d-credit text-sm text-muted">${escapeHtml(plan.source.credit)} The 3D model is an approximation (9&nbsp;ft walls assumed) and is not a survey.</p>
+              <div class="fp3d-chip" data-active="0">
+                <div class="fp3d-chip-text" role="status" aria-live="polite"><span class="fp3d-chip-name">Tap a room for its name and size</span><span class="fp3d-chip-dims" hidden></span></div>
+                <div class="fp3d-chip-nav">
+                  <button type="button" data-action="room-prev" data-needs-3d aria-label="Previous room">&lsaquo;</button>
+                  <button type="button" data-action="room-next" data-needs-3d aria-label="Next room">&rsaquo;</button>
+                </div>
+              </div>
+              <p class="fp3d-note" hidden>Furniture is illustrative only and does not show what the home contains.</p>
+              <p class="fp3d-credit text-sm text-muted">${escapeHtml(plan.source.credit)} The 3D model is an approximation and not a survey; walls are shown cut away at about 5&nbsp;ft so every room stays visible.</p>
             </div>
           </section>
 `;

@@ -358,34 +358,43 @@
           <!-- Interactive 3D floor plan -->
           <section class="floorplan-section" id="floor-plan-3d" aria-labelledby="floor-plan-3d-heading">
             <h2 id="floor-plan-3d-heading" style="font-size: 1.45rem; margin-top: var(--space-2xl); margin-bottom: var(--space-xs);">Floor Plan in 3D</h2>
-            <p class="text-sm text-muted">Drag to turn the model, pinch or Ctrl + scroll to zoom, and use two fingers or right-drag to move it. Walls are drawn from the published floor plan; room sizes are the printed ones.</p>
+            <p class="text-sm text-muted">Drag to turn, pinch to zoom, and tap a room for its size. Walls are traced from the published floor plan; room sizes are the printed ones.</p>
             <div class="fp3d" data-plan-id="219105104" data-mode="2d">
               <div class="fp3d-toolbar" role="toolbar" aria-label="Floor plan view controls">
-                <div class="fp3d-group" role="group" aria-label="View">
-                  <button type="button" class="fp3d-btn" data-mode="3d" aria-pressed="false">3D model</button>
-                  <button type="button" class="fp3d-btn" data-mode="2d" aria-pressed="true">Original plan</button>
+                <div class="fp3d-seg" role="group" aria-label="View">
+                  <button type="button" class="fp3d-btn" data-mode="3d" aria-pressed="false" aria-label="3D model">3D</button>
+                  <button type="button" class="fp3d-btn" data-mode="2d" aria-pressed="true" aria-label="Original plan image">Plan</button>
                 </div>
-                <div class="fp3d-group" role="group" aria-label="Floor">
-          <button type="button" class="fp3d-btn" data-floor="all" data-needs-3d aria-pressed="true">All floors</button>
-          <button type="button" class="fp3d-btn" data-floor="first" data-needs-3d aria-pressed="false">1st floor</button>
-          <button type="button" class="fp3d-btn" data-floor="second" data-needs-3d aria-pressed="false">2nd floor</button>
-        </div>
-                <div class="fp3d-group" role="group" aria-label="Model controls">
-                  <button type="button" class="fp3d-btn" data-action="rotate" data-needs-3d aria-pressed="false">Auto-rotate</button>
-                  <button type="button" class="fp3d-btn" data-action="labels" data-needs-3d aria-pressed="true">Labels</button>
-                  <button type="button" class="fp3d-btn" data-action="reset" data-needs-3d>Reset view</button>
+                <div class="fp3d-seg" role="group" aria-label="Floor">
+            <button type="button" class="fp3d-btn" data-floor="all" data-needs-3d aria-pressed="true" aria-label="All floors">All</button>
+            <button type="button" class="fp3d-btn" data-floor="first" data-needs-3d aria-pressed="false" aria-label="1st floor">1st</button>
+            <button type="button" class="fp3d-btn" data-floor="second" data-needs-3d aria-pressed="false" aria-label="2nd floor">2nd</button>
+          </div>
+                <div class="fp3d-icons" role="group" aria-label="Model controls">
+                  <button type="button" class="fp3d-icon" data-action="rotate" data-needs-3d aria-pressed="false" aria-label="Auto-rotate" title="Auto-rotate"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+                  <button type="button" class="fp3d-icon" data-action="labels" data-needs-3d aria-pressed="false" aria-label="Room names on the floor" title="Room names"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7V4h14v3"/><path d="M12 4v16"/><path d="M9 20h6"/></svg></button>
+                  <button type="button" class="fp3d-icon" data-action="furnish" data-needs-3d aria-pressed="false" aria-label="Show illustrative furniture" title="Furnish"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 14a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v4H3z"/><path d="M6 18v2M18 18v2"/></svg></button>
+                  <button type="button" class="fp3d-icon" data-action="reset" data-needs-3d aria-label="Reset view" title="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
                 </div>
               </div>
               <div class="fp3d-stage">
                 <img class="fp3d-image" src="https://i2.moxi.onl/img-pr-002191/ntr/09a9b02ef1b5941d420ddcb812549728fab784ba/2_4_raw.jpg" width="1024" height="768" loading="lazy" alt="Floor plan of 7101 Horseshoe Bend Trail with 19 labelled rooms and their dimensions">
                 <div class="fp3d-canvas" hidden tabindex="0" role="group" aria-label="Interactive 3D model of the floor plan, 19 rooms. Drag to rotate. Arrow keys move the view, plus and minus zoom."></div>
-                <div class="fp3d-zoom" data-needs-3d-wrap>
+                <div class="fp3d-zoom">
                   <button type="button" class="fp3d-zoom-btn" data-action="zoom-in" data-needs-3d aria-label="Zoom in">+</button>
                   <button type="button" class="fp3d-zoom-btn" data-action="zoom-out" data-needs-3d aria-label="Zoom out">&minus;</button>
                 </div>
                 <p class="fp3d-status" role="status" hidden></p>
               </div>
-              <p class="fp3d-credit text-sm text-muted">Floor plan image created by CubiCasa app; measurements deemed highly reliable but not guaranteed. The 3D model is an approximation (9&nbsp;ft walls assumed) and is not a survey.</p>
+              <div class="fp3d-chip" data-active="0">
+                <div class="fp3d-chip-text" role="status" aria-live="polite"><span class="fp3d-chip-name">Tap a room for its name and size</span><span class="fp3d-chip-dims" hidden></span></div>
+                <div class="fp3d-chip-nav">
+                  <button type="button" data-action="room-prev" data-needs-3d aria-label="Previous room">&lsaquo;</button>
+                  <button type="button" data-action="room-next" data-needs-3d aria-label="Next room">&rsaquo;</button>
+                </div>
+              </div>
+              <p class="fp3d-note" hidden>Furniture is illustrative only and does not show what the home contains.</p>
+              <p class="fp3d-credit text-sm text-muted">Floor plan image created by CubiCasa app; measurements deemed highly reliable but not guaranteed. The 3D model is an approximation and not a survey; walls are shown cut away at about 5&nbsp;ft so every room stays visible.</p>
             </div>
           </section>
 
@@ -721,7 +730,7 @@ Contact Homeowner</li>
           <div class="mls-attribution-box" style="margin-top: var(--space-2xl); padding: var(--space-md); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 0.82rem; color: var(--color-ink-muted); line-height: 1.55;">
             <p style="font-weight: 700; margin-bottom: 0.35rem; color: var(--color-ink);">NTREIS / Listed By: Amberly Plyler, Century 21 Judge Fite Company</p>
             <p style="margin-bottom: 0.25rem;">MLS #: <strong>21102922</strong></p>
-            <p style="margin-bottom: 0;">Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 14:02</p>
+            <p style="margin-bottom: 0;">Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 15:32</p>
           </div>
 
           <!-- Embedded Payment Estimator -->

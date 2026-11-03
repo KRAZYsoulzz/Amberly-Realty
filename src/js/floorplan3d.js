@@ -1,20 +1,39 @@
-﻿/**
+/**
  * Interactive 3D floor plan (lazy-loaded three.js).
  *
- * The page ships a static <img> of the published floor plan inside
- * `.fp3d`. This module upgrades it: when the section nears the viewport it
- * loads three.js + the traced plan JSON on demand, extrudes the walls, and
- * shows an orbitable model. Original image stays one click away, and
- * visitors who prefer reduced motion start on the image.
+ * The page ships a static <img> of the published floor plan inside `.fp3d`.
+ * This module upgrades it: when the section nears the viewport it loads
+ * three.js + the traced plan JSON on demand and builds a small architectural
+ * "dollhouse": thin walls with light caps, tinted floors per room type,
+ * glass window insets, stair and fireplace blocks, and baked contact shadows.
+ * Tap or hover a room to see its name and printed size in the info chip under
+ * the canvas; the original image stays one click away, and visitors who prefer
+ * reduced motion start on the image.
  */
 
 const PLAN_LOADERS = import.meta.glob('../data/floorplans/*.json');
 
-const WALL_COLOR = 0x2b4a3a;
-const FLOOR_COLOR = 0xe9e1d3;
-const GLASS_COLOR = 0xbcd6cc;
-const SILL_FT = 3;
-const HEAD_FT = 7;
+const COLORS = {
+  cap: 0xf8f4ec, // wall tops
+  side: 0xcfc5b5, // wall faces
+  plinth: 0xb7ab98,
+  base: 0xd9c9ad,
+  glass: 0x8fc4dd,
+  frame: 0xf3efe7,
+  stone: 0x9b9086,
+  stoneCap: 0xc4b9ac,
+  accent: 0x20382b,
+  accentWarm: 0xa44222,
+};
+
+const FLOOR_KIND = {
+  wood: 0xdcc6a2,
+  tile: 0xe6dfd2,
+  bath: 0xd5e0dc,
+  carpet: 0xe3d3b9,
+  porch: 0xbdb19c,
+  void: 0xa99e8d,
+};
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,6 +60,9 @@ class FloorplanViewer {
     this.mount = root.querySelector('.fp3d-canvas');
     this.img = root.querySelector('.fp3d-image');
     this.status = root.querySelector('.fp3d-status');
+    this.chip = root.querySelector('.fp3d-chip');
+    this.chipName = root.querySelector('.fp3d-chip-name');
+    this.chipDims = root.querySelector('.fp3d-chip-dims');
     this.modeBtns = [...root.querySelectorAll('[data-mode]')];
     this.floorBtns = [...root.querySelectorAll('[data-floor]')];
     this.rotateBtn = root.querySelector('[data-action="rotate"]');
@@ -48,6 +70,11 @@ class FloorplanViewer {
     this.resetBtn = root.querySelector('[data-action="reset"]');
     this.zoomInBtn = root.querySelector('[data-action="zoom-in"]');
     this.zoomOutBtn = root.querySelector('[data-action="zoom-out"]');
+    this.prevBtn = root.querySelector('[data-action="room-prev"]');
+    this.nextBtn = root.querySelector('[data-action="room-next"]');
+    this.furnishBtn = root.querySelector('[data-action="furnish"]');
+    this.note = root.querySelector('.fp3d-note');
+    this.furnishOn = false;
     this.mode = '2d';
     this.floor = 'all';
     this.visible = false;
@@ -55,11 +82,14 @@ class FloorplanViewer {
     this.loading = false;
     this.failed = false;
     this.autoRotate = false;
-    this.labelsOn = true;
+    this.labelsOn = false;
+    this.selected = null;
+    this.hovered = null;
+    this.dirty = true;
     this.reduced = prefersReducedMotion();
 
     root.classList.add('fp3d-js');
-    root_toggleControls(root, false);
+    toggleControls(root, false);
     this.bind();
 
     if (!webglAvailable()) {
@@ -71,6 +101,7 @@ class FloorplanViewer {
       (entries) => {
         entries.forEach((e) => {
           this.visible = e.isIntersecting;
+          if (e.isIntersecting) this.dirty = true;
           if (e.isIntersecting && !this.loaded && !this.loading && !this.reduced && !this.failed) {
             this.load();
           }
@@ -91,9 +122,7 @@ class FloorplanViewer {
       const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
       const onChange = () => {
         this.reduced = mq.matches;
-        if (this.reduced) {
-          this.setAutoRotate(false);
-        }
+        if (this.reduced) this.setAutoRotate(false);
       };
       if (mq.addEventListener) mq.addEventListener('change', onChange);
     }
@@ -128,18 +157,15 @@ class FloorplanViewer {
         }
       })
     );
-    this.floorBtns.forEach((b) =>
-      b.addEventListener('click', () => this.setFloor(b.dataset.floor))
-    );
-    if (this.rotateBtn) {
-      this.rotateBtn.addEventListener('click', () => this.setAutoRotate(!this.autoRotate));
-    }
-    if (this.labelsBtn) {
-      this.labelsBtn.addEventListener('click', () => this.setLabels(!this.labelsOn));
-    }
-    if (this.resetBtn) this.resetBtn.addEventListener('click', () => this.fit(true));
+    this.floorBtns.forEach((b) => b.addEventListener('click', () => this.setFloor(b.dataset.floor)));
+    if (this.rotateBtn) this.rotateBtn.addEventListener('click', () => this.setAutoRotate(!this.autoRotate));
+    if (this.labelsBtn) this.labelsBtn.addEventListener('click', () => this.setLabels(!this.labelsOn));
+    if (this.resetBtn) this.resetBtn.addEventListener('click', () => { this.select(null); this.fit(true); });
     if (this.zoomInBtn) this.zoomInBtn.addEventListener('click', () => this.zoomBy(0.8));
     if (this.zoomOutBtn) this.zoomOutBtn.addEventListener('click', () => this.zoomBy(1.25));
+    if (this.furnishBtn) this.furnishBtn.addEventListener('click', () => this.setFurnish(!this.furnishOn));
+    if (this.prevBtn) this.prevBtn.addEventListener('click', () => this.stepRoom(-1));
+    if (this.nextBtn) this.nextBtn.addEventListener('click', () => this.stepRoom(1));
   }
 
   setMode(mode) {
@@ -149,11 +175,12 @@ class FloorplanViewer {
     this.modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
     if (this.img) this.img.hidden = is3d && this.loaded;
     if (this.mount) this.mount.hidden = !(is3d && this.loaded);
-    root_toggleControls(this.root, is3d && this.loaded);
+    toggleControls(this.root, is3d && this.loaded);
     if (!is3d) this.setAutoRotate(false);
     if (is3d && this.loaded) {
       this.resize();
       this.setStatus('');
+      this.dirty = true;
     }
   }
 
@@ -165,15 +192,14 @@ class FloorplanViewer {
     try {
       const key = Object.keys(PLAN_LOADERS).find((k) => k.endsWith('/' + this.id + '.json'));
       if (!key) throw new Error('plan data missing');
-      const [THREE, controlsMod, labelMod, planMod] = await Promise.all([
+      const [THREE, controlsMod, planMod] = await Promise.all([
         import('three'),
         import('three/addons/controls/OrbitControls.js'),
-        import('three/addons/renderers/CSS2DRenderer.js'),
         PLAN_LOADERS[key](),
       ]);
       this.THREE = THREE;
       this.plan = planMod.default || planMod;
-      this.buildScene(THREE, controlsMod.OrbitControls, labelMod);
+      this.buildScene(THREE, controlsMod.OrbitControls);
       this.loaded = true;
       this.root.dataset.state = 'ready';
       this.setMode(this.reduced ? this.mode : '3d');
@@ -192,12 +218,12 @@ class FloorplanViewer {
     return [(x - this.cx) / s, (y - this.cy) / s];
   }
 
-  buildScene(THREE, OrbitControls, labelMod) {
+  buildScene(THREE, OrbitControls) {
     const plan = this.plan;
-    const H = plan.wallHeightFt || 9;
     const s = plan.scale.pxPerFt;
+    const H = plan.displayHeightFt || 5.2; // cutaway so every room stays visible
+    this.H = H;
 
-    // Plan centre in image pixels (across all floors)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     plan.floors.forEach((f) => {
       x0 = Math.min(x0, f.bbox[0]); y0 = Math.min(y0, f.bbox[1]);
@@ -209,160 +235,337 @@ class FloorplanViewer {
     const scene = new THREE.Scene();
     this.scene = scene;
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.85, metalness: 0 });
-    const floorMat = new THREE.MeshStandardMaterial({ color: FLOOR_COLOR, roughness: 1, metalness: 0 });
+    const std = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, ...extra });
+    const capMat = std(COLORS.cap, { roughness: 0.8 });
+    const sideMat = std(COLORS.side);
+    const wallMats = [capMat, sideMat]; // ExtrudeGeometry: 0 = top/bottom, 1 = sides
+    const boxMats = [sideMat, sideMat, capMat, sideMat, sideMat, sideMat]; // px nx py ny pz nz
+    const stoneMats = [std(COLORS.stone), std(COLORS.stone), std(COLORS.stoneCap), std(COLORS.stone), std(COLORS.stone), std(COLORS.stone)];
+    const frameMat = std(COLORS.frame, { roughness: 0.6 });
     const glassMat = new THREE.MeshStandardMaterial({
-      color: GLASS_COLOR, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.38, depthWrite: false,
+      color: COLORS.glass, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.5, depthWrite: false,
     });
+    const aoMat = (o) => new THREE.MeshBasicMaterial({
+      color: 0x2a1c10, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.mats = { capMat, sideMat, glassMat };
 
+    const pts = (ring) => ring.map(([x, y]) => { const [X, Z] = this.px(x, y); return new THREE.Vector2(X, -Z); });
     const makeShape = (poly) => {
-      const sh = new THREE.Shape(poly.outer.map(([x, y]) => { const [X, Z] = this.px(x, y); return new THREE.Vector2(X, -Z); }));
-      (poly.holes || []).forEach((h) => {
-        sh.holes.push(new THREE.Path(h.map(([x, y]) => { const [X, Z] = this.px(x, y); return new THREE.Vector2(X, -Z); })));
-      });
+      const sh = new THREE.Shape(pts(poly.outer));
+      (poly.holes || []).forEach((h) => sh.holes.push(new THREE.Path(pts(h))));
       return sh;
     };
-    const extrude = (polys, depth, mat, yBase = 0) => {
-      const group = new THREE.Group();
+    const flat = (polys, mat, y, order) => {
+      const g = new THREE.Group();
+      polys.forEach((p) => {
+        const geo = new THREE.ShapeGeometry(makeShape(p));
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.y = y;
+        m.renderOrder = order || 0;
+        m.receiveShadow = true;
+        g.add(m);
+      });
+      return g;
+    };
+    const extrude = (polys, depth, mats, yBase) => {
+      const g = new THREE.Group();
       polys.forEach((p) => {
         const geo = new THREE.ExtrudeGeometry(makeShape(p), { depth, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2);
-        const m = new THREE.Mesh(geo, mat);
+        const m = new THREE.Mesh(geo, mats);
         m.position.y = yBase;
         m.castShadow = true;
         m.receiveShadow = true;
-        group.add(m);
+        g.add(m);
       });
-      return group;
+      return g;
     };
 
-    const wallThickness = Math.max(0.35, 5 / s);
-    const box = (a, b, y0f, y1f, mat, thick) => {
+    const wallT = 0.42;
+    const seg = (a, b, yA, yB, mats, thick, ext = 0.12) => {
       const [ax, az] = this.px(a[0], a[1]);
       const [bx, bz] = this.px(b[0], b[1]);
       const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) + 0.3;
-      const geo = new THREE.BoxGeometry(len, y1f - y0f, thick);
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set((ax + bx) / 2, (y0f + y1f) / 2, (az + bz) / 2);
-      m.rotation.y = -Math.atan2(dz, dx);
-      m.castShadow = mat !== glassMat;
+      const geo = new THREE.BoxGeometry(Math.hypot(dx, dz) + ext, yB - yA, thick);
+      const m = new THREE.Mesh(geo, mats);
+      m.position.set((ax + bx) / 2, (yA + yB) / 2, (az + bz) / 2);
+      m.rotation.y = -Math.atan2(dz, dz === 0 && dx === 0 ? 1 : dx);
+      m.castShadow = mats !== glassMat;
+      m.receiveShadow = true;
+      return m;
+    };
+    const rectBox = (r, yA, yB, mats) => {
+      const [ax, az] = this.px(r[0], r[1]);
+      const [bx, bz] = this.px(r[2], r[3]);
+      const geo = new THREE.BoxGeometry(Math.abs(bx - ax), yB - yA, Math.abs(bz - az));
+      const m = new THREE.Mesh(geo, mats);
+      m.position.set((ax + bx) / 2, (yA + yB) / 2, (az + bz) / 2);
+      m.castShadow = true;
       m.receiveShadow = true;
       return m;
     };
 
     this.floorGroups = {};
-    this.labelObjs = [];
-    const { CSS2DObject } = labelMod;
+    this.roomMeshes = [];
+    this.pickables = [];
+    this.rooms = [];
+    this.labelGroups = {};
+    const sill = H * 0.33;
+    const head = H * 0.78;
 
     plan.floors.forEach((f) => {
       const g = new THREE.Group();
       g.userData.bbox = f.bbox;
-      // Floor slab (a little below y=0 so walls sit on it)
-      g.add(extrude(f.floor, 0.3, floorMat, -0.3));
-      g.add(extrude(f.walls, H, wallMat, 0));
+
+      // Plinth slab, then a tinted flat plane per room on top of it.
+      g.add(extrude(f.floor, 0.5, [std(COLORS.base), std(COLORS.plinth)], -0.52));
+      (f.rooms || []).forEach((r, i) => {
+        if (!r.poly || r.poly.length < 3) return;
+        const shape = new THREE.Shape(pts(r.poly));
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(-Math.PI / 2);
+        const base = new THREE.Color(FLOOR_KIND[r.kind] || FLOOR_KIND.wood);
+        const mat = std(base, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -(i + 1) });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.y = -0.01;
+        mesh.receiveShadow = true;
+        const room = {
+          mesh, base, floorId: f.id, label: r.label, dims: (r.dims || '').replace(' x ', ' \u00d7 '),
+          x: r.x, y: r.y, poly: r.poly, kind: r.kind, outline: null,
+        };
+        mesh.userData.room = room;
+        this.rooms.push(room);
+        this.roomMeshes.push(mesh);
+        g.add(mesh);
+      });
+
+      // Contact shadows around the walls (baked soft rings)
+      (f.ao || []).forEach((level, k) => g.add(flat(level, aoMat(0.055), 0.02 + k * 0.004, 2)));
+
+      const walls = extrude(f.walls, H, wallMats, 0);
+      g.add(walls);
+      walls.children.forEach((m) => this.pickables.push(m));
+
       (f.windows || []).forEach((w) => {
-        g.add(box(w.a, w.b, 0, SILL_FT, wallMat, wallThickness));
-        g.add(box(w.a, w.b, HEAD_FT, H, wallMat, wallThickness));
-        g.add(box(w.a, w.b, SILL_FT, HEAD_FT, glassMat, 0.12));
+        g.add(seg(w.a, w.b, 0, sill, boxMats, wallT));
+        if (H > head + 0.3) g.add(seg(w.a, w.b, head, H, boxMats, wallT));
+        g.add(seg(w.a, w.b, sill, head, glassMat, 0.1, 0));
+        // slim frame + sill ledge for a crisp inset
+        g.add(seg(w.a, w.b, sill - 0.02, sill + 0.12, frameMat, wallT + 0.22, 0));
+        g.add(seg(w.a, w.b, head - 0.08, head, frameMat, 0.16, 0));
       });
       (f.doors || []).forEach((d) => {
-        g.add(box(d.a, d.b, 7, H, wallMat, wallThickness)); // header above the opening
+        if (H > 7.3) g.add(seg(d.a, d.b, 7, H, boxMats, wallT));
       });
       (f.rails || []).forEach((r) => {
-        g.add(box(r.a, r.b, 0, 3.4, glassMat, 0.12));
-        g.add(box(r.a, r.b, 3.3, 3.5, wallMat, 0.2));
+        g.add(seg(r.a, r.b, 0, Math.min(3.2, H - 0.4), glassMat, 0.08, 0));
+        g.add(seg(r.a, r.b, Math.min(3.2, H - 0.4), Math.min(3.4, H - 0.2), frameMat, 0.22));
       });
-      (f.rooms || []).forEach((r) => {
-        const el = document.createElement('div');
-        el.className = 'fp3d-label';
-        const n = document.createElement('span');
-        n.className = 'fp3d-label-name';
-        n.textContent = r.label;
-        el.appendChild(n);
-        if (r.dims) {
-          const d = document.createElement('span');
-          d.className = 'fp3d-label-dims';
-          d.textContent = r.dims.replace(' x ', ' \u00d7 ');
-          el.appendChild(d);
+
+      (f.features || []).forEach((ft) => {
+        const r = ft.rect;
+        if (ft.type === 'fireplace') {
+          const body = rectBox(r, 0, Math.min(5, H - 1), stoneMats);
+          g.add(body);
+          const hearth = rectBox([r[0] - 3, r[1] - 3, r[2] + 3, r[3] + 3], 0, 0.25, stoneMats);
+          hearth.castShadow = false;
+          g.add(hearth);
+          return;
         }
-        const obj = new CSS2DObject(el);
-        const [X, Z] = this.px(r.x, r.y);
-        obj.position.set(X, 0.6, Z);
-        g.add(obj);
-        const mm = (r.dims || '').match(/(\d+)'(\d+)"\s*x\s*(\d+)'(\d+)"/);
-        obj.userData.area = mm ? (+mm[1] + mm[2] / 12) * (+mm[3] + mm[4] / 12) : 0;
-        obj.userData.floorId = f.id;
-        this.labelObjs.push(obj);
+        // stair / steps: a solid stack of treads rising toward ft.rise
+        const n = ft.steps || 4;
+        const riser = ft.type === 'stairs' ? 0.62 : 0.5;
+        const [x0f, z0f] = this.px(r[0], r[1]);
+        const [x1f, z1f] = this.px(r[2], r[3]);
+        const dir = ft.rise;
+        const alongX = dir === 'e' || dir === 'w';
+        const len = alongX ? Math.abs(x1f - x0f) : Math.abs(z1f - z0f);
+        const wid = alongX ? Math.abs(z1f - z0f) : Math.abs(x1f - x0f);
+        const tread = len / n;
+        for (let i = 0; i < n; i++) {
+          const h = (i + 1) * riser;
+          const geo = new THREE.BoxGeometry(alongX ? tread : wid, h, alongX ? wid : tread);
+          const m = new THREE.Mesh(geo, boxMats);
+          const t = (i + 0.5) * tread; // distance from the low end
+          let px = (x0f + x1f) / 2, pz = (z0f + z1f) / 2;
+          if (dir === 'n') pz = Math.max(z0f, z1f) - t;
+          if (dir === 's') pz = Math.min(z0f, z1f) + t;
+          if (dir === 'e') px = Math.min(x0f, x1f) + t;
+          if (dir === 'w') px = Math.max(x0f, x1f) - t;
+          m.position.set(px, h / 2, pz);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          g.add(m);
+        }
       });
+
       scene.add(g);
       this.floorGroups[f.id] = g;
     });
 
-    // Lights
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cdbb, 1.15));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    // Lighting: soft sky/ground fill plus one gentle shadow-casting key light
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xd6c8b0, 1.9));
+    const sun = new THREE.DirectionalLight(0xfff6e8, 0.85);
     const span = Math.max(x1 - x0, y1 - y0) / s;
-    sun.position.set(-span * 0.6, span * 1.1, span * 0.5);
+    sun.position.set(-span * 0.55, span * 1.2, span * 0.45);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    const ext = span * 0.75;
+    const ext = span * 0.8;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = span * 4;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 5;
     scene.add(sun);
 
-    // Renderers
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
-        renderer.domElement.className = 'fp3d-gl';
+    renderer.domElement.className = 'fp3d-gl';
     this.mount.appendChild(renderer.domElement);
-    const labelRenderer = new labelMod.CSS2DRenderer();
-    labelRenderer.domElement.className = 'fp3d-labels';
-    labelRenderer.domElement.style.pointerEvents = 'none';
-    this.mount.appendChild(labelRenderer.domElement);
     this.renderer = renderer;
-    this.labelRenderer = labelRenderer;
 
-    const camera = new THREE.PerspectiveCamera(32, 1, 1, 2000);
+    const camera = new THREE.PerspectiveCamera(30, 1, 1, 2000);
     this.camera = camera;
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !this.reduced;
-    controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI * 0.485;
-    controls.minPolarAngle = 0.05;
+    controls.dampingFactor = 0.09;
+    controls.maxPolarAngle = Math.PI * 0.47;
+    controls.minPolarAngle = 0.15;
     controls.screenSpacePanning = false;
-    controls.autoRotateSpeed = 1.4;
+    controls.autoRotateSpeed = 1.2;
     controls.listenToKeyEvents(this.mount);
+    controls.addEventListener('change', () => { this.clampTarget(); this.dirty = true; });
     this.controls = controls;
 
     // Wheel zoom only after the visitor opts in (click) or uses Ctrl/Cmd, so
     // the page keeps scrolling normally when the pointer drifts over the model.
-    this.mount.addEventListener(
-      'wheel',
-      (e) => {
-        if (!(e.ctrlKey || e.metaKey || this.mount.dataset.active === '1')) e.stopPropagation();
-      },
-      { capture: true, passive: true }
-    );
-    this.mount.addEventListener('pointerdown', () => { this.mount.dataset.active = '1'; });
-    this.mount.addEventListener('pointerleave', () => { this.mount.dataset.active = '0'; });
+    this.mount.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey || this.mount.dataset.active === '1')) e.stopPropagation();
+    }, { capture: true, passive: true });
+    this.mount.addEventListener('pointerleave', () => { this.mount.dataset.active = '0'; this.setHover(null); });
     this.mount.addEventListener('blur', () => { this.mount.dataset.active = '0'; });
     this.mount.addEventListener('keydown', (e) => {
       if (e.key === '+' || e.key === '=') { this.zoomBy(0.85); e.preventDefault(); }
       else if (e.key === '-' || e.key === '_') { this.zoomBy(1.18); e.preventDefault(); }
     });
 
-    this.maxPan = 1;
-    this.controls.addEventListener('change', () => { this.clampTarget(); this._declutter = true; });
+    // Tap / click picks a room; hover (mouse) previews it.
+    this.raycaster = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    let down = null;
+    const el = renderer.domElement;
+    el.addEventListener('pointerdown', (e) => {
+      this.mount.dataset.active = '1';
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const quick = performance.now() - down.t < 700;
+      down = null;
+      if (moved < 6 && quick && e.button === 0) {
+        const hit = this.pick(e.clientX, e.clientY);
+        if (hit === undefined) return; // clicked a wall: ignore
+        this.select(hit && hit === this.selected ? null : hit);
+      }
+    });
+    let raf = 0;
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      if (raf) return;
+      const cx = e.clientX, cy = e.clientY;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const hit = this.pick(cx, cy);
+        this.setHover(hit || null);
+      });
+    });
 
+    this.maxPan = 1;
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.mount);
     this.resize();
     this.setFloor('all', true);
-    this.setLabels(true);
+    this.updateChip();
+  }
+
+  /** Returns a room, null (background / nothing), or undefined (a wall blocked the ray). */
+  pick(clientX, clientY) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const live = (o) => this.floor === 'all' || o.parent?.parent === this.floorGroups[this.floor] || o.parent === this.floorGroups[this.floor];
+    const rooms = this.roomMeshes.filter((m) => this.floor === 'all' || m.userData.room.floorId === this.floor);
+    const walls = this.pickables.filter(live);
+    const hits = this.raycaster.intersectObjects([...rooms, ...walls], false);
+    if (!hits.length) return null;
+    const first = hits[0].object;
+    if (first.userData.room) return first.userData.room;
+    return undefined;
+  }
+
+  setHover(room) {
+    if (room === this.hovered) return;
+    this.hovered = room;
+    this.paint();
+    this.updateChip();
+  }
+
+  select(room) {
+    this.selected = room || null;
+    this.paint();
+    this.updateChip();
+  }
+
+  /** Recolour rooms and outline the active one. */
+  paint() {
+    const THREE = this.THREE;
+    const active = this.hovered || this.selected;
+    const hi = new THREE.Color(COLORS.accent);
+    this.rooms.forEach((r) => {
+      const on = r === active;
+      r.mesh.material.color.copy(r.base);
+      if (on) r.mesh.material.color.lerp(hi, 0.5);
+      r.mesh.material.emissive.setHex(on ? 0x14261c : 0x000000);
+      if (r.outline) r.outline.visible = r === this.selected || on;
+    });
+    if (active && !active.outline) {
+      const pts3 = active.poly.map(([x, y]) => { const [X, Z] = this.px(x, y); return new THREE.Vector3(X, 0.06, Z); });
+      const line = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts3),
+        new THREE.LineBasicMaterial({ color: COLORS.accent })
+      );
+      active.outline = line;
+      this.floorGroups[active.floorId].add(line);
+    }
+    this.dirty = true;
+  }
+
+  updateChip() {
+    if (!this.chip) return;
+    const r = this.hovered || this.selected;
+    this.chip.dataset.active = r ? '1' : '0';
+    if (r) {
+      this.chipName.textContent = r.label;
+      this.chipDims.textContent = r.dims;
+      this.chipDims.hidden = !r.dims;
+    } else {
+      this.chipName.textContent = 'Tap a room for its name and size';
+      this.chipDims.textContent = '';
+      this.chipDims.hidden = true;
+    }
+  }
+
+  stepRoom(dir) {
+    const list = this.rooms.filter((r) => this.floor === 'all' || r.floorId === this.floor);
+    if (!list.length) return;
+    const i = list.indexOf(this.selected);
+    const next = list[(i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length)];
+    this.hovered = null;
+    this.select(next);
   }
 
   floorBounds() {
@@ -382,54 +585,61 @@ class FloorplanViewer {
     if (!this.bounds) return;
     const b = this.bounds;
     const t = this.controls.target;
-    const pad = Math.max(b.w, b.d) * 0.15;
+    const pad = Math.max(b.w, b.d) * 0.18;
     t.x = Math.min(Math.max(t.x, b.minX - pad), b.maxX + pad);
     t.z = Math.min(Math.max(t.z, b.minZ - pad), b.maxZ + pad);
-    t.y = Math.min(Math.max(t.y, 0), 9);
+    t.y = 0;
   }
 
+  /** Frame the visible floor(s): low dollhouse angle, centred and fully inside the stage. */
   fit() {
     if (!this.camera) return;
     const THREE = this.THREE;
+    const cam = this.camera;
     const b = this.floorBounds();
     this.bounds = b;
-    const polar = THREE.MathUtils.degToRad(46);
-    // Turn the model so its long side runs across the (usually wider) stage.
+    const polar = THREE.MathUtils.degToRad(54);
     const longZ = b.d > b.w;
-    const wide = this.camera.aspect >= 1;
-    const az = THREE.MathUtils.degToRad(longZ === wide ? 62 : 24);
-    const dir = new THREE.Vector3(
-      Math.sin(polar) * Math.sin(az),
-      Math.cos(polar),
-      Math.sin(polar) * Math.cos(az)
-    );
-    const target = new THREE.Vector3(b.cx, 2, b.cz);
-    const H = this.plan.wallHeightFt || 9;
+    const wide = cam.aspect >= 1;
+    // Turn the model so its long side runs along the stage's long side.
+    const az = THREE.MathUtils.degToRad(longZ === wide ? 58 : 22);
+    const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
     const corners = [];
-    for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) for (const y of [0, H]) corners.push(new THREE.Vector3(x, y, z));
+    for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) for (const y of [-0.5, this.H]) corners.push(new THREE.Vector3(x, y, z));
+    const target = new THREE.Vector3(b.cx, 0, b.cz);
+    const margin = 0.86;
     let dist = Math.hypot(b.w, b.d) * 2;
-    this.camera.near = 1;
-    this.camera.far = 5000;
-    this.camera.updateProjectionMatrix();
-    for (let i = 0; i < 12; i++) {
-      this.camera.position.copy(target).addScaledVector(dir, dist);
-      this.camera.lookAt(target);
-      this.camera.updateMatrixWorld(true);
-      let m = 0;
+    cam.near = 1; cam.far = 5000; cam.updateProjectionMatrix();
+    const right = new THREE.Vector3();
+    const fwd = new THREE.Vector3();
+    for (let i = 0; i < 24; i++) {
+      cam.position.copy(target).addScaledVector(dir, dist);
+      cam.lookAt(target);
+      cam.updateMatrixWorld(true);
+      let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
       corners.forEach((c) => {
-        const p = c.clone().project(this.camera);
-        m = Math.max(m, Math.abs(p.x), Math.abs(p.y));
+        const p = c.clone().project(cam);
+        mnx = Math.min(mnx, p.x); mxx = Math.max(mxx, p.x); mny = Math.min(mny, p.y); mxy = Math.max(mxy, p.y);
       });
-      dist *= Math.max(0.2, m / 0.9);
+      const ext = Math.max((mxx - mnx) / 2, (mxy - mny) / 2);
+      dist *= Math.max(0.3, ext / margin);
+      // re-centre on the ground plane
+      const mx = (mxx + mnx) / 2, my = (mxy + mny) / 2;
+      const halfH = dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+      right.setFromMatrixColumn(cam.matrixWorld, 0); right.y = 0; right.normalize();
+      fwd.copy(dir).negate(); fwd.y = 0; fwd.normalize();
+      target.addScaledVector(right, mx * halfH * cam.aspect * 0.85);
+      target.addScaledVector(fwd, (my * halfH * 0.85) / Math.max(0.35, Math.cos(polar)));
     }
-    this.camera.position.copy(target).addScaledVector(dir, dist);
-    this.controls.minDistance = Math.max(12, dist * 0.2);
+    cam.position.copy(target).addScaledVector(dir, dist);
+    this.controls.minDistance = Math.max(10, dist * 0.22);
     this.controls.maxDistance = dist * 2.2;
-    this.camera.near = Math.max(0.5, dist / 100);
-    this.camera.far = dist * 6;
-    this.camera.updateProjectionMatrix();
+    cam.near = Math.max(0.5, dist / 100);
+    cam.far = dist * 6;
+    cam.updateProjectionMatrix();
     this.controls.target.copy(target);
     this.controls.update();
+    this.dirty = true;
   }
 
   zoomBy(factor) {
@@ -440,17 +650,16 @@ class FloorplanViewer {
     off.setLength(len);
     this.camera.position.copy(c.target).add(off);
     c.update();
+    this.dirty = true;
   }
 
   setFloor(id, silent) {
     this.floor = id;
     this.floorBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.floor === id)));
     if (!this.floorGroups) return;
-    Object.entries(this.floorGroups).forEach(([fid, g]) => {
-      g.visible = id === 'all' || fid === id;
-    });
-    this.labelObjs.forEach((o) => { o.visible = id === 'all' || o.userData.floorId === id; });
-    this._declutter = true;
+    Object.entries(this.floorGroups).forEach(([fid, g]) => { g.visible = id === 'all' || fid === id; });
+    if (this.selected && id !== 'all' && this.selected.floorId !== id) this.select(null);
+    this.hovered = null;
     this.fit(!silent);
   }
 
@@ -458,13 +667,79 @@ class FloorplanViewer {
     this.autoRotate = !!on && !this.reduced;
     if (this.controls) this.controls.autoRotate = this.autoRotate;
     if (this.rotateBtn) this.rotateBtn.setAttribute('aria-pressed', String(this.autoRotate));
+    this.dirty = true;
   }
 
   setLabels(on) {
     this.labelsOn = on;
     if (this.labelsBtn) this.labelsBtn.setAttribute('aria-pressed', String(on));
-    if (this.labelRenderer) this.labelRenderer.domElement.style.display = on ? '' : 'none';
-    this._declutter = true;
+    if (on && !this._labelsBuilt) this.buildLabels();
+    Object.values(this.labelGroups).forEach((g) => { g.visible = on; });
+    this.dirty = true;
+  }
+
+  async setFurnish(on) {
+    this.furnishOn = on;
+    if (this.furnishBtn) this.furnishBtn.setAttribute('aria-pressed', String(on));
+    if (this.note) this.note.hidden = !on;
+    if (on && !this._furniture) {
+      try {
+        const mod = await import('./floorplan-furniture.js');
+        this._furniture = mod.buildFurniture(this.THREE, this);
+      } catch (err) {
+        console.warn('[floorplan3d] furniture', err);
+        this.furnishOn = false;
+        if (this.furnishBtn) this.furnishBtn.setAttribute('aria-pressed', 'false');
+        if (this.note) this.note.hidden = true;
+        return;
+      }
+    }
+    if (this._furniture) this._furniture.setVisible(this.furnishOn, this.reduced);
+    this.dirty = true;
+  }
+
+  /** Small room-name text lying flat on the floor (no boxes, no dimensions). */
+  buildLabels() {
+    const THREE = this.THREE;
+    this._labelsBuilt = true;
+    const s = this.plan.scale.pxPerFt;
+    this.rooms.forEach((r) => {
+      if (!r.label) return;
+      const text = r.label.toUpperCase();
+      const cvs = document.createElement('canvas');
+      const ctx = cvs.getContext('2d');
+      const fontPx = 56;
+      ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
+      const tw = Math.ceil(ctx.measureText(text).width) + 16;
+      cvs.width = tw; cvs.height = fontPx + 24;
+      ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(46, 36, 28, 0.78)';
+      ctx.fillText(text, 8, cvs.height / 2 + 2);
+      const tex = new THREE.CanvasTexture(cvs);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const xs = r.poly.map((p) => p[0]);
+      const roomW = (Math.max(...xs) - Math.min(...xs)) / s;
+      let h = 1.25;
+      let w = h * (cvs.width / cvs.height);
+      const maxW = Math.max(3, roomW * 0.9);
+      if (w > maxW) { w = maxW; h = w * (cvs.height / cvs.width); }
+      if (h < 0.5) return;
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      const [X, Z] = this.px(r.x, r.y);
+      m.position.set(X, 0.05, Z);
+      m.renderOrder = 6;
+      let g = this.labelGroups[r.floorId];
+      if (!g) { g = new THREE.Group(); this.labelGroups[r.floorId] = g; this.floorGroups[r.floorId].add(g); }
+      g.add(m);
+    });
   }
 
   resize() {
@@ -475,37 +750,22 @@ class FloorplanViewer {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';
-    this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (!this._fitted || (this._lastAspect && Math.abs(this._lastAspect - this.camera.aspect) > 0.4)) { this._fitted = true; this.fit(false); }
+    if (!this._fitted || (this._lastAspect && Math.abs(this._lastAspect - this.camera.aspect) > 0.15)) {
+      this._fitted = true;
+      this.fit(false);
+    }
     this._lastAspect = this.camera.aspect;
-    this._declutter = true;
-    this.renderOnce();
+    this.dirty = true;
+    this.renderNow();
   }
 
-  renderOnce() {
+  renderNow() {
     if (!this.renderer) return;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
-    this.labelRenderer.render(this.scene, this.camera);
-    if (this._declutter) { this._declutter = false; this.declutterLabels(); }
-  }
-
-  /** Hide labels that would overlap a bigger room's label; zooming in reveals them. */
-  declutterLabels() {
-    if (!this.labelsOn) return;
-    const placed = [];
-    const objs = this.labelObjs.filter((o) => o.visible).sort((a, b) => b.userData.area - a.userData.area);
-    objs.forEach((o) => { o.element.style.visibility = 'visible'; });
-    objs.forEach((o) => {
-      const el = o.element;
-      if (el.style.display === 'none') return;
-      const r = el.getBoundingClientRect();
-      const hit = placed.some((p) => r.left < p.right + 3 && r.right > p.left - 3 && r.top < p.bottom + 2 && r.bottom > p.top - 2);
-      if (hit) el.style.visibility = 'hidden';
-      else placed.push(r);
-    });
+    this.dirty = false;
   }
 
   start() {
@@ -514,15 +774,16 @@ class FloorplanViewer {
     const tick = () => {
       requestAnimationFrame(tick);
       if (!this.visible || this.mode !== '3d' || document.hidden) return;
-      this.renderOnce();
+      const moved = this.controls.update();
+      const anim = this._furniture ? this._furniture.update(performance.now()) : false;
+      if (moved || anim || this.dirty || this.autoRotate) this.renderNow();
     };
     tick();
   }
 }
 
-function root_toggleControls(root, enabled) {
+function toggleControls(root, enabled) {
   root.querySelectorAll('[data-needs-3d]').forEach((el) => {
     el.disabled = !enabled;
   });
 }
-

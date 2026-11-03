@@ -840,7 +840,7 @@ input[type="range"]::-moz-range-thumb {
    Floor plan in 3D (lazy three.js viewer; image is the baseline)
    --------------------------------------------------------------- */
 .floorplan-section {
-  scroll-margin-top: 5rem;
+  scroll-margin-top: 5.5rem;
 }
 
 .fp3d {
@@ -852,12 +852,13 @@ input[type="range"]::-moz-range-thumb {
   overflow: hidden;
 }
 
+/* One tidy row: segmented controls + icon buttons */
 .fp3d-toolbar {
   display: none;
   flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-md);
+  gap: 0.5rem;
   align-items: center;
-  padding: var(--space-sm) var(--space-md);
+  padding: 0.55rem 0.7rem;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
@@ -866,7 +867,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
 }
 
-.fp3d-group {
+.fp3d-seg {
   display: inline-flex;
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -874,15 +875,21 @@ input[type="range"]::-moz-range-thumb {
   overflow: hidden;
 }
 
+.fp3d-icons {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
 .fp3d-btn {
   appearance: none;
   border: 0;
   background: transparent;
   color: var(--color-ink);
-  font: 600 0.8rem/1 var(--font-body, inherit);
+  font: 600 0.78rem/1 var(--font-body, inherit);
   letter-spacing: 0.02em;
-  padding: 0 0.95rem;
-  min-height: 40px;
+  padding: 0 0.8rem;
+  min-height: 38px;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -906,8 +913,53 @@ input[type="range"]::-moz-range-thumb {
   cursor: not-allowed;
 }
 
+.fp3d-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.fp3d-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fp3d-icon:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--color-surface);
+}
+
+.fp3d-icon[aria-pressed="true"] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-canvas);
+}
+
+.fp3d-icon:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fp3d-icon[hidden] {
+  display: none;
+}
+
 .fp3d-btn:focus-visible,
+.fp3d-icon:focus-visible,
 .fp3d-zoom-btn:focus-visible,
+.fp3d-chip-nav button:focus-visible,
 .fp3d-canvas:focus-visible {
   outline: 3px solid var(--color-accent-warm);
   outline-offset: -3px;
@@ -917,7 +969,7 @@ input[type="range"]::-moz-range-thumb {
   position: relative;
   aspect-ratio: 3 / 2;
   background:
-    radial-gradient(ellipse at 50% 40%, #fbf9f4 0%, var(--color-canvas) 60%, var(--color-surface) 100%);
+    radial-gradient(ellipse at 50% 42%, #fbf9f4 0%, var(--color-canvas) 62%, var(--color-surface) 100%);
 }
 
 .fp3d-image {
@@ -952,44 +1004,11 @@ input[type="range"]::-moz-range-thumb {
   touch-action: none;
 }
 
-.fp3d-labels {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.fp3d-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform: translateY(-2px);
-  padding: 2px 7px 3px;
-  background: rgba(247, 244, 238, 0.86);
-  border: 1px solid rgba(32, 56, 43, 0.22);
-  border-radius: 6px;
-  color: var(--color-ink);
-  text-align: center;
-  line-height: 1.15;
-  white-space: nowrap;
-  pointer-events: none;
-  user-select: none;
-}
-
-.fp3d-label-name {
-  font: 700 0.68rem/1.15 var(--font-body, inherit);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.fp3d-label-dims {
-  font: 500 0.64rem/1.15 var(--font-mono, monospace);
-  color: var(--color-ink-muted);
-}
-
+/* Zoom sits top-right so the sticky phone bar never covers it */
 .fp3d-zoom {
   position: absolute;
+  top: 0.6rem;
   right: 0.6rem;
-  bottom: 0.6rem;
   display: none;
   flex-direction: column;
   gap: 4px;
@@ -1000,13 +1019,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .fp3d-zoom-btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 1px solid var(--color-border);
-  background: var(--color-canvas);
+  background: rgba(247, 244, 238, 0.92);
   color: var(--color-ink);
-  font: 600 1.25rem/1 var(--font-body, inherit);
+  font: 600 1.2rem/1 var(--font-body, inherit);
   cursor: pointer;
   box-shadow: 0 1px 0 var(--color-surface-subtle);
 }
@@ -1034,6 +1053,85 @@ input[type="range"]::-moz-range-thumb {
   display: none;
 }
 
+/* Info chip below the canvas: never over the model */
+.fp3d-chip {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0.45rem 0.7rem 0.45rem 0.9rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-canvas);
+}
+
+.fp3d-js[data-mode="3d"] .fp3d-chip {
+  display: flex;
+}
+
+.fp3d-chip-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.7rem;
+  min-width: 0;
+}
+
+.fp3d-chip-name {
+  font: 700 0.92rem/1.25 var(--font-body, inherit);
+  color: var(--color-ink);
+}
+
+.fp3d-chip[data-active="0"] .fp3d-chip-name {
+  font-weight: 500;
+  font-size: 0.84rem;
+  color: var(--color-ink-muted);
+}
+
+.fp3d-chip-dims {
+  font: 500 0.84rem/1.25 var(--font-mono, monospace);
+  color: var(--color-accent);
+}
+
+.fp3d-chip-dims[hidden] {
+  display: none;
+}
+
+.fp3d-chip-nav {
+  display: inline-flex;
+  gap: 0.3rem;
+  flex: none;
+}
+
+.fp3d-chip-nav button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: 600 1.05rem/1 var(--font-body, inherit);
+  cursor: pointer;
+}
+
+.fp3d-chip-nav button:hover {
+  background: var(--color-surface-subtle);
+}
+
+.fp3d-note {
+  margin: 0;
+  padding: 0.35rem 0.9rem 0.5rem;
+  background: var(--color-canvas);
+  color: var(--color-ink-muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.fp3d-note[hidden],
+.fp3d-js[data-mode="2d"] .fp3d-note {
+  display: none;
+}
+
 .fp3d-credit {
   margin: 0;
   padding: var(--space-sm) var(--space-md);
@@ -1045,30 +1143,53 @@ input[type="range"]::-moz-range-thumb {
 
 @media (max-width: 640px) {
   .fp3d-toolbar {
-    padding: var(--space-sm);
-    gap: var(--space-xs);
+    padding: 0.5rem;
+    gap: 0.4rem;
   }
   .fp3d-btn {
-    padding: 0 0.7rem;
-    font-size: 0.76rem;
+    padding: 0 0.62rem;
+    font-size: 0.74rem;
+    min-height: 36px;
+  }
+  .fp3d-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .fp3d-icons {
+    gap: 0.25rem;
   }
   .fp3d-stage {
-    aspect-ratio: 4 / 5;
-    max-height: 70vh;
+    aspect-ratio: 1 / 0.96;
+    max-height: 62vh;
   }
-  .fp3d-label {
-    padding: 1px 4px 2px;
+}
+
+@media (max-width: 420px) {
+  .fp3d-toolbar {
+    padding: 0.5rem 0.4rem;
+    gap: 0.3rem;
   }
-  .fp3d-label-name {
-    font-size: 0.56rem;
+  .fp3d-btn {
+    padding: 0 0.5rem;
+    font-size: 0.72rem;
+    min-height: 34px;
   }
-  .fp3d-label-dims {
-    font-size: 0.54rem;
+  .fp3d-icon {
+    width: 33px;
+    height: 33px;
+  }
+  .fp3d-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+  .fp3d-icons {
+    gap: 0.2rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp3d-btn {
+  .fp3d-btn,
+  .fp3d-icon {
     transition: none;
   }
 }
