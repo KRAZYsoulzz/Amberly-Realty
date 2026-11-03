@@ -9,6 +9,7 @@
     "build": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/validate-floorplans.mjs && node scripts/build-listings.mjs && vite build",
     "sync": "node scripts/sync-listings.mjs",
     "sync:reviews": "node scripts/sync-reviews.mjs",
+    "test:listing-sync": "node --test --test-concurrency=1 tests/listing-sync/parser.test.mjs tests/listing-sync/safe-fetch.test.mjs tests/listing-sync/core.test.mjs tests/listing-sync/functions.test.mjs tests/listing-sync/sync-status.test.mjs tests/listing-sync/migration.test.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js && node scripts/validate-floorplans.mjs",
     "convert-assets": "node scripts/convert-assets.mjs",
