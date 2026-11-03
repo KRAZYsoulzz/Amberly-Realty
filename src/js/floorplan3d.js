@@ -219,6 +219,75 @@ class FloorplanViewer {
     return [(x - this.cx) / s, (y - this.cy) / s];
   }
 
+  /** Contact shadows along the walls, baked into one soft gradient texture (no stepped rings). */
+  bakeAO(THREE, f) {
+    if (!f.ao || !f.ao.length || typeof document === 'undefined') return null;
+    const s = this.plan.scale.pxPerFt;
+    const pad = 3 * s;
+    const bx0 = f.bbox[0] - pad, by0 = f.bbox[1] - pad;
+    const bw = f.bbox[2] - f.bbox[0] + 2 * pad, bh = f.bbox[3] - f.bbox[1] + 2 * pad;
+    const k = Math.min(2, 1400 / Math.max(bw, bh));
+    const cw = Math.max(8, Math.ceil(bw * k)), ch = Math.max(8, Math.ceil(bh * k));
+    const cv = document.createElement('canvas');
+    cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext('2d');
+    const trace = (polys) => {
+      ctx.beginPath();
+      polys.forEach((p) => {
+        [p.outer, ...(p.holes || [])].forEach((ring) => {
+          ring.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo']((x - bx0) * k, (y - by0) * k));
+          ctx.closePath();
+        });
+      });
+    };
+    ctx.fillStyle = 'rgba(0,0,0,0.07)';
+    f.ao.forEach((level) => { trace(level); ctx.fill('evenodd'); });
+    // blur the alpha channel (3 box passes ~ gaussian)
+    const img = ctx.getImageData(0, 0, cw, ch);
+    const a = new Float32Array(cw * ch);
+    for (let i = 0; i < a.length; i++) a[i] = img.data[i * 4 + 3];
+    const tmp = new Float32Array(a.length);
+    const r = Math.max(1, Math.round(0.55 * s * k));
+    const pass = (src, dst, n, stride, lines, lineStride) => {
+      for (let l = 0; l < lines; l++) {
+        const base = l * lineStride;
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += src[base + Math.min(n - 1, Math.max(0, i)) * stride];
+        for (let i = 0; i < n; i++) {
+          dst[base + i * stride] = sum / (2 * r + 1);
+          sum += src[base + Math.min(n - 1, i + r + 1) * stride] - src[base + Math.max(0, i - r) * stride];
+        }
+      }
+    };
+    for (let it = 0; it < 3; it++) {
+      pass(a, tmp, cw, 1, ch, cw);
+      pass(tmp, a, ch, cw, cw, 1);
+    }
+    for (let i = 0; i < a.length; i++) {
+      img.data[i * 4] = 42; img.data[i * 4 + 1] = 28; img.data[i * 4 + 2] = 16;
+      img.data[i * 4 + 3] = Math.min(255, Math.round(a[i]));
+    }
+    ctx.putImageData(img, 0, 0);
+    // keep the shadow inside the floor outline
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = '#000';
+    trace(f.floor || []);
+    ctx.fill('evenodd');
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const geo = new THREE.PlaneGeometry(bw / s, bh / s);
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    const [cx, cz] = this.px(bx0 + bw / 2, by0 + bh / 2);
+    m.position.set(cx, 0.02, cz);
+    m.renderOrder = 2;
+    return m;
+  }
+
   buildScene(THREE, OrbitControls) {
     const plan = this.plan;
     const s = plan.scale.pxPerFt;
@@ -342,7 +411,8 @@ class FloorplanViewer {
       });
 
       // Contact shadows around the walls (baked soft rings)
-      (f.ao || []).forEach((level, k) => g.add(flat(level, aoMat(0.055), 0.02 + k * 0.004, 2)));
+      const ao = this.bakeAO(THREE, f);
+      if (ao) g.add(ao);
 
       const walls = extrude(f.walls, H, wallMats, 0);
       g.add(walls);
@@ -413,7 +483,7 @@ class FloorplanViewer {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
-    const ext = span * 0.8;
+    const ext = span * 1.1;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = span * 4;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
@@ -612,17 +682,43 @@ class FloorplanViewer {
     this.select(next);
   }
 
+  /** On a near-square stage, stack the floors vertically in the "All" view so they fill it. */
+  layoutFloors() {
+    if (!this.floorGroups || !this.camera) return;
+    const fl = this.plan.floors;
+    const s = this.plan.scale.pxPerFt;
+    const stack = this.floor === 'all' && fl.length > 1 && this.camera.aspect < 1.3;
+    this.stacked = stack;
+    let bottom = 0;
+    fl.forEach((f, i) => {
+      const g = this.floorGroups[f.id];
+      if (!g) return;
+      if (!stack || i === 0) {
+        g.position.set(0, 0, 0);
+        bottom = f.bbox[3];
+        return;
+      }
+      const gap = 5 * s;
+      const dz = (bottom + gap - f.bbox[1]) / s;
+      const dx = ((fl[0].bbox[0] + fl[0].bbox[2]) - (f.bbox[0] + f.bbox[2])) / 2 / s;
+      g.position.set(dx, 0, dz);
+      bottom = f.bbox[3] + dz * s;
+    });
+  }
+
   floorBounds() {
     const s = this.plan.scale.pxPerFt;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     this.plan.floors.forEach((f) => {
       if (this.floor !== 'all' && f.id !== this.floor) return;
-      x0 = Math.min(x0, f.bbox[0]); y0 = Math.min(y0, f.bbox[1]);
-      x1 = Math.max(x1, f.bbox[2]); y1 = Math.max(y1, f.bbox[3]);
+      const g = this.floorGroups && this.floorGroups[f.id];
+      const ox = g ? g.position.x : 0, oz = g ? g.position.z : 0;
+      const [ax, az] = this.px(f.bbox[0], f.bbox[1]);
+      const [bx, bz] = this.px(f.bbox[2], f.bbox[3]);
+      minX = Math.min(minX, ax + ox); minZ = Math.min(minZ, az + oz);
+      maxX = Math.max(maxX, bx + ox); maxZ = Math.max(maxZ, bz + oz);
     });
-    const [ax, az] = this.px(x0, y0);
-    const [bx, bz] = this.px(x1, y1);
-    return { minX: ax, maxX: bx, minZ: az, maxZ: bz, cx: (ax + bx) / 2, cz: (az + bz) / 2, w: bx - ax, d: bz - az, s };
+    return { minX, maxX, minZ, maxZ, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ, s };
   }
 
   clampTarget() {
@@ -640,13 +736,14 @@ class FloorplanViewer {
     if (!this.camera) return;
     const THREE = this.THREE;
     const cam = this.camera;
+    this.layoutFloors();
     const b = this.floorBounds();
     this.bounds = b;
     const polar = THREE.MathUtils.degToRad(54);
     const longZ = b.d > b.w;
-    const wide = cam.aspect >= 1;
+    const wide = this.stacked ? false : cam.aspect >= 1;
     // Turn the model so its long side runs along the stage's long side.
-    const az = THREE.MathUtils.degToRad(longZ === wide ? 58 : 22);
+    const az = THREE.MathUtils.degToRad(this.stacked ? 8 : longZ === wide ? 58 : 22);
     const dir = new THREE.Vector3(Math.sin(polar) * Math.sin(az), Math.cos(polar), Math.sin(polar) * Math.cos(az));
     const corners = [];
     for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) for (const y of [-0.5, this.H]) corners.push(new THREE.Vector3(x, y, z));
