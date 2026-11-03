@@ -358,35 +358,16 @@ To share the existing Hearth Supabase project (`https://esptevwgjgfvwdxwesgs.sup
 -- 0. Walled-Off Schema & Role Isolation (Never touches public.* or private.*)
 CREATE SCHEMA IF NOT EXISTS crm;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_authenticated') THEN
-    CREATE ROLE crm_authenticated NOLOGIN NOINHERIT;
-  END IF;
-END
-$$;
-
-GRANT crm_authenticated TO authenticator;
-GRANT crm_authenticated TO postgres;
-
--- Ensure crm_authenticated has ZERO access to public or private (Hearth) schemas
-REVOKE ALL ON SCHEMA public FROM crm_authenticated;
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'private') THEN
-    EXECUTE 'REVOKE ALL ON SCHEMA private FROM crm_authenticated';
-  END IF;
-END
-$$;
-
--- Expose crm schema to PostgREST alongside existing schemas
-ALTER ROLE authenticator SET pgrst.db_schemas = 'public, storage, graphql_public, crm';
-NOTIFY pgrst, 'reload config';
+-- Expose crm schema manually in Supabase Dashboard -> Settings -> API -> Exposed schemas.
+-- NOTE: Never overwrite pgrst.db_schemas in SQL to ensure Hearth's exposed schemas are never touched.
 
 -- Explicit CRM Owner Registry (walls off Hearth users from accessing crm.*)
 CREATE TABLE IF NOT EXISTS crm.owners (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  email TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE DEFAULT 'amberly-plyler' CHECK (slug ~ '^[a-z0-9][a-z0-9\-]{1,62}[a-z0-9]$'),
+  email TEXT NOT NULL CHECK (char_length(btrim(email)) BETWEEN 3 AND 254),
+  display_name TEXT NOT NULL DEFAULT 'Amberly Plyler' CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 120),
+  is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE crm.owners ENABLE ROW LEVEL SECURITY;
@@ -433,12 +414,16 @@ AS $$
   );
 $$;
 
--- Helper: Registers a Supabase auth user as a walled-off CRM owner (sets role = crm_authenticated)
-CREATE OR REPLACE FUNCTION crm.register_crm_owner(p_email TEXT)
+-- Helper: Registers a Supabase auth user as a walled-off CRM owner
+CREATE OR REPLACE FUNCTION crm.register_crm_owner(
+  p_email TEXT,
+  p_slug TEXT DEFAULT 'amberly-plyler',
+  p_display_name TEXT DEFAULT 'Amberly Plyler'
+)
 RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = crm
+SET search_path = crm, pg_temp
 AS $$
 DECLARE
   v_uid UUID;
@@ -453,15 +438,13 @@ BEGIN
     RAISE EXCEPTION 'No auth.users account found for %', p_email;
   END IF;
 
-  INSERT INTO crm.owners (user_id, email)
-  VALUES (v_uid, lower(btrim(p_email)))
-  ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email;
-
-  -- Lock the user's Supabase JWT role to crm_authenticated so they cannot query public/private Hearth tables
-  UPDATE auth.users
-  SET role = 'crm_authenticated',
-      raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"app":"amberly_crm"}'::jsonb
-  WHERE id = v_uid;
+  INSERT INTO crm.owners (user_id, slug, email, display_name, is_active)
+  VALUES (v_uid, lower(btrim(p_slug)), lower(btrim(p_email)), btrim(p_display_name), true)
+  ON CONFLICT (user_id) DO UPDATE SET
+    slug = EXCLUDED.slug,
+    email = EXCLUDED.email,
+    display_name = EXCLUDED.display_name,
+    is_active = true;
 
   RETURN v_uid;
 END;
@@ -470,7 +453,7 @@ $$;
 -- 2. Core Tables (All in 'crm' schema — never 'public')
 CREATE TABLE IF NOT EXISTS crm.clients (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_id UUID REFERENCES auth.users(id) ON DELETE CASCADE DEFAULT auth.uid(),
+  owner_id UUID NOT NULL REFERENCES crm.owners(user_id) ON DELETE CASCADE DEFAULT auth.uid(),
   full_name TEXT NOT NULL CHECK (char_length(btrim(full_name)) > 0),
   email TEXT,
   email_norm TEXT GENERATED ALWAYS AS (NULLIF(lower(btrim(email)), '')) STORED,

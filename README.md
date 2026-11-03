@@ -167,24 +167,49 @@ To keep property inventory synchronized with Amberly's Century 21 listings witho
    - Click **🌱 Reset Demo Data** at any time to restore the canonical `[DEMO]` dataset.
 
 ### 2. Supabase Backend Setup (Walled-Off `crm` Schema)
-Amberly CRM is designed to share the existing Hearth Supabase project (`https://esptevwgjgfvwdxwesgs.supabase.co`) while remaining **100% walled off**:
-- **Dedicated `crm` Schema Only (Never `public`)**: Every CRM table (`crm.owners`, `crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`, `crm.notification_prefs`, `crm.reminder_queue`), view (`crm.due_reminders_v`), function (`crm.normalize_us_phone`, `crm.is_crm_owner`, `crm.register_crm_owner`, `crm.set_updated_at`, `crm.sync_client_last_contacted`, `crm.capture_website_lead`), and RLS policy lives inside the `crm` schema (`CREATE SCHEMA IF NOT EXISTS crm;`).
-- **Two-Way Isolation**:
-  - Zero Hearth tables (`public.*` or `private.*`) are ever read or modified.
-  - CRM users are assigned the PostgreSQL role `crm_authenticated` (`NOLOGIN NOINHERIT`), which has `USAGE` **only** on schema `crm` and explicitly **zero** privileges on `public` or `private`, making CRM users unable to access any Hearth data.
-  - Every RLS policy in `crm.*` enforces `crm.is_crm_owner()`, making Hearth users unable to access any CRM data.
+Amberly CRM is designed to share the existing Hearth Supabase project (`esptevwgjgfvwdxwesgs`) while remaining **100% walled off and zero-impact to Hearth**:
+- **Dedicated `crm` Schema Only (Never `public`)**: Every CRM table (`crm.owners`, `crm.lead_rate_limits`, `crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`, `crm.notification_prefs`, `crm.reminder_queue`), view (`crm.due_reminders_v`), function (`crm.normalize_us_phone`, `crm.is_crm_owner`, `crm.register_crm_owner`, `crm.set_updated_at`, `crm.sync_client_last_contacted`, `crm.capture_website_lead`), and RLS policy lives strictly inside the `crm` schema (`CREATE SCHEMA IF NOT EXISTS crm;`).
+- **Zero Impact on Hearth Schemas & Settings**:
+  - The migration **never overwrites `pgrst.db_schemas`** or runs `NOTIFY pgrst`. Exposing the `crm` schema is done **manually in the Supabase Dashboard** (see steps below), guaranteeing that Hearth's existing exposed schemas are never overridden or disturbed.
+  - Zero Hearth tables (`public.*` or `private.*`) are ever read, altered, or created.
+  - CRM users authenticate via the standard Supabase `authenticated` role. The migration drops the legacy custom `crm_authenticated` role and eliminates any `UPDATE auth.users SET role` mutations.
+- **Strict Owner RLS & Auth Isolation**:
+  - Her login lives safely in the shared `auth.users` table. The CRM maintains an explicit owner registry table (`crm.owners`) mapping `auth.uid()` to active CRM owners with unique slugs (`amberly-plyler`).
+  - `crm.is_crm_owner()` verifies `auth.role() = 'authenticated' AND auth.uid() IS NOT NULL` and checks `EXISTS (SELECT 1 FROM crm.owners WHERE user_id = auth.uid() AND is_active = true)`.
+  - Every CRM table enforces `owner_id UUID NOT NULL REFERENCES crm.owners(user_id) ON DELETE CASCADE DEFAULT auth.uid()`. There are zero shared NULL-owner rows.
+  - Every RLS policy on every CRM table requires `crm.is_crm_owner() AND owner_id = auth.uid()`, preventing any Hearth user or unauthorized user from viewing or modifying CRM records.
+  - **Auth Trigger Safety**: The CRM defines no triggers on `auth.users`. Furthermore, Hearth contains no triggers on `auth.users` that automatically insert rows into Hearth domain tables on signup. If any trigger is added to `auth.users` in the future, it must guard against CRM users by checking `raw_user_meta_data->>'app' = 'crm'` or checking `crm.owners`.
+- **Hardenened Lead Capture RPC (`crm.capture_website_lead`)**:
+  - Dedicated `SET search_path = crm, pg_temp;` preventing search path hijacking.
+  - Validates and length-limits all fields (`full_name` 1..120, `email` <= 254 + regex, `phone` <= 40 + strict 10-digit normalized US phone check, `message` <= 2000).
+  - Dedicated rate-limiting table (`crm.lead_rate_limits`) enforcing max 5 submissions per 15 minutes per IP, email, or phone.
+  - Honeypot parameter `p_honeypot` traps automated spam bots.
+  - Resolves leads to an explicit owner via `p_owner_slug` (`amberly-plyler`) or `p_owner_id` (never arbitrary "earliest owner").
+  - `anon` callers cannot modify tags or overwrite private notes on existing clients—they only append a discrete `inquiry` contact log entry and set `has_unread_lead = true`.
+- **Least-Privilege Function Grants**:
+  - `REVOKE ALL ON ALL FUNCTIONS IN SCHEMA crm FROM PUBLIC, anon, authenticated;`
+  - `GRANT EXECUTE ON FUNCTION crm.capture_website_lead(...) TO anon, authenticated, service_role;`
+  - `GRANT EXECUTE ON FUNCTION crm.is_crm_owner, crm.normalize_us_phone TO authenticated, service_role;`
+  - `GRANT SELECT ON TABLE crm.owners TO authenticated;`
 
-#### Applying the Migration (Owner Review Only):
-1. Copy [`.env.example`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/.env.example) to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Review [`supabase/migrations/20261103000000_amberly_crm.sql`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/supabase/migrations/20261103000000_amberly_crm.sql) and apply it in your Supabase SQL Editor when ready.
-3. After creating Amberly's user account in Supabase Auth, register her as a walled-off CRM owner in the Supabase SQL Editor:
-   ```sql
-   SELECT crm.register_crm_owner('amberlyplyler@judgefite.com');
-   ```
-4. Sign in via the **🔐 Mode** dialog at `/crm` (or `/crm.html?login=1`). All PostgREST and RPC calls automatically send `Accept-Profile: crm` and `Content-Profile: crm`.
+#### Manual Dashboard Configuration Steps:
+1. **Expose Schema in Dashboard**:
+   - Open Supabase Dashboard for project `esptevwgjgfvwdxwesgs` → **Project Settings** → **API**.
+   - Under **PostgREST Settings** → **Exposed schemas**, add `crm` to the comma-separated list alongside Hearth's existing schemas (e.g. `public, crm`).
+   - Save changes.
+2. **Apply Migration File**:
+   - Copy [`.env.example`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/.env.example) to `.env`:
+     ```bash
+     cp .env.example .env
+     ```
+   - Review [`supabase/migrations/20261103000000_amberly_crm.sql`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/supabase/migrations/20261103000000_amberly_crm.sql) and apply it via the Supabase SQL Editor.
+3. **Register Amberly's Account as CRM Owner**:
+   - After Amberly signs up or is created in Supabase Auth, run the following in SQL Editor using her Auth UID or email:
+     ```sql
+     SELECT crm.register_crm_owner('amberlyplyler@judgefite.com', 'amberly-plyler', 'Amberly Plyler');
+     ```
+4. **Sign In to CRM**:
+   - Open `/crm` and sign in via the **🔐 Mode** dialog (`/crm.html?login=1`). Sessions are persisted in `localStorage` with automatic token refresh 60 seconds before expiry. All PostgREST requests send `Accept-Profile: crm` and `Content-Profile: crm`. Offline writes queue locally with automatic retry and merge sync.
 
 ### 3. Feature Guide
 - **Auto-Add & Deduplicate Website Leads**: Submitting the inquiry form on [`/contact.html`](file:///c:/Users/gagee/Downloads/Amberly%20Realty/contact.html) or the inline **Ask Amberly About This Home** form on any listing detail page (`/listings/<slug>/index.html`) automatically creates or merges a lead in the CRM, tagged with the source page/listing and timestamp, deduplicated by normalized email or 10-digit US phone number.
