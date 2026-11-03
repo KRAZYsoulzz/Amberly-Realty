@@ -2,7 +2,7 @@
   "id": "/crm.html",
   "name": "Homeward",
   "short_name": "Homeward",
-  "description": "Mobile-first client CRM, showing tracker, and pipeline board for Amberly Plyler (Century 21 Judge Fite Company, Weatherford, TX).",
+  "description": "Mobile-first client CRM, showing tracker, and pipeline board for real estate agents.",
   "start_url": "/crm.html",
   "scope": "/",
   "display": "standalone",

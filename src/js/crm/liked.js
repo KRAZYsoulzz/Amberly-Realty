@@ -1,7 +1,9 @@
 /**
  * Liked houses: pure helpers (no DOM, no storage) so they are easy to test.
- * A liked house is a home a client loved: one of Amberly's listings, or any typed address.
+ * A liked house is a home a client loved: one of the agent's listings, or any typed address.
  */
+
+import { listingPageUrl } from './profile.js';
 
 const MAX_ADDRESS = 240;
 const MAX_NOTE = 280;
@@ -38,7 +40,7 @@ export function cleanImageUrl(raw) {
   return cleanHttpUrl(text);
 }
 
-/** Hero photo of one of Amberly's synced listings ('' when it has none). */
+/** Hero photo of one of the agent's synced listings ('' when it has none). */
 export function listingHeroUrl(listing) {
   return cleanImageUrl(listing?.photos?.[listing?.heroIndex || 0]?.galleryUrl || listing?.photos?.[0]?.galleryUrl);
 }
@@ -74,7 +76,7 @@ export function normalizeLikedHouseInput(input = {}) {
 
 /**
  * Where an address should link.
- * 1. Amberly's own listing -> her site's listing page.
+ * 1. The agent's own listing -> their site's listing page (profile website, else a same-site path).
  * 2. A saved listing link -> that link.
  * 3. Otherwise a map search for the address.
  * @param {object} house
@@ -82,11 +84,8 @@ export function normalizeLikedHouseInput(input = {}) {
  */
 export function getLikedHouseHref(house) {
   if (house?.listing_slug) {
-    return {
-      href: `/listings/${encodeURIComponent(house.listing_slug)}/`,
-      external: false,
-      kind: 'amberly',
-    };
+    const href = listingPageUrl(house.listing_slug);
+    return { href, external: /^https?:\/\//i.test(href), kind: 'amberly' };
   }
   const saved = cleanHttpUrl(house?.listing_url);
   if (saved) return { href: saved, external: true, kind: 'saved' };

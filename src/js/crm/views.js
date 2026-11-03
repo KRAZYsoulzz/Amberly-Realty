@@ -2,7 +2,8 @@
  * Pure view builders for the CRM. Each returns an HTML string.
  * All free text from storage goes through t() (escape + strip legacy emoji).
  */
-import syncedListings from '../../data/listings.json';
+import { findListing, getListings, listingCredit, listingDisclaimer } from './listings.js';
+import { areaLabel, listingPageUrl, profileFirstName } from './profile.js';
 import {
   ACTIVE_STAGES,
   ACTIVE_STAGE_KEYS,
@@ -17,7 +18,7 @@ import {
   getFriendlyFirstName,
   KEY_DATE_TYPES,
   keyDateOccursOn,
-  PARKER_COUNTY_AREAS,
+  getCrmTimeZone,
   STAGE_MAP,
 } from './models.js';
 import { art, icon } from './icons.js';
@@ -161,7 +162,7 @@ function detailsBlock(clientId, kind, title, bodyHtml) {
 }
 
 function lookingForHtml(client) {
-  const areas = Array.isArray(client.areas) && client.areas.length ? client.areas.join(', ') : 'Parker County';
+  const areas = Array.isArray(client.areas) && client.areas.length ? client.areas.join(', ') : areaLabel() || 'Any area';
   const bedsBaths = [
     client.min_beds ? `${client.min_beds}+ bd` : null,
     client.min_baths ? `${client.min_baths}+ ba` : null,
@@ -331,7 +332,7 @@ function renderKeyDateRow({ client, kd, status, more }) {
 
 function greetingWord() {
   const hour = Number(
-    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false }).format(
+    new Intl.DateTimeFormat('en-US', { timeZone: getCrmTimeZone(), hour: 'numeric', hour12: false }).format(
       new Date(),
     ),
   );
@@ -366,7 +367,7 @@ export function renderTodayView(state, todayStr) {
   return `
     <section class="crm-hero" aria-label="Today">
       <div class="crm-hero-copy">
-        <h1 class="crm-h1">Good <em>${greetingWord()}</em>, Amberly</h1>
+        <h1 class="crm-h1">Good <em>${greetingWord()}</em>${profileFirstName() ? `, ${escapeHtml(profileFirstName())}` : ''}</h1>
         <p class="crm-hero-sub">${escapeHtml(todaySummary(b))}</p>
       </div>
       <div class="crm-hero-art">${art('hero-house', 150)}</div>
@@ -394,7 +395,7 @@ export function renderTodayView(state, todayStr) {
                     const c = state.clients.find((x) => x.id === sh.client_id);
                     return `<li class="crm-tour-row">
                       <div class="crm-tour-main">
-                        ${sh.listing_slug ? `<a class="crm-addr-link" href="/listings/${escapeHtml(sh.listing_slug)}/">${t(sh.property_address)}</a>` : `<span class="crm-addr-text">${t(sh.property_address)}</span>`}
+                        ${sh.listing_slug ? `<a class="crm-addr-link" href="${escapeHtml(listingPageUrl(sh.listing_slug))}">${t(sh.property_address)}</a>` : `<span class="crm-addr-text">${t(sh.property_address)}</span>`}
                         <span class="crm-muted">${escapeHtml(formatDateReadable(sh.showing_date))}${c ? ` · ${t(getFriendlyFirstName(c.full_name))}` : ''}</span>
                       </div>
                       ${hearts(sh.rating)}
@@ -435,7 +436,7 @@ function renderKanbanCard(client, todayStr, state) {
       ${client.has_unread_lead ? badge('New', 'teal-solid') : ''}
     </div>
     <p class="crm-card-line">${t(everContacted ? follow.lastContactedLabel : 'Not contacted yet')}</p>
-    <p class="crm-card-line crm-muted">${t((client.areas || []).slice(0, 2).join(', ') || 'Parker County')} · ${t(priceText)}</p>
+    <p class="crm-card-line crm-muted">${t((client.areas || []).slice(0, 2).join(', ') || areaLabel() || 'Any area')} · ${t(priceText)}</p>
     ${client.stage === 'closed' && client.purchased_address ? `<p class="crm-card-line crm-bought-line">${icon('today', 16)}${purchasedLink(client)}</p>` : ''}
     ${stageSelect(client, `kanban-stage-${client.id}`)}
     <div class="crm-actions crm-actions-stack">
@@ -617,23 +618,25 @@ export function renderShowingCard(sh, state, todayStr) {
   const client = state.clients.find((c) => c.id === sh.client_id);
   const priceStr = sh.property_price ? formatCurrency(sh.property_price) : '';
   const instructions = sh.showing_instructions;
+  const credit = listingCredit(findListing(sh.listing_id) || findListing(sh.listing_slug));
   return `<article class="crm-card crm-showing">
     ${houseThumb(sh.property_thumb_url, 'crm-showing-thumb')}
     <div class="crm-showing-body">
       <div class="crm-card-title-row">
-        ${sh.listing_slug ? `<a class="crm-addr-link crm-addr-strong" href="/listings/${escapeHtml(sh.listing_slug)}/">${t(sh.property_address)}</a>` : sh.property_listing_url ? `<a class="crm-addr-link crm-addr-strong" href="${escapeHtml(sh.property_listing_url)}" target="_blank" rel="noopener noreferrer">${t(sh.property_address)}</a>` : `<strong class="crm-addr-text">${t(sh.property_address)}</strong>`}
+        ${sh.listing_slug ? `<a class="crm-addr-link crm-addr-strong" href="${escapeHtml(listingPageUrl(sh.listing_slug))}">${t(sh.property_address)}</a>` : sh.property_listing_url ? `<a class="crm-addr-link crm-addr-strong" href="${escapeHtml(sh.property_listing_url)}" target="_blank" rel="noopener noreferrer">${t(sh.property_address)}</a>` : `<strong class="crm-addr-text">${t(sh.property_address)}</strong>`}
         ${hearts(sh.rating)}
       </div>
       <div class="crm-badges">
-        ${sh.is_amberly_listing ? badge("Amberly's listing", 'teal') : badge('Other listing', 'neutral')}
+        ${sh.is_amberly_listing ? badge('My listing', 'teal') : badge('Other listing', 'neutral')}
         ${badge(sh.interest_level || 'Loved it', 'honey')}
       </div>
-      <p class="crm-card-line crm-muted">${t(sh.property_city || 'Parker County, TX')}${priceStr ? ` · ${escapeHtml(priceStr)}` : ''}${sh.mls_number ? ` · MLS# ${t(sh.mls_number)}` : ''}</p>
+      <p class="crm-card-line crm-muted">${t(sh.property_city || areaLabel() || '')}${priceStr ? ` · ${escapeHtml(priceStr)}` : ''}${sh.mls_number ? ` · MLS# ${t(sh.mls_number)}` : ''}</p>
       ${
         client
           ? `<p class="crm-card-line">With <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button> <span class="crm-muted">· ${escapeHtml(formatDateReadable(sh.showing_date))}</span></p>`
           : ''
       }
+      ${credit ? `<p class="crm-hint crm-credit">${t(credit)}</p>` : ''}
       ${instructions ? `<p class="crm-callout">${icon('pin', 18)}<span>${t(instructions)}</span></p>` : ''}
       ${sh.feedback ? `<p class="crm-quote">${t(sh.feedback)}</p>` : ''}
       <div class="crm-actions-row crm-actions-fill">
@@ -662,9 +665,9 @@ export function renderShowingsView(state, todayStr) {
         }
       </section>
       <section aria-labelledby="listings-h">
-        ${sectionHead('listings', 'Your listings', syncedListings.length)}
+        ${sectionHead('listings', 'Your listings', getListings().length)}
         <div class="crm-card-grid">
-          ${syncedListings
+          ${getListings()
             .map((l) => {
               const instructions = extractShowingInstructions(l);
               const tourCount = state.showings.filter(
@@ -675,8 +678,9 @@ export function renderShowingsView(state, todayStr) {
               return `<article class="crm-card crm-showing">
                 ${houseThumb(heroUrl, 'crm-showing-thumb')}
                 <div class="crm-showing-body">
-                  <a class="crm-addr-link crm-addr-strong" href="/listings/${escapeHtml(l.slug)}/">${t(l.address)}</a>
-                  <p class="crm-card-line"><strong class="crm-price">${t(l.priceFormatted)}</strong> <span class="crm-muted">· ${t(l.city)}, TX · MLS# ${t(l.mlsNumber)}</span></p>
+                  <a class="crm-addr-link crm-addr-strong" href="${escapeHtml(listingPageUrl(l.slug, l))}">${t(l.address)}</a>
+                  <p class="crm-card-line"><strong class="crm-price">${t(l.priceFormatted)}</strong> <span class="crm-muted">· ${t(l.city)}${l.state ? `, ${escapeHtml(l.state)}` : ''} · MLS# ${t(l.mlsNumber)}</span></p>
+                  ${listingCredit(l) ? `<p class="crm-hint crm-credit">${t(listingCredit(l))}</p>` : ''}
                   ${instructions ? `<p class="crm-callout">${icon('pin', 18)}<span>${t(instructions)}</span></p>` : ''}
                   <div class="crm-actions-row crm-actions-fill">
                     ${btn(`Log tour (${tourCount})`, `data-open-new-showing="" data-preselect-listing="${escapeHtml(String(l.id))}"`, { variant: 'soft', ico: 'showings' })}
@@ -686,8 +690,16 @@ export function renderShowingsView(state, todayStr) {
             })
             .join('')}
         </div>
+        ${listingDisclaimerBlock(getListings())}
       </section>
     </div>`;
+}
+
+/** MLS disclaimer(s) for the listings on screen (each distinct text once). */
+function listingDisclaimerBlock(list) {
+  const texts = Array.from(new Set(list.map((l) => listingDisclaimer(l)).filter(Boolean)));
+  if (!texts.length) return '';
+  return `<div class="crm-disclaimer crm-hint" data-listing-disclaimer="">${texts.map((x) => `<p>${t(x)}</p>`).join('')}</div>`;
 }
 
 /* ---------- Key dates ---------- */
@@ -863,7 +875,7 @@ function profileOverview(client, state) {
         <div><dt>Phone</dt><dd>${t(formatPhoneDisplay(client.phone))}</dd></div>
         <div><dt>Email</dt><dd>${t(client.email || 'Not set')}</dd></div>
         <div><dt>Role</dt><dd>${t(client.client_role)} · prefers ${t(client.preferred_contact)}</dd></div>
-        <div><dt>Areas</dt><dd>${t((client.areas || []).join(', ') || 'Parker County')}</dd></div>
+        <div><dt>Areas</dt><dd>${t((client.areas || []).join(', ') || areaLabel() || 'Any area')}</dd></div>
         <div><dt>Budget</dt><dd>${t(formatPriceRange(client.min_price, client.max_price))}</dd></div>
         <div><dt>Home</dt><dd>${t(client.home_type || 'Single Family')} · ${client.min_beds || 'Any'} bd / ${client.min_baths || 'Any'} ba</dd></div>
         <div><dt>Must-haves</dt><dd>${t((client.must_haves || []).join(' · ') || 'None yet')}</dd></div>
@@ -1006,7 +1018,8 @@ function profileLogs(client, logs) {
 
 export function renderLikedCard(h) {
   const link = getLikedHouseHref(h);
-  const kindLabel = link.kind === 'amberly' ? "Amberly's listing" : link.kind === 'saved' ? 'Saved link' : 'Map';
+  const likedCredit = h.listing_slug ? listingCredit(findListing(h.listing_id) || findListing(h.listing_slug)) : '';
+  const kindLabel = link.kind === 'amberly' ? 'My listing' : link.kind === 'saved' ? 'Saved link' : 'Map';
   return `<article class="crm-card crm-card-flat crm-liked" data-liked-id="${escapeHtml(h.id)}">
     <div class="crm-liked-row">
       ${houseThumb(h.thumbnail_url, 'crm-thumb')}
@@ -1016,6 +1029,7 @@ export function renderLikedCard(h) {
           ${badge(kindLabel, link.kind === 'amberly' ? 'teal' : 'neutral')}
         </div>
         <p class="crm-card-line crm-muted">${h.city ? t(h.city) : ''}${h.city && h.price ? ' · ' : ''}${h.price ? escapeHtml(formatCurrency(h.price)) : ''}</p>
+        ${likedCredit ? `<p class="crm-hint crm-credit">${t(likedCredit)}</p>` : ''}
         ${h.note ? `<p class="crm-quote">${t(h.note)}</p>` : ''}
       </div>
     </div>
@@ -1122,4 +1136,3 @@ export function renderProfileHtml(state, todayStr) {
     <div class="crm-dialog-body">${body}</div>`;
 }
 
-export { PARKER_COUNTY_AREAS };

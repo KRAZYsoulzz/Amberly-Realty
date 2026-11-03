@@ -23,12 +23,15 @@ import {
   CRM_SUPABASE_SCHEMA,
   generateUuid,
   getTodayDateString,
+  setCrmTimeZone,
   normalizeEmail,
   normalizePhone,
   ACTIVE_STAGE_KEYS,
   STAGE_DEFAULT_INTERVALS,
 } from './models.js';
 import { normalizeLikedHouseInput } from './liked.js';
+import { defaultArea, getProfile, profileTimeZone, REGISTER_ERRORS, resetProfile, setProfile, toRegisterSelfArgs } from './profile.js';
+import { OWN_LISTINGS_PATH, setListings } from './listings.js';
 import {
   AVATAR_BUCKET,
   avatarPath,
@@ -40,6 +43,7 @@ import {
 import { buildDemoSeedState } from './seed-data.js';
 
 export const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
+const LOCAL_OWNER_KEY = 'homeward_local_owner_v1';
 
 /**
  * Recalculate `last_contacted_at` for a client from outbound/interactive contact logs (`channel !== 'inquiry'`).
@@ -174,7 +178,7 @@ function mergeTableRecords(localItems, remoteItems, tableName, dirtyOps, sortFie
 }
 
 /**
- * Create the Amberly CRM reactive store instance.
+ * Create the Homeward CRM reactive store instance.
  */
 export function createCrmStore() {
   const supabaseUrl =
@@ -657,6 +661,8 @@ export function createCrmStore() {
       const likedPromise = crmRestFetch('liked_houses?select=*&order=created_at.desc').catch(
         () => null,
       );
+      // The agent's synced listings (crm.listings). Missing table or no rows: getListings() falls back.
+      const listingsPromise = crmRestFetch(OWN_LISTINGS_PATH).catch(() => null);
       const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
         await Promise.all([
           crmRestFetch('clients?select=*&order=created_at.desc'),
@@ -666,6 +672,8 @@ export function createCrmStore() {
           crmRestFetch('showings?select=*&order=showing_date.desc'),
         ]);
 
+      const remoteListings = await listingsPromise;
+      if (Array.isArray(remoteListings)) setListings(remoteListings);
       const remoteLiked = await likedPromise;
       const mergedLiked = Array.isArray(remoteLiked)
         ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
@@ -752,7 +760,7 @@ export function createCrmStore() {
       state.authUser = savedSession;
       state.mode = 'supabase';
       scheduleTokenRefresh();
-      syncFromSupabase();
+      loadAgentProfile().finally(() => syncFromSupabase());
     }
 
     // Listen for cross-tab website lead captures
@@ -778,8 +786,6 @@ export function createCrmStore() {
     notify();
     return state;
   }
-
-  const NOT_OWNER_MESSAGE = "This email isn't on the owner list.";
 
   function authError(message, code) {
     const err = new Error(message);
@@ -809,12 +815,85 @@ export function createCrmStore() {
     }
   }
 
-  /** Turn a Supabase session into the signed-in state, but only for people on the owner list. */
+  /** A signed-in workspace with nothing in it yet (no demo banner, nothing queued to sync). */
+  function emptyWorkspace() {
+    state = {
+      ...state,
+      demo_seeded: true,
+      demo_wiped: true,
+      demo_banner_dismissed: true,
+      dirtyOps: [],
+      clients: [],
+      notes: [],
+      contact_logs: [],
+      key_dates: [],
+      showings: [],
+      liked_houses: [],
+    };
+    persistLocal();
+  }
+
+  /** Local data belongs to one agent. If a different agent signs in on this device, start from a clean demo. */
+  function claimLocalData(userId) {
+    if (!userId) return;
+    try {
+      const prev = window.localStorage.getItem(LOCAL_OWNER_KEY);
+      if (prev && prev !== userId) {
+        emptyWorkspace(); // another agent's data is never shown here
+      }
+      window.localStorage.setItem(LOCAL_OWNER_KEY, userId);
+    } catch {
+      /* storage unavailable: nothing to protect */
+    }
+  }
+
+  /**
+   * Load the signed-in agent's name, brokerage, site, areas and slug (crm.owners + crm.agent_profiles).
+   * Works before the profile migration too: the owner row alone gives a slug and a name.
+   */
+  async function loadAgentProfile() {
+    const token = state.authUser?.access_token;
+    const uid = state.authUser?.id;
+    if (!token || !uid || !supabaseUrl || !supabaseAnonKey) return null;
+    const headers = { apikey: supabaseAnonKey, Authorization: `Bearer ${token}`, 'Accept-Profile': CRM_SUPABASE_SCHEMA };
+    const first = async (path) => {
+      try {
+        const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, { headers });
+        if (!res.ok) return null;
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows[0] || null : null;
+      } catch {
+        return null;
+      }
+    };
+    const [ownerRow, profileRow] = await Promise.all([
+      first(`owners?select=slug,display_name&user_id=eq.${encodeURIComponent(uid)}`),
+      first(`agent_profiles?select=*&owner_id=eq.${encodeURIComponent(uid)}`),
+    ]);
+    if (!ownerRow && !profileRow) return null;
+    const next = setProfile({ ...(ownerRow || {}), ...(profileRow || {}), slug: ownerRow?.slug || profileRow?.slug || '' });
+    setCrmTimeZone(profileTimeZone(next));
+    notify();
+    return next;
+  }
+
+  /** Turn a Supabase session into the signed-in state. People without an agent profile yet go to onboarding. */
   async function establishSession(session, fallbackEmail = '') {
     const user = session.user || {};
     if (user.id) {
       const isOwner = await lookupOwner(session.access_token, user.id);
-      if (isOwner === false) throw authError(NOT_OWNER_MESSAGE, 'not_owner');
+      if (isOwner === false) {
+        // Signed in with Supabase but not an agent yet: keep the session in memory only and ask for a profile.
+        linkSession = {
+          access_token: session.access_token,
+          refresh_token: session.refresh_token || null,
+          expires_in: Number(session.expires_in) || 3600,
+          user,
+          type: 'signup',
+        };
+        throw authError('Finish setting up your agent profile.', 'needs_profile');
+      }
+      claimLocalData(user.id);
     }
     const expiresAtMs = session.expires_at
       ? Number(session.expires_at) * 1000
@@ -831,6 +910,7 @@ export function createCrmStore() {
     state.loading = false;
     persistSession(state.authUser);
     scheduleTokenRefresh();
+    await loadAgentProfile();
     await syncFromSupabase();
     return { signedIn: true, user: state.authUser };
   }
@@ -935,16 +1015,11 @@ export function createCrmStore() {
     return { email: user.email || '', type };
   }
 
-  /** Save the new password (if given) and sign in. Not-on-the-list accounts are turned away. */
+  /** Save the new password (if given) and sign in. Accounts without a profile go on to onboarding (needs_profile). */
   async function finishLinkSession({ password = '' } = {}) {
     requireSupabase();
     if (!linkSession) throw authError('That link has expired. Ask for a new one.', 'link_expired');
     const link = linkSession;
-    // Turn people away before touching their password.
-    if (link.user?.id && (await lookupOwner(link.access_token, link.user.id)) === false) {
-      linkSession = null;
-      throw authError(NOT_OWNER_MESSAGE, 'not_owner');
-    }
     if (password) {
       const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
         method: 'PUT',
@@ -971,7 +1046,7 @@ export function createCrmStore() {
       linkSession = null;
       return result;
     } catch (err) {
-      if (err.code === 'not_owner') linkSession = null;
+      // needs_profile keeps the link session so the onboarding form can finish the sign-up.
       throw err;
     }
   }
@@ -980,12 +1055,153 @@ export function createCrmStore() {
     linkSession = null;
   }
 
+  /** The signed-in-but-not-yet-registered account waiting for onboarding, or null. */
+  function getPendingSignup() {
+    return linkSession?.access_token ? { email: linkSession.user?.email || '' } : null;
+  }
+
+  /**
+   * Create an account. With a password: email + password (Supabase may ask them to confirm the email first).
+   * Without one: a magic link that creates the account. Either way, onboarding (registerSelf) comes next.
+   */
+  async function signUpWithSupabase({ email, password = '' }) {
+    requireSupabase();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new Error('Enter a valid email.');
+    const pw = String(password || '');
+    if (pw && pw.length < 8) throw new Error('Use at least 8 characters.');
+    const redirect = typeof window !== 'undefined' ? `?redirect_to=${encodeURIComponent(`${window.location.origin}/crm`)}` : '';
+    const headers = { apikey: supabaseAnonKey, 'Content-Type': 'application/json' };
+    const failure = async (res) => {
+      if (res.status === 429) return new Error('Too many tries. Wait a minute and try again.');
+      const body = await res.json().catch(() => ({}));
+      const msg = String(body.msg || body.error_description || body.message || '');
+      if (/weak|short|least|characters/i.test(msg)) return new Error('Use at least 8 characters.');
+      if (/signups? (not allowed|are disabled)|disabled/i.test(msg)) return authError('Sign-up is closed right now.', 'signup_disabled');
+      return new Error("Couldn't create the account. Try again.");
+    };
+    if (!pw) {
+      const res = await fetch(`${supabaseUrl}/auth/v1/otp${redirect}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ email: cleanEmail, create_user: true }),
+      });
+      if (!res.ok) throw await failure(res);
+      return { checkEmail: true, email: cleanEmail };
+    }
+    const res = await fetch(`${supabaseUrl}/auth/v1/signup${redirect}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: cleanEmail, password: pw }),
+    });
+    if (!res.ok) throw await failure(res);
+    const data = await res.json().catch(() => ({}));
+    // Same answer whether or not the email already has an account: no session means "check your email".
+    if (data?.access_token) return await establishSession(data, cleanEmail);
+    return { checkEmail: true, email: cleanEmail };
+  }
+
+  /**
+   * Finish sign-up: create this account's agent profile (crm.register_self). Needs the session kept by
+   * establishSession (needs_profile). On success the agent is signed in with an empty, private workspace.
+   * @param {object} value cleaned form value from validateProfileInput
+   */
+  async function registerSelf(value) {
+    requireSupabase();
+    const link = linkSession;
+    if (!link?.access_token) throw authError('That session ended. Sign in again to finish setup.', 'link_expired');
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/register_self`, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${link.access_token}`,
+        'Content-Type': 'application/json',
+        'Content-Profile': CRM_SUPABASE_SCHEMA,
+        'Accept-Profile': CRM_SUPABASE_SCHEMA,
+      },
+      body: JSON.stringify(toRegisterSelfArgs(value)),
+    });
+    if (res.status === 404) throw authError("Sign-up isn't open yet.", 'not_available');
+    if (res.status === 401 || res.status === 403) throw authError('That session ended. Sign in again to finish setup.', 'link_expired');
+    if (!res.ok) throw new Error("Couldn't finish setup. Try again.");
+    const out = await res.json().catch(() => null);
+    if (!out?.ok) throw authError(REGISTER_ERRORS[out?.error] || "Couldn't finish setup. Try again.", out?.error || 'register_failed');
+    const result = await establishSession(
+      { access_token: link.access_token, refresh_token: link.refresh_token, expires_in: link.expires_in, user: link.user },
+      link.user?.email || '',
+    );
+    linkSession = null;
+    // A new workspace starts empty: drop the fake demo records but keep anything they added themselves.
+    state = {
+      ...state,
+      demo_wiped: true,
+      demo_banner_dismissed: true,
+      clients: state.clients.filter((c) => !c.is_demo),
+      notes: state.notes.filter((n) => !n.is_demo),
+      contact_logs: state.contact_logs.filter((l) => !l.is_demo),
+      key_dates: state.key_dates.filter((k) => !k.is_demo),
+      showings: state.showings.filter((s) => !s.is_demo),
+      liked_houses: state.liked_houses.filter((h) => !h.is_demo),
+      syncStatus: 'Synced \u00b7 crm schema',
+    };
+    persistLocal();
+    notify();
+    return result;
+  }
+
+  /** Save edits to the signed-in agent's own profile (the slug never changes here). */
+  async function saveProfile(value) {
+    if (!state.authUser?.id) throw authError('Sign in first.', 'not_signed_in');
+    const orNull = (v) => (v === '' || v === undefined ? null : v);
+    const body = {
+      display_name: value.display_name,
+      brokerage: orNull(value.brokerage),
+      phone: orNull(value.phone),
+      public_email: orNull(value.public_email),
+      website_url: orNull(value.website_url),
+      listing_source_url: orNull(value.listing_source_url),
+      area_label: orNull(value.area_label),
+      service_areas: value.service_areas || [],
+      brand: value.brand || {},
+    };
+    const rows = await crmRestFetch(`agent_profiles?owner_id=eq.${encodeURIComponent(state.authUser.id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(body),
+    });
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error("Couldn't save your profile.");
+    const next = setProfile({ ...rows[0], slug: getProfile().slug });
+    setCrmTimeZone(profileTimeZone(next));
+    notify();
+    return next;
+  }
+
   function signOut() {
     if (refreshTimer) {
       clearTimeout(refreshTimer);
       refreshTimer = null;
     }
     persistSession(null);
+    resetProfile();
+    setListings(null);
+    linkSession = null;
+    // Shared devices: a signed-out device shows the generic demo, not the last agent's clients (unless changes are still waiting to sync).
+    if (state.mode === 'supabase' && !(state.dirtyOps || []).length) {
+      const seed = buildDemoSeedState(getTodayDateString());
+      state = {
+        ...state,
+        demo_seeded: true,
+        demo_wiped: false,
+        demo_banner_dismissed: false,
+        clients: seed.clients,
+        notes: seed.notes,
+        contact_logs: seed.contact_logs,
+        key_dates: seed.key_dates,
+        showings: seed.showings,
+        liked_houses: seed.liked_houses,
+      };
+      persistLocal();
+    }
     state.authUser = null;
     state.mode = 'demo';
     state.syncStatus = 'Demo Mode · Saved locally';
@@ -1074,7 +1290,7 @@ export function createCrmStore() {
       areas:
         clientInput?.areas !== undefined
           ? parseArray(clientInput.areas)
-          : (existing?.areas ?? ['Weatherford']),
+          : (existing?.areas ?? (defaultArea() ? [defaultArea()] : [])),
       must_haves:
         clientInput?.must_haves !== undefined
           ? parseArray(clientInput.must_haves)
@@ -1499,7 +1715,7 @@ export function createCrmStore() {
       listing_slug: showingInput?.listing_slug || null,
       mls_number: showingInput?.mls_number || null,
       property_address: address,
-      property_city: String(showingInput?.property_city || 'Weatherford, TX').trim(),
+      property_city: String(showingInput?.property_city || '').trim(),
       property_price:
         showingInput?.property_price !== undefined && showingInput?.property_price !== ''
           ? Number(showingInput.property_price)
@@ -1966,6 +2182,11 @@ export function createCrmStore() {
     beginLinkSession,
     finishLinkSession,
     cancelLinkSession,
+    getPendingSignup,
+    signUpWithSupabase,
+    registerSelf,
+    saveProfile,
+    loadAgentProfile,
     refreshSupabaseSession,
     syncFromSupabase,
     retryPendingWrites,

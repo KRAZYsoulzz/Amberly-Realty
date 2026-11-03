@@ -2,7 +2,8 @@
  * Dialog builders (native <dialog>): confirm, archive, contact chooser, more sheet,
  * client form, showing form, key date form, liked house form, auth gate.
  */
-import syncedListings from '../../data/listings.json';
+import { findListing, getListings, listingCredit } from './listings.js';
+import { areaLabel, defaultArea, getProfile, getServiceAreas, slugify } from './profile.js';
 import {
   ACTIVE_STAGES,
   escapeHtml,
@@ -10,7 +11,6 @@ import {
   getTodayDateString,
   HOME_TYPES,
   KEY_DATE_TYPES,
-  PARKER_COUNTY_AREAS,
   STAGE_DEFAULT_INTERVALS,
 } from './models.js';
 import { icon } from './icons.js';
@@ -145,7 +145,10 @@ export function openMoreSheet(clientId) {
 export function openClientFormModal(clientId = null) {
   const state = ctx.store.getState();
   const existing = clientId ? state.clients.find((c) => c.id === clientId) : null;
-  const selectedAreas = new Set(existing?.areas || ['Weatherford']);
+  const selectedAreas = new Set(existing?.areas || (defaultArea() ? [defaultArea()] : []));
+  const knownAreas = Array.from(
+    new Set([...getServiceAreas(), ...state.clients.flatMap((c) => (Array.isArray(c.areas) ? c.areas : [])), ...selectedAreas]),
+  );
   const defaultInterval =
     existing?.check_in_interval_days || STAGE_DEFAULT_INTERVALS[existing?.stage || 'lead'] || 14;
   const archived = existing?.stage === 'lost_archived';
@@ -232,8 +235,10 @@ export function openClientFormModal(clientId = null) {
         <fieldset class="crm-fieldset">
           <legend class="crm-label">Areas</legend>
           <div class="crm-area-chips" id="cf-area-chips">
-            ${PARKER_COUNTY_AREAS.map((area) => `<button type="button" class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}" aria-pressed="${selectedAreas.has(area)}" data-toggle-area="${escapeHtml(area)}">${escapeHtml(area)}</button>`).join('')}
+            ${knownAreas.map((area) => `<button type="button" class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}" aria-pressed="${selectedAreas.has(area)}" data-toggle-area="${escapeHtml(area)}">${escapeHtml(area)}</button>`).join('')}
           </div>
+          <label class="crm-label" for="cf-area-add">Add areas (comma separated)</label>
+          <input type="text" id="cf-area-add" name="area_add" class="crm-input" maxlength="120" placeholder="${escapeHtml(areaLabel() || 'Downtown, Lakeside')}" autocomplete="off">
         </fieldset>
         <div>
           <label class="crm-label" for="cf-must-haves">Must-haves (comma separated)</label>
@@ -268,7 +273,7 @@ export function openShowingFormModal(preselectedClientId = '', preselectedListin
   const state = ctx.store.getState();
   const todayStr = getTodayDateString();
   const defaultListing =
-    syncedListings.find((l) => String(l.id) === String(preselectedListingId)) || syncedListings[0];
+    getListings().find((l) => String(l.id) === String(preselectedListingId)) || getListings()[0];
   const clients = state.clients.filter((c) => c.stage !== 'lost_archived');
 
   const container = show(
@@ -291,18 +296,19 @@ export function openShowingFormModal(preselectedClientId = '', preselectedListin
         <div>
           <label class="crm-label" for="sf-listing-source">Home</label>
           <select id="sf-listing-source" name="listing_source" class="crm-select">
-            ${syncedListings.map((l) => `<option value="${escapeHtml(String(l.id))}"${String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
-            <option value="custom">Other address</option>
+            ${getListings().map((l) => `<option value="${escapeHtml(String(l.id))}"${String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
+            <option value="custom"${defaultListing ? '' : ' selected'}>Other address</option>
           </select>
+          <p class="crm-hint crm-credit" id="sf-listing-credit">${t(listingCredit(defaultListing))}</p>
         </div>
-        <div id="sf-custom-address-fields" class="crm-form-grid-2" hidden>
+        <div id="sf-custom-address-fields" class="crm-form-grid-2"${defaultListing ? ' hidden' : ''}>
           <div>
             <label class="crm-label" for="sf-custom-addr">Street address *</label>
             <input type="text" id="sf-custom-addr" class="crm-input" placeholder="412 Oak Ridge Rd">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-city">City</label>
-            <input type="text" id="sf-custom-city" class="crm-input" value="Aledo, TX">
+            <input type="text" id="sf-custom-city" class="crm-input" value="" placeholder="City, ST">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-price">Price ($)</label>
@@ -349,8 +355,10 @@ export function openShowingFormModal(preselectedClientId = '', preselectedListin
   const sourceSelect = container?.querySelector('#sf-listing-source');
   const customWrap = container?.querySelector('#sf-custom-address-fields');
   if (sourceSelect && customWrap) {
+    const creditEl = container.querySelector('#sf-listing-credit');
     sourceSelect.addEventListener('change', () => {
       customWrap.hidden = sourceSelect.value !== 'custom';
+      if (creditEl) creditEl.textContent = listingCredit(findListing(sourceSelect.value));
     });
   }
 }
@@ -429,7 +437,7 @@ export function openLikedFormModal(clientId, houseId = null) {
   const existing = houseId ? state.liked_houses.find((h) => h.id === houseId) : null;
   const pickedId =
     existing && existing.listing_slug
-      ? String(syncedListings.find((l) => l.slug === existing.listing_slug)?.id || 'other')
+      ? String(getListings().find((l) => l.slug === existing.listing_slug)?.id || 'other')
       : 'other';
   const container = show(
     'liked-form-dialog',
@@ -443,8 +451,9 @@ export function openLikedFormModal(clientId, houseId = null) {
           <label class="crm-label" for="lf-listing">Pick a listing</label>
           <select id="lf-listing" name="listing" class="crm-select">
             <option value="other"${pickedId === 'other' ? ' selected' : ''}>Other address</option>
-            ${syncedListings.map((l) => `<option value="${escapeHtml(String(l.id))}"${pickedId === String(l.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
+            ${getListings().map((l) => `<option value="${escapeHtml(String(l.id))}"${pickedId === String(l.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
           </select>
+          <p class="crm-hint crm-credit" id="lf-listing-credit">${t(listingCredit(findListing(pickedId)))}</p>
         </div>
         <div>
           <label class="crm-label" for="lf-address">Address *</label>
@@ -478,8 +487,10 @@ export function openLikedFormModal(clientId, houseId = null) {
     if (photo) photo.value = '';
   });
   if (select && addr) {
+    const lfCredit = container.querySelector('#lf-listing-credit');
     select.addEventListener('change', () => {
-      const listing = syncedListings.find((l) => String(l.id) === select.value);
+      const listing = getListings().find((l) => String(l.id) === select.value);
+      if (lfCredit) lfCredit.textContent = listingCredit(listing);
       if (listing) {
         addr.value = `${listing.address}, ${listing.city}, ${listing.state}`;
         if (link) link.value = '';
@@ -493,7 +504,7 @@ export function openLikedFormModal(clientId, houseId = null) {
 export function readLikedForm(formEl) {
   const fd = new FormData(formEl);
   const pick = String(fd.get('listing') || 'other');
-  const listing = pick !== 'other' ? syncedListings.find((l) => String(l.id) === pick) : null;
+  const listing = pick !== 'other' ? getListings().find((l) => String(l.id) === pick) : null;
   const input = {
     address: fd.get('address'),
     listing_url: listing ? '' : fd.get('listing_url'),
@@ -543,7 +554,7 @@ export function openPurchasedHomeModal(clientId, { prompt = false } = {}) {
                 ? `<optgroup label="Liked homes">${liked.map((h) => `<option value="liked:${escapeHtml(h.id)}">${t(h.address)}</option>`).join('')}</optgroup>`
                 : ''
             }
-            <optgroup label="Amberly listings">${syncedListings.map((l) => `<option value="listing:${escapeHtml(String(l.id))}">${t(l.address)}</option>`).join('')}</optgroup>
+            <optgroup label="My listings">${getListings().map((l) => `<option value="listing:${escapeHtml(String(l.id))}">${t(l.address)}</option>`).join('')}</optgroup>
           </select>
         </div>
         <div>
@@ -598,7 +609,7 @@ export function openPurchasedHomeModal(clientId, { prompt = false } = {}) {
   pick.addEventListener('change', () => {
     const [kind, id] = pick.value.split(':');
     if (kind === 'listing') {
-      const l = syncedListings.find((x) => String(x.id) === id);
+      const l = getListings().find((x) => String(x.id) === id);
       if (l) fillFrom({ address: `${l.address}, ${l.city}, ${l.state}`, slug: l.slug, city: `${l.city}, ${l.state}`, price: l.price, thumb: listingHeroUrl(l) });
     } else if (kind === 'liked') {
       const h = liked.find((x) => x.id === id);
@@ -639,6 +650,7 @@ export function openAuthGateModal() {
         state.authUser
           ? `<div class="crm-actions-row">
               <button type="button" id="btn-auth-sync-now" class="crm-btn crm-btn-primary"><span>Sync</span></button>
+              <button type="button" id="btn-edit-profile" class="crm-btn crm-btn-outline"><span>Edit profile</span></button>
               <button type="button" id="btn-auth-signout" class="crm-btn crm-btn-danger"><span>Sign out</span></button>
             </div>`
           : `<form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel crm-signin" novalidate>
@@ -657,6 +669,9 @@ export function openAuthGateModal() {
               <div class="crm-signin-links">
                 <button type="button" id="btn-auth-forgot" class="crm-btn crm-btn-ghost"><span>Forgot password?</span></button>
                 <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="auth-gate-dialog"><span>Use demo mode</span></button>
+              </div>
+              <div class="crm-signin-links">
+                <button type="button" id="btn-open-signup" class="crm-btn crm-btn-soft crm-btn-block" data-open-signup="1"><span>New here? Create an agent account</span></button>
               </div>
             </form>`
       }
@@ -694,18 +709,12 @@ export function readPurchasedForm(formEl) {
 
 /**
  * Screen shown when someone opens an invite or reset link.
- * state: 'set' (new password form), 'notowner', 'expired'.
+ * state: 'set' (new password form) or 'expired'.
  */
 export function openSetPasswordModal({ view = 'set', email = '', type = 'recovery', error = '' } = {}) {
   const invite = type === 'invite';
   let body;
-  if (view === 'notowner') {
-    body = `<div class="crm-signin">
-      <div class="crm-form-error is-block" role="alert">This email isn't on the owner list.</div>
-      <p class="crm-muted">${email ? `${escapeHtml(email)} can't use this CRM.` : "This account can't use this CRM."} You are signed out.</p>
-      <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-close-dialog="set-password-dialog"><span>OK</span></button>
-    </div>`;
-  } else if (view === 'expired') {
+  if (view === 'expired') {
     body = `<div class="crm-signin">
       <div class="crm-form-error is-block" role="alert">${escapeHtml(error || 'That link has expired. Ask for a new one.')}</div>
       <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-open-signin="1"><span>Back to sign in</span></button>
@@ -736,7 +745,7 @@ export function openSetPasswordModal({ view = 'set', email = '', type = 'recover
         ${brandMark(36)}
         <div>
           <h2 id="set-password-dialog-title" class="crm-dialog-title">${
-            view === 'set' ? (invite ? 'Welcome to Homeward' : 'Reset password') : view === 'notowner' ? 'Not allowed' : 'Link problem'
+            view === 'set' ? (invite ? 'Welcome to Homeward' : 'Reset password') : 'Link problem'
           }</h2>
           <div class="crm-muted crm-small">${view === 'set' ? (invite ? 'Pick a password to finish.' : 'Pick a new password.') : 'Homeward'}</div>
         </div>
@@ -744,6 +753,105 @@ export function openSetPasswordModal({ view = 'set', email = '', type = 'recover
     </div>
     <div class="crm-dialog-body">${body}</div>`,
   );
+}
+
+/* ---------- sign up / agent profile ---------- */
+
+function profileField({ id, label, name, value = '', type = 'text', placeholder = '', hint = '', required = false, attrs = '' }) {
+  return `<div>
+    <label class="crm-label" for="${id}">${label}${required ? ' *' : ''}</label>
+    <input type="${type}" id="${id}" name="${name}" class="crm-input" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" ${required ? 'required ' : ''}${attrs}>
+    ${hint ? `<p class="crm-hint">${hint}</p>` : ''}
+  </div>`;
+}
+
+/**
+ * Sign-up, onboarding and profile editing share the set-password dialog.
+ * view: 'start' (email + password or magic link), 'check_email', 'onboard' (create the agent profile), 'edit' (own profile).
+ */
+export function openSignupModal({ view = 'start', email = '', error = '', values = {} } = {}) {
+  const p = view === 'edit' ? getProfile() : values;
+  let body;
+  let title = 'Create your account';
+  let sub = 'Free to try. Set up in a minute.';
+  if (view === 'check_email') {
+    title = 'Check your email';
+    sub = email ? `Sent to ${escapeHtml(email)}` : 'Homeward';
+    body = `<div class="crm-signin">
+      <p class="crm-muted">Open the link in that email to finish. It brings you back here.</p>
+      <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-close-dialog="set-password-dialog"><span>OK</span></button>
+    </div>`;
+  } else if (view === 'onboard' || view === 'edit') {
+    const editing = view === 'edit';
+    title = editing ? 'Your profile' : 'Set up your profile';
+    sub = editing ? 'Shown on your site and in this app.' : 'Last step. You can change most of this later.';
+    const tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || '';
+    body = `<form id="crm-profile-form" data-crm-form="profile" data-mode="${editing ? 'edit' : 'onboard'}" class="crm-signin" novalidate>
+      <div id="pr-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
+      ${email && !editing ? `<p class="crm-muted crm-small">Signed in as ${escapeHtml(email)}</p>` : ''}
+      ${profileField({ id: 'pr-name', label: 'Your name', name: 'display_name', value: p.display_name || '', placeholder: 'Jordan Rivera', required: true, attrs: 'autocomplete="name" maxlength="120"' })}
+      ${profileField({ id: 'pr-brokerage', label: 'Brokerage', name: 'brokerage', value: p.brokerage || '', placeholder: 'Maple Realty', attrs: 'maxlength="160"' })}
+      ${profileField({ id: 'pr-phone', label: 'Phone', name: 'phone', value: p.phone || '', type: 'tel', placeholder: '(555) 555-0100', attrs: 'autocomplete="tel" maxlength="40"' })}
+      ${profileField({ id: 'pr-email', label: 'Public email', name: 'public_email', value: p.public_email || '', type: 'email', placeholder: email || 'you@example.com', hint: 'Shown to clients. Defaults to your sign-in email.', attrs: 'autocomplete="email" maxlength="254"' })}
+      ${profileField({ id: 'pr-site', label: 'Your website', name: 'website_url', value: p.website_url || '', placeholder: 'yoursite.com', attrs: 'inputmode="url" autocapitalize="off"' })}
+      ${profileField({ id: 'pr-source', label: 'Where your listings live', name: 'listing_source_url', value: p.listing_source_url || '', placeholder: 'https://yoursite.com/listings', hint: 'We copy your active listings from this page. Optional.', attrs: 'inputmode="url" autocapitalize="off"' })}
+      ${profileField({ id: 'pr-area-label', label: 'Main area', name: 'area_label', value: p.area_label || '', placeholder: 'Travis County', attrs: 'maxlength="80"' })}
+      ${profileField({ id: 'pr-areas', label: 'Towns you serve (comma separated)', name: 'service_areas', value: (p.service_areas || []).join(', '), placeholder: 'Austin, Round Rock, Cedar Park' })}
+      ${
+        editing
+          ? `<p class="crm-hint">Your web address: <strong>${escapeHtml(p.slug || '')}</strong></p>`
+          : profileField({ id: 'pr-slug', label: 'Your web address name', name: 'slug', value: p.slug || '', placeholder: 'jordan-rivera', hint: 'Lowercase letters, numbers and dashes. Your website uses it to send you leads. You can\'t change it later.', required: true, attrs: 'autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="64"' })
+      }
+      <input type="hidden" name="timezone" value="${escapeHtml((p.brand && p.brand.timezone) || tz)}">
+      <button type="submit" id="btn-save-profile" class="crm-btn crm-btn-primary crm-btn-block"><span>${editing ? 'Save' : 'Create my workspace'}</span></button>
+      <div class="crm-signin-links">
+        <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="set-password-dialog"><span>${editing ? 'Close' : 'Not now'}</span></button>
+      </div>
+    </form>`;
+  } else {
+    body = `<form id="crm-signup-form" data-crm-form="signup" class="crm-signin" novalidate>
+      <div id="su-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
+      <div>
+        <label class="crm-label" for="su-email">Email</label>
+        <input type="email" id="su-email" class="crm-input" autocomplete="username" inputmode="email" placeholder="you@example.com" value="${escapeHtml(email)}" required>
+      </div>
+      <div>
+        <label class="crm-label" for="su-password">Password</label>
+        <input type="password" id="su-password" class="crm-input" autocomplete="new-password" minlength="8">
+        <p class="crm-hint">At least 8 characters. Or skip it and use an email link.</p>
+      </div>
+      <button type="submit" id="btn-signup" class="crm-btn crm-btn-primary crm-btn-block"><span>Create account</span></button>
+      <button type="button" id="btn-signup-link" class="crm-btn crm-btn-outline crm-btn-block"><span>Email me a link instead</span></button>
+      <div class="crm-signin-links">
+        <button type="button" class="crm-btn crm-btn-ghost" data-open-signin="1"><span>I already have an account</span></button>
+      </div>
+    </form>`;
+  }
+  const container = show(
+    'set-password-dialog',
+    `<div class="crm-dialog-header">
+      <div class="crm-dialog-id">
+        ${brandMark(36)}
+        <div>
+          <h2 id="set-password-dialog-title" class="crm-dialog-title">${title}</h2>
+          <div class="crm-muted crm-small">${sub}</div>
+        </div>
+      </div>
+    </div>
+    <div class="crm-dialog-body">${body}</div>`,
+  );
+  // Suggest a web address from the name until the agent types their own.
+  const nameEl = container?.querySelector('#pr-name');
+  const slugEl = container?.querySelector('#pr-slug');
+  if (nameEl && slugEl) {
+    slugEl.addEventListener('input', () => {
+      slugEl.dataset.touched = '1';
+    });
+    nameEl.addEventListener('input', () => {
+      if (!slugEl.dataset.touched) slugEl.value = slugify(nameEl.value);
+    });
+  }
+  return container;
 }
 
 /* ---------- client photo: crop to a circle ---------- */

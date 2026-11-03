@@ -166,6 +166,9 @@ To keep property inventory synchronized with Amberly's Century 21 listings witho
    - Click **🧹 Wipe Demo Data** in the top Demo Banner (or inside **🔐 Mode**) to remove all `is_demo: true` records and view the custom SVG empty states.
    - Click **🌱 Reset Demo Data** at any time to restore the canonical `[DEMO]` dataset.
 
+### Multi-agent sign-up
+Other agents can create their own account at `/crm` (email + password or an email link), fill one profile form, and get a private workspace. Name, brokerage, area and listings come from their profile, not from the code. Amberly's build keeps her data through her profile row and `VITE_CRM_OWNER_SLUG=amberly-plyler` (required: website lead forms post to that slug). Design, isolation model, review notes and the billing TODO: [`docs/multi-tenant-design.md`](docs/multi-tenant-design.md).
+
 ### 2. Supabase Backend Setup (Walled-Off `crm` Schema)
 Homeward is designed to share the existing Hearth Supabase project (`esptevwgjgfvwdxwesgs`) while remaining **100% walled off and zero-impact to Hearth**:
 - **Dedicated `crm` Schema Only (Never `public`)**: Every CRM table (`crm.owners`, `crm.lead_rate_limits`, `crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`, `crm.notification_prefs`, `crm.reminder_queue`), view (`crm.due_reminders_v`), function (`crm.normalize_us_phone`, `crm.is_crm_owner`, `crm.register_crm_owner`, `crm.set_updated_at`, `crm.sync_client_last_contacted`, `crm.capture_website_lead`), and RLS policy lives strictly inside the `crm` schema (`CREATE SCHEMA IF NOT EXISTS crm;`).
