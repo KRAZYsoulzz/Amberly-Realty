@@ -418,14 +418,18 @@
 /* ─── 4. Listing Detail Page Grid ─── */
 .listing-detail-layout {
   display: grid;
-  grid-template-columns: 1.85fr 1fr;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
   gap: clamp(2rem, 4vw, 3.5rem);
   align-items: start;
 }
 
+.listing-detail-layout > * {
+  min-width: 0;
+}
+
 @media (max-width: 960px) {
   .listing-detail-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
