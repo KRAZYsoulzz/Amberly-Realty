@@ -109,77 +109,90 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ==========================================================================
-   Mobile & Desktop Top Header Bar
+   Mobile & Desktop Top Header Bar (Compact on 390px, No Duplicate Brand on Desktop)
    ========================================================================== */
 
 .crm-topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(250, 246, 240, 0.95);
+  background: rgba(250, 246, 240, 0.96);
   backdrop-filter: blur(10px);
   border-bottom: 1.5px solid var(--crm-border);
-  padding: 10px 14px;
+  padding: 6px 12px;
 }
 
 .crm-topbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .crm-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-decoration: none;
   color: var(--crm-ink);
+  min-width: 0;
+}
+
+.crm-brand-text-wrap {
   min-width: 0;
 }
 
 .crm-brand-title {
   font-family: var(--crm-font-display);
   font-weight: 700;
-  font-size: 1.15rem;
+  font-size: 1.02rem;
   line-height: 1.15;
   color: var(--crm-primary);
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .crm-brand-sub {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: var(--crm-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.crm-topbar-desktop-context {
+  display: none;
 }
 
 .crm-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
-   Buttons, Pills & Interactive Controls (>= 44px touch targets)
+   Buttons, Pills & Interactive Controls (Accessible Touch Targets)
    ========================================================================== */
 
 .crm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 8px 14px;
+  gap: 5px;
+  min-height: 42px;
+  padding: 7px 13px;
   border-radius: var(--crm-radius-pill);
   font-family: var(--crm-font-body);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -187,6 +200,11 @@
   border: 1.5px solid transparent;
   transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease;
   white-space: nowrap;
+}
+
+.crm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .crm-btn:focus-visible,
@@ -202,7 +220,7 @@
   color: #FFFFFF;
 }
 
-.crm-btn-primary:hover {
+.crm-btn-primary:hover:not(:disabled) {
   background-color: var(--crm-primary-hover);
 }
 
@@ -211,7 +229,7 @@
   color: #FFFFFF;
 }
 
-.crm-btn-coral:hover {
+.crm-btn-coral:hover:not(:disabled) {
   background-color: var(--crm-coral-hover);
 }
 
@@ -221,7 +239,7 @@
   border-color: var(--crm-border-strong);
 }
 
-.crm-btn-outline:hover {
+.crm-btn-outline:hover:not(:disabled) {
   background-color: var(--crm-surface-oat);
 }
 
@@ -231,7 +249,7 @@
   border-color: var(--crm-border);
 }
 
-.crm-btn-soft:hover {
+.crm-btn-soft:hover:not(:disabled) {
   background-color: #E7DEC9;
 }
 
@@ -242,40 +260,70 @@
 }
 
 .crm-btn-sm {
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  min-height: 38px;
+  padding: 5px 10px;
+  font-size: 0.77rem;
+}
+
+.crm-btn-xs {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 0.73rem;
 }
 
 /* ==========================================================================
-   Demo Mode Banner & Wipe / Reset Controls
+   Compact Dismissible Demo Mode Banner (<= 40px height on mobile)
    ========================================================================== */
 
 .crm-demo-banner {
   background-color: var(--crm-surface-honey);
-  border-bottom: 1.5px solid #EED69F;
-  padding: 8px 14px;
+  border-bottom: 1px solid #EED69F;
+  padding: 5px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .crm-demo-banner-text {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.82rem;
+  gap: 6px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--crm-honey);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crm-demo-banner-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.crm-demo-dismiss-btn {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(138, 90, 0, 0.28);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--crm-honey);
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.crm-demo-dismiss-btn:hover {
+  background: #FFFFFF;
 }
 
 /* ==========================================================================
@@ -284,9 +332,9 @@
 
 .crm-content-container {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1340px;
   margin: 0 auto;
-  padding: 16px 14px 28px;
+  padding: 12px 12px 28px;
 }
 
 .crm-porch-greeting {
@@ -303,14 +351,14 @@
 
 .crm-greeting-headline {
   font-family: var(--crm-font-display);
-  font-size: 1.22rem;
+  font-size: 1.18rem;
   font-weight: 700;
   color: var(--crm-ink);
   margin: 0 0 2px;
 }
 
 .crm-greeting-sub {
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   color: var(--crm-ink-muted);
   margin: 0;
 }
@@ -331,7 +379,7 @@
   gap: 1px;
   cursor: pointer;
   text-align: left;
-  min-height: 48px;
+  min-height: 46px;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
@@ -342,7 +390,7 @@
 
 .crm-stat-pill-num {
   font-family: var(--crm-font-mono);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--crm-primary);
   font-variant-numeric: tabular-nums;
@@ -353,7 +401,7 @@
 }
 
 .crm-stat-pill-label {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--crm-ink-muted);
 }
@@ -363,24 +411,24 @@
   background: var(--crm-surface);
   border: 1.5px solid var(--crm-border);
   border-radius: var(--crm-radius-card);
-  padding: 12px;
-  margin-bottom: 16px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
   box-shadow: var(--crm-shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .crm-search-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   flex-wrap: wrap;
 }
 
 .crm-search-wrap {
   position: relative;
-  flex: 1 1 200px;
+  flex: 1 1 170px;
   min-width: 0;
 }
 
@@ -388,18 +436,18 @@
 .crm-select,
 .crm-textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 9px 12px;
+  min-height: 42px;
+  padding: 8px 11px;
   background-color: var(--crm-surface);
   color: var(--crm-ink);
   border: 1.5px solid var(--crm-border-strong);
   border-radius: var(--crm-radius-sm);
   font-family: var(--crm-font-body);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .crm-textarea {
-  min-height: 84px;
+  min-height: 80px;
   resize: vertical;
 }
 
@@ -423,7 +471,7 @@
   gap: 4px;
   padding: 3px 9px;
   border-radius: var(--crm-radius-pill);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
@@ -487,7 +535,7 @@
   background-color: var(--crm-surface-oat);
   color: var(--crm-ink);
   font-family: var(--crm-font-mono);
-  font-size: 0.72rem;
+  font-size: 0.71rem;
 }
 
 /* ==========================================================================
@@ -497,14 +545,14 @@
 .crm-today-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 14px;
 }
 
 .crm-panel {
   background: var(--crm-surface);
   border: 1.5px solid var(--crm-border);
   border-radius: var(--crm-radius-card);
-  padding: 16px;
+  padding: 14px;
   box-shadow: var(--crm-shadow-card);
 }
 
@@ -519,7 +567,7 @@
 
 .crm-panel-title {
   font-family: var(--crm-font-display);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 700;
   color: var(--crm-ink);
   margin: 0;
@@ -542,11 +590,11 @@
   background: var(--crm-surface);
   border: 1.5px solid var(--crm-border);
   border-radius: var(--crm-radius-card);
-  padding: 14px;
+  padding: 13px;
   box-shadow: var(--crm-shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   transition: transform 180ms ease, border-color 180ms ease;
 }
 
@@ -568,7 +616,7 @@
   border: none;
   padding: 0;
   font-family: var(--crm-font-display);
-  font-size: 1.1rem;
+  font-size: 1.06rem;
   font-weight: 700;
   color: var(--crm-ink);
   text-align: left;
@@ -583,12 +631,12 @@
 }
 
 .crm-friendly-prompt {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--crm-coral);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .crm-meta-row {
@@ -599,7 +647,7 @@
 }
 
 .crm-prefs-summary {
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   color: var(--crm-ink-muted);
   background: var(--crm-surface-oat);
   padding: 8px 10px;
@@ -617,39 +665,40 @@
   background: var(--crm-canvas);
   border: 1px solid var(--crm-border-strong);
   color: var(--crm-ink-muted);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: var(--crm-radius-pill);
 }
 
-/* One-Tap Action Row (>= 44px height buttons, >= 8px gap) */
+/* One-Tap Action Row (Real tel:/sms:/mailto: links & buttons) */
 .crm-action-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   padding-top: 4px;
   border-top: 1px dashed var(--crm-border);
 }
 
 .crm-action-btn {
   flex: 1 1 auto;
-  min-height: 44px;
+  min-height: 40px;
   min-width: 44px;
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: var(--crm-radius-sm);
   border: 1.5px solid var(--crm-border-strong);
   background: var(--crm-surface);
   color: var(--crm-ink);
   font-family: var(--crm-font-body);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .crm-action-btn:hover {
@@ -669,7 +718,7 @@
 }
 
 /* ==========================================================================
-   Pipeline View: Mobile Stage Switcher & Desktop 6-Column Kanban
+   Pipeline View: Mobile Stage Switcher & Desktop Kanban
    ========================================================================== */
 
 .crm-mobile-stage-tabs {
@@ -682,14 +731,14 @@
 }
 
 .crm-stage-tab-btn {
-  min-height: 44px;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 7px 13px;
   border-radius: var(--crm-radius-pill);
   border: 1.5px solid var(--crm-border-strong);
   background: var(--crm-surface);
   color: var(--crm-ink);
   font-family: var(--crm-font-body);
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -706,7 +755,7 @@
 
 .crm-stage-count-pill {
   font-family: var(--crm-font-mono);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   padding: 1px 7px;
   border-radius: var(--crm-radius-pill);
   background: rgba(30, 25, 22, 0.08);
@@ -817,7 +866,7 @@
   z-index: 45;
   background: var(--crm-surface);
   border-top: 1.5px solid var(--crm-border);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
@@ -825,7 +874,7 @@
 }
 
 .crm-bottom-nav-btn {
-  min-height: 52px;
+  min-height: 48px;
   padding: 4px 2px;
   border: none;
   border-radius: var(--crm-radius-sm);
@@ -838,7 +887,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
   position: relative;
 }
@@ -850,7 +899,7 @@
 
 .crm-nav-badge {
   position: absolute;
-  top: 3px;
+  top: 2px;
   right: 14%;
   background: var(--crm-coral);
   color: #FFFFFF;
@@ -862,45 +911,75 @@
 }
 
 /* ==========================================================================
-   Quick Outcome & Undo Bar (After One-Tap Call / Text / Email)
+   Compact Quick Outcome & Undo Sheet (After One-Tap Call / Text / Email)
    ========================================================================== */
 
 .crm-quick-outcome-bar {
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  left: 10px;
+  right: 10px;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   z-index: 60;
   background: var(--crm-ink);
   color: #FFFFFF;
-  border-radius: var(--crm-radius-card);
-  padding: 12px 14px;
+  border-radius: var(--crm-radius-md);
+  padding: 8px 12px;
   box-shadow: var(--crm-shadow-float);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .crm-quick-outcome-bar[hidden] {
   display: none !important;
 }
 
-.crm-quick-outcome-chips {
+.crm-quick-outcome-top {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
+.crm-quick-outcome-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crm-quick-outcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.crm-quick-outcome-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
 .crm-outcome-chip {
-  min-height: 44px;
-  padding: 6px 12px;
+  min-height: 34px;
+  padding: 4px 10px;
   border-radius: var(--crm-radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .crm-outcome-chip:hover,
@@ -910,7 +989,7 @@
 }
 
 /* ==========================================================================
-   Native <dialog> Modals & Slide-Over Client Profile Drawer
+   Native <dialog> Modals with Scrollable Body & Sticky Footer (900px Safe)
    ========================================================================== */
 
 .crm-dialog {
@@ -920,9 +999,19 @@
   color: var(--crm-ink);
   padding: 0;
   width: calc(100vw - 20px);
-  max-width: 580px;
-  max-height: 90vh;
+  max-width: 600px;
+  max-height: min(86vh, 760px);
   box-shadow: var(--crm-shadow-float);
+  overflow: hidden;
+}
+
+.crm-confirm-dialog {
+  max-width: 440px;
+}
+
+.crm-dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 .crm-dialog::backdrop {
@@ -930,13 +1019,29 @@
   backdrop-filter: blur(3px);
 }
 
+.crm-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(86vh, 760px);
+  overflow: hidden;
+}
+
+.crm-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
 .crm-dialog-header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  flex-shrink: 0;
   background: var(--crm-surface);
   border-bottom: 1.5px solid var(--crm-border);
-  padding: 14px 16px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -945,21 +1050,37 @@
 
 .crm-dialog-title {
   font-family: var(--crm-font-display);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 700;
   margin: 0;
 }
 
 .crm-dialog-body {
-  padding: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 16px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.crm-dialog-footer {
+  flex-shrink: 0;
+  background: var(--crm-surface);
+  border-top: 1.5px solid var(--crm-border);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .crm-profile-tabs {
+  flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 6px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   background: var(--crm-surface-oat);
   border-bottom: 1.5px solid var(--crm-border);
 }
@@ -967,12 +1088,12 @@
 .crm-form-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 11px;
 }
 
 .crm-form-label {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 700;
   color: var(--crm-ink);
   margin-bottom: 4px;
@@ -981,17 +1102,17 @@
 .crm-area-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .crm-area-toggle {
-  min-height: 44px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 5px 11px;
   border-radius: var(--crm-radius-pill);
   border: 1.5px solid var(--crm-border-strong);
   background: var(--crm-surface);
   color: var(--crm-ink);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1002,7 +1123,7 @@
   border-color: var(--crm-primary);
 }
 
-/* Confetti Canvas & Toast */
+/* Confetti Canvas & Bottom-Positioned Toast (Never Covers Sticky Header) */
 .crm-confetti-canvas {
   position: fixed;
   inset: 0;
@@ -1012,19 +1133,40 @@
 
 .crm-toast {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  left: 16px;
+  top: auto;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  right: 12px;
+  left: 12px;
   max-width: 420px;
   margin: 0 auto;
   z-index: 9500;
   background: var(--crm-primary);
   color: #FFFFFF;
-  padding: 12px 16px;
+  padding: 10px 14px;
   border-radius: var(--crm-radius-md);
   box-shadow: var(--crm-shadow-float);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.crm-toast.is-error {
+  background: var(--crm-coral);
+}
+
+.crm-toast-action-btn {
+  background: #FFFFFF;
+  color: var(--crm-ink);
+  border: none;
+  border-radius: var(--crm-radius-pill);
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .crm-toast[hidden] {
@@ -1044,33 +1186,37 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 268px;
+    width: 248px;
     flex-shrink: 0;
     background: var(--crm-surface);
     border-right: 1.5px solid var(--crm-border);
-    padding: 20px 16px;
+    padding: 18px 14px;
     position: sticky;
     top: 0;
     height: 100vh;
     overflow-y: auto;
   }
 
+  .crm-sidebar .crm-brand-sub {
+    max-width: none;
+  }
+
   .crm-sidebar-nav {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 20px;
+    gap: 6px;
+    margin-top: 16px;
   }
 
   .crm-sidebar-btn {
-    min-height: 46px;
-    padding: 10px 14px;
+    min-height: 44px;
+    padding: 9px 12px;
     border-radius: var(--crm-radius-md);
     border: 1.5px solid transparent;
     background: transparent;
     color: var(--crm-ink);
     font-family: var(--crm-font-body);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -1088,6 +1234,42 @@
     color: #FFFFFF;
   }
 
+  /* Hide duplicate brand in topbar on desktop; show workspace context + sync status instead */
+  .crm-topbar-brand-mobile {
+    display: none;
+  }
+
+  .crm-topbar {
+    padding: 8px 24px;
+  }
+
+  .crm-topbar-desktop-context {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .crm-desktop-view-label {
+    font-family: var(--crm-font-display);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--crm-ink);
+  }
+
+  .crm-desktop-context-sep {
+    color: var(--crm-border-strong);
+  }
+
+  .crm-topbar-desktop-context .crm-brand-sub {
+    max-width: none;
+    font-size: 0.78rem;
+  }
+
+  .crm-demo-banner {
+    padding: 6px 24px;
+  }
+
   .crm-workspace {
     padding-bottom: 32px;
   }
@@ -1097,18 +1279,18 @@
   }
 
   .crm-content-container {
-    padding: 24px 28px 40px;
+    padding: 20px 24px 36px;
   }
 
   .crm-porch-greeting {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 24px;
+    padding: 18px 22px;
   }
 
   .crm-stat-strip {
-    grid-template-columns: repeat(4, minmax(135px, 1fr));
+    grid-template-columns: repeat(4, minmax(130px, 1fr));
   }
 
   .crm-mobile-only {
@@ -1124,7 +1306,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Desktop 6-Column Drag-and-Drop Kanban */
+  /* Desktop Kanban Board: Comfortable Column Widths + Collapsible Lost/Archived Rail */
   .crm-mobile-stage-tabs,
   .crm-mobile-pipeline-list {
     display: none;
@@ -1132,10 +1314,15 @@
 
   .crm-kanban-board {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(202px, 1fr)) 52px;
     gap: 10px;
     align-items: start;
     padding-bottom: 12px;
+    overflow-x: auto;
+  }
+
+  .crm-kanban-board.is-archived-expanded {
+    grid-template-columns: repeat(6, minmax(220px, 1fr));
   }
 
   .crm-kanban-col {
@@ -1149,6 +1336,42 @@
     flex-direction: column;
     gap: 10px;
     transition: background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .crm-kanban-col.is-collapsed {
+    padding: 10px 6px;
+    align-items: center;
+    justify-content: flex-start;
+    cursor: pointer;
+    background: #EFEAE0;
+  }
+
+  .crm-kanban-col.is-collapsed:hover {
+    border-color: var(--crm-primary);
+    background: var(--crm-surface-sage);
+  }
+
+  .crm-kanban-collapsed-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    background: none;
+    border: none;
+    padding: 4px 0;
+    cursor: pointer;
+    color: var(--crm-ink-muted);
+    font-family: var(--crm-font-body);
+    font-weight: 700;
+    font-size: 0.78rem;
+    width: 100%;
+  }
+
+  .crm-kanban-collapsed-label {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
   }
 
   .crm-kanban-col.is-drag-over {
@@ -1167,25 +1390,45 @@
 
   .crm-kanban-col-title {
     font-family: var(--crm-font-display);
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 700;
     color: var(--crm-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .crm-kanban-card {
     background: var(--crm-surface);
     border: 1.5px solid var(--crm-border);
     border-radius: var(--crm-radius-md);
-    padding: 12px;
+    padding: 10px;
     box-shadow: var(--crm-shadow-card);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     cursor: grab;
+    min-width: 0;
   }
 
   .crm-kanban-card:active {
     cursor: grabbing;
+  }
+
+  .crm-kanban-card-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--crm-border);
+  }
+
+  .crm-kanban-card-actions .crm-action-btn {
+    min-height: 34px;
+    min-width: 0;
+    padding: 4px 6px;
+    font-size: 0.74rem;
+    border-radius: 8px;
   }
 
   .crm-form-grid-2 {
@@ -1196,9 +1439,17 @@
 
   .crm-quick-outcome-bar {
     left: auto;
-    right: 28px;
+    right: 24px;
+    bottom: 20px;
+    width: 460px;
+  }
+
+  .crm-toast {
+    top: auto;
     bottom: 24px;
-    width: 480px;
+    right: 24px;
+    left: auto;
+    margin: 0;
   }
 }
 

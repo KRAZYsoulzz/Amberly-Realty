@@ -13,7 +13,7 @@ import '../../css/crm.css';
 
 import syncedListings from '../../data/listings.json';
 import {
-   computeFollowUpStatus,
+  computeFollowUpStatus,
   computeKeyDateStatus,
   CONTACT_OUTCOMES,
   escapeHtml,
@@ -25,6 +25,7 @@ import {
   getTodayDateString,
   HOME_TYPES,
   KEY_DATE_TYPES,
+   normalizePhone,
   PARKER_COUNTY_AREAS,
   STAGE_DEFAULT_INTERVALS,
   STAGE_MAP,
@@ -42,9 +43,18 @@ import { triggerClosingConfetti } from './confetti.js';
 
 const store = createCrmStore();
 
+const VIEW_LABELS = {
+  today: '☀️ Today Porch',
+  pipeline: '🗂️ Pipeline Board',
+  clients: '🤝 All Clients Directory',
+  showings: '🔑 Showing Tracker',
+  keydates: '🎂 Key Dates & Reminders',
+};
+
 const uiState = {
   activeTab: 'today', // 'today' | 'pipeline' | 'clients' | 'showings' | 'keydates'
   mobilePipelineStage: 'lead',
+  kanbanArchivedCollapsed: true,
   searchQuery: '',
   filterStage: 'all',
   filterArea: 'all',
@@ -56,17 +66,101 @@ const uiState = {
   activeProfileTab: 'overview', // 'overview' | 'notes' | 'logs' | 'showings' | 'keydates'
   lastQuickLog: null, // { logId, clientId, clientName, channel, phone, email, outcome }
   voiceRecording: false,
+  pendingConfirmAction: null,
 };
 
-function showCrmToast(message) {
+/**
+ * Display a bottom-aligned toast notification (never covering the sticky header),
+ * with optional action button (e.g. "Retry Now" when a Supabase write fails).
+ */
+function showCrmToast(message, options = {}) {
   const toastEl = document.getElementById('crm-toast');
   if (!toastEl) return;
-  toastEl.textContent = message;
+  const { isError = false, actionLabel = '', onAction = null, duration = 3600 } = options;
+
+  toastEl.classList.toggle('is-error', Boolean(isError));
+  toastEl.innerHTML = `
+    <span>${escapeHtml(message)}</span>
+    ${
+      actionLabel && typeof onAction === 'function'
+        ? `<button type="button" id="crm-toast-action-btn" class="crm-toast-action-btn">${escapeHtml(actionLabel)}</button>`
+        : ''
+    }
+  `;
   toastEl.hidden = false;
+
+  if (actionLabel && typeof onAction === 'function') {
+    toastEl.querySelector('#crm-toast-action-btn')?.addEventListener('click', () => {
+      toastEl.hidden = true;
+      onAction();
+    });
+  }
+
   if (toastEl._timer) clearTimeout(toastEl._timer);
   toastEl._timer = setTimeout(() => {
     toastEl.hidden = true;
-  }, 3400);
+  }, duration);
+}
+
+/**
+ * Open a friendly "Are you sure?" confirmation dialog (`#crm-confirm-dialog`).
+ */
+function openConfirmModal({
+  title = 'Are you sure?',
+  message = '',
+  confirmLabel = 'Confirm',
+  confirmVariant = 'crm-btn-coral',
+  onConfirm,
+}) {
+  const dialog = document.getElementById('crm-confirm-dialog');
+  const container = document.getElementById('crm-confirm-dialog-content');
+  if (!dialog || !container) return;
+
+  uiState.pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+
+  container.innerHTML = `
+    <div class="crm-dialog-header">
+      <h2 id="crm-confirm-dialog-title" class="crm-dialog-title">${escapeHtml(title)}</h2>
+      <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="crm-confirm-dialog" aria-label="Close confirmation dialog">✕</button>
+    </div>
+    <div class="crm-dialog-body">
+      <p style="margin:0; font-size:0.92rem; color:var(--crm-ink); line-height:1.55;">
+        ${escapeHtml(message)}
+      </p>
+    </div>
+    <div class="crm-dialog-footer">
+      <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="crm-confirm-dialog">Cancel</button>
+      <button type="button" id="btn-confirm-dialog-accept" class="crm-btn ${escapeHtml(confirmVariant)}">${escapeHtml(confirmLabel)}</button>
+    </div>
+  `;
+
+  if (!dialog.open) dialog.showModal();
+}
+
+/**
+ * Build a real `tel:`, `sms:`, or `mailto:` `<a href="...">` link that also triggers
+ * 1-tap contact auto-logging via `data-one-tap-contact`.
+ */
+function renderContactLink(client, channel, labelText, className = 'crm-action-btn') {
+  const normPhone = normalizePhone(client?.phone);
+  const rawDigits = String(client?.phone || '').replace(/\D/g, '');
+  const phoneDial = normPhone || rawDigits;
+  let href = `#crm-${channel}`;
+
+  if (channel === 'call' && phoneDial) {
+    href = `tel:${phoneDial}`;
+  } else if (channel === 'text' && phoneDial) {
+    href = `sms:${phoneDial}`;
+  } else if (channel === 'email' && client?.email) {
+    href = `mailto:${String(client.email).trim()}`;
+  }
+
+  return `<a
+    href="${escapeHtml(href)}"
+    class="${escapeHtml(className)}"
+    data-one-tap-contact="${escapeHtml(channel)}"
+    data-client-id="${escapeHtml(client.id)}"
+  ><span>${escapeHtml(labelText)}</span></a>`;
 }
 
 function formatDateTimeShort(isoStr) {
@@ -198,7 +292,7 @@ function syncFilterSelectOptions(state) {
       allTags
         .map(
           (t) =>
-            `<option value="${escapeHtml(t)}"${uiState.filterTag === t ? ' selected' : ''}>🏷️ ${escapeHtml(t)}</option>`,
+            `<option value="${escapeHtml(t)}"${uiState.filterTag === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`,
         )
         .join('');
   }
@@ -235,7 +329,7 @@ function syncFilterSelectOptions(state) {
 }
 
 /**
- * Render a reusable Client Card with `"Last contacted X days ago"` badge and 1-tap action row.
+ * Render a reusable Client Card with `"Last contacted X days ago"` badge and 1-tap `tel:`/`sms:`/`mailto:` action row.
  */
 function renderClientCard(client, state, todayStr, options = {}) {
   const follow = computeFollowUpStatus(client, todayStr);
@@ -364,43 +458,22 @@ function renderClientCard(client, state, todayStr, options = {}) {
       }
 
       <div class="crm-action-row">
-        <button
-          type="button"
-          class="crm-action-btn crm-action-btn-primary"
-          data-one-tap-contact="call"
-          data-client-id="${escapeHtml(client.id)}"
-        >
-          <span>📞 Call</span>
-        </button>
-        <button
-          type="button"
-          class="crm-action-btn"
-          data-one-tap-contact="text"
-          data-client-id="${escapeHtml(client.id)}"
-        >
-          <span>💬 Text</span>
-        </button>
-        <button
-          type="button"
-          class="crm-action-btn"
-          data-one-tap-contact="email"
-          data-client-id="${escapeHtml(client.id)}"
-        >
-          <span>✉️ Email</span>
-        </button>
+        ${renderContactLink(client, 'call', '📞 Call', 'crm-action-btn crm-action-btn-primary')}
+        ${renderContactLink(client, 'text', '💬 Text', 'crm-action-btn')}
+        ${renderContactLink(client, 'email', '✉️ Email', 'crm-action-btn')}
         <button
           type="button"
           class="crm-action-btn"
           data-open-new-showing="${escapeHtml(client.id)}"
         >
-          <span>🏡 +Showing</span>
+          <span>+ Showing</span>
         </button>
         <button
           type="button"
           class="crm-action-btn"
           data-open-profile="${escapeHtml(client.id)}"
         >
-          <span>📝 Profile</span>
+          <span>Profile</span>
         </button>
       </div>
     </article>
@@ -463,7 +536,7 @@ function renderTodayView(state, todayStr) {
       </section>
 
       <!-- Column 2: Upcoming Key Dates, New Website Leads & Recent Showings -->
-      <div style="display:flex; flex-direction:column; gap:16px;">
+      <div style="display:flex; flex-direction:column; gap:14px;">
         <!-- New Website Leads -->
         <section class="crm-panel" aria-labelledby="panel-leads-heading">
           <div class="crm-panel-header">
@@ -492,7 +565,7 @@ function renderTodayView(state, todayStr) {
               <span class="crm-badge crm-badge-upcoming">${upcomingKeyDates.length}</span>
             </h2>
             <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-open-new-keydate="">
-              <span>＋ Key Date</span>
+              <span>+ Key Date</span>
             </button>
           </div>
           ${
@@ -518,11 +591,14 @@ function renderTodayView(state, todayStr) {
                             </span>
                           </div>
                           <div class="crm-action-row">
-                            <button type="button" class="crm-action-btn crm-action-btn-primary" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}">
-                              <span>💬 Send Warm Note to ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
-                            </button>
+                            ${renderContactLink(
+                              client,
+                              'text',
+                              `💬 Send Warm Note to ${getFriendlyFirstName(client.full_name)}`,
+                              'crm-action-btn crm-action-btn-primary',
+                            )}
                             <button type="button" class="crm-action-btn" data-open-profile="${escapeHtml(client.id)}">
-                              <span>📝 Profile</span>
+                              <span>Profile</span>
                             </button>
                           </div>
                         </div>
@@ -545,7 +621,7 @@ function renderTodayView(state, todayStr) {
               <span>🏡 Recent Property Showings</span>
             </h2>
             <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-open-new-showing="">
-              <span>＋ Log Showing</span>
+              <span>+ Log Showing</span>
             </button>
           </div>
           ${
@@ -567,7 +643,7 @@ function renderTodayView(state, todayStr) {
 
 /**
  * Render the 6-Stage Pipeline View (`activeTab === 'pipeline'`).
- * Includes Desktop 6-Column Drag-and-Drop Kanban + Mobile Stage Tabs & 1-Tap Stepper.
+ * Includes Desktop Kanban with collapsible `Lost / Archived` rail + Mobile Stage Tabs & 1-Tap Stepper.
  */
 function renderPipelineView(state, todayStr) {
   const filteredClients = getFilteredClients(state, todayStr, true);
@@ -584,20 +660,33 @@ function renderPipelineView(state, todayStr) {
         computeFollowUpStatus(a, todayStr).sortWeight,
     );
 
+  const archivedCount = stageCounts.lost_archived || 0;
+  const archivedCollapsed = Boolean(uiState.kanbanArchivedCollapsed);
+
   return `
     <section aria-label="Client Pipeline">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
         <div>
-          <h2 style="font-family:var(--crm-font-display); font-size:1.25rem; margin:0;">
+          <h2 style="font-family:var(--crm-font-display); font-size:1.22rem; margin:0;">
             🗂️ Client Pipeline (Lead → Closed)
           </h2>
-          <p style="font-size:0.83rem; color:var(--crm-ink-muted); margin:2px 0 0;">
+          <p style="font-size:0.82rem; color:var(--crm-ink-muted); margin:2px 0 0;">
             Drag cards between columns on desktop, or tap stage buttons / swipe on mobile. Moving to <strong>Closed</strong> celebrates with confetti 🎉!
           </p>
         </div>
-        <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-client-modal="">
-          <span>＋ Add Client to Pipeline</span>
-        </button>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button
+            type="button"
+            class="crm-btn crm-btn-outline crm-btn-sm"
+            data-toggle-kanban-archived="1"
+            aria-expanded="${String(!archivedCollapsed)}"
+          >
+            <span>📦 Lost / Archived (${archivedCount}) · ${archivedCollapsed ? 'Expand' : 'Collapse'}</span>
+          </button>
+          <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-client-modal="">
+            <span>+ Add Client</span>
+          </button>
+        </div>
       </div>
 
       <!-- Mobile Stage Switcher Tabs (< 1024px) -->
@@ -635,8 +724,12 @@ function renderPipelineView(state, todayStr) {
         }
       </div>
 
-      <!-- Desktop 6-Column Drag-and-Drop Kanban (>= 1024px) -->
-      <div class="crm-kanban-board" role="region" aria-label="6-Stage Kanban Pipeline Board">
+      <!-- Desktop Kanban Board (>= 1024px) -->
+      <div
+        class="crm-kanban-board ${archivedCollapsed ? '' : 'is-archived-expanded'}"
+        role="region"
+        aria-label="6-Stage Kanban Pipeline Board"
+      >
         ${STAGES.map((stage) => {
           const colClients = filteredClients
             .filter((c) => c.stage === stage.key)
@@ -645,6 +738,24 @@ function renderPipelineView(state, todayStr) {
                 computeFollowUpStatus(b, todayStr).sortWeight -
                 computeFollowUpStatus(a, todayStr).sortWeight,
             );
+
+          if (stage.key === 'lost_archived' && archivedCollapsed) {
+            return `
+              <div
+                class="crm-kanban-col is-collapsed"
+                data-kanban-col="lost_archived"
+                data-toggle-kanban-archived="1"
+                title="Click to expand Lost / Archived (${colClients.length}) or drop a card here"
+              >
+                <button type="button" class="crm-kanban-collapsed-rail" data-toggle-kanban-archived="1" aria-label="Expand Lost / Archived column">
+                  <span class="crm-stage-count-pill">${colClients.length}</span>
+                  <span>📦</span>
+                  <span class="crm-kanban-collapsed-label">Archived (${colClients.length})</span>
+                </button>
+              </div>
+            `;
+          }
+
           return `
             <div
               class="crm-kanban-col"
@@ -652,7 +763,14 @@ function renderPipelineView(state, todayStr) {
             >
               <div class="crm-kanban-col-header">
                 <span class="crm-kanban-col-title">${stage.emoji} ${escapeHtml(stage.label)}</span>
-                <span class="crm-stage-count-pill">${colClients.length}</span>
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <span class="crm-stage-count-pill">${colClients.length}</span>
+                  ${
+                    stage.key === 'lost_archived'
+                      ? `<button type="button" class="crm-btn crm-btn-outline crm-btn-xs" style="min-height:24px; padding:1px 6px;" data-toggle-kanban-archived="1" title="Collapse column">−</button>`
+                      : ''
+                  }
+                </div>
               </div>
 
               ${
@@ -671,7 +789,7 @@ function renderPipelineView(state, todayStr) {
                               <button
                                 type="button"
                                 class="crm-client-name-btn"
-                                style="font-size:0.96rem;"
+                                style="font-size:0.94rem;"
                                 data-open-profile="${escapeHtml(client.id)}"
                               >
                                 ${escapeHtml(client.full_name)}
@@ -685,11 +803,11 @@ function renderPipelineView(state, todayStr) {
                               </span>
                             </div>
 
-                            <div style="font-family:var(--crm-font-mono); font-size:0.72rem; color:var(--crm-ink-muted);">
+                            <div style="font-family:var(--crm-font-mono); font-size:0.71rem; color:var(--crm-ink-muted);">
                               🕒 ${escapeHtml(follow.lastContactedLabel)}
                             </div>
 
-                            <div style="font-size:0.78rem; color:var(--crm-ink-muted);">
+                            <div style="font-size:0.76rem; color:var(--crm-ink-muted);">
                               ${escapeHtml((client.areas || []).slice(0, 2).join(', ') || 'Parker County')} · ${escapeHtml(priceText)}
                             </div>
 
@@ -698,7 +816,7 @@ function renderPipelineView(state, todayStr) {
                               <select
                                 id="kanban-stage-${escapeHtml(client.id)}"
                                 class="crm-select"
-                                style="min-height:44px; padding:4px 8px; font-size:0.76rem;"
+                                style="min-height:36px; padding:4px 8px; font-size:0.76rem;"
                                 data-stage-select-client="${escapeHtml(client.id)}"
                               >
                                 ${STAGES.map(
@@ -708,10 +826,10 @@ function renderPipelineView(state, todayStr) {
                               </select>
                             </div>
 
-                            <div style="display:flex; gap:6px; padding-top:4px;">
-                              <button type="button" class="crm-action-btn crm-action-btn-primary" style="padding:4px 8px; font-size:0.74rem;" data-one-tap-contact="call" data-client-id="${escapeHtml(client.id)}">📞 Call</button>
-                              <button type="button" class="crm-action-btn" style="padding:4px 8px; font-size:0.74rem;" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}">💬 Text</button>
-                              <button type="button" class="crm-action-btn" style="padding:4px 8px; font-size:0.74rem;" data-open-profile="${escapeHtml(client.id)}">Open</button>
+                            <div class="crm-kanban-card-actions">
+                              ${renderContactLink(client, 'call', 'Call', 'crm-action-btn crm-action-btn-primary')}
+                              ${renderContactLink(client, 'text', 'Text', 'crm-action-btn')}
+                              <button type="button" class="crm-action-btn" data-open-profile="${escapeHtml(client.id)}">Open</button>
                             </div>
                           </article>
                         `;
@@ -747,7 +865,7 @@ function renderClientsDirectoryView(state, todayStr) {
           <span class="crm-badge crm-badge-upcoming">${filtered.length} of ${state.clients.length}</span>
         </h2>
         <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-client-modal="">
-          <span>＋ Add New Client</span>
+          <span>+ Add New Client</span>
         </button>
       </div>
 
@@ -763,10 +881,10 @@ function renderClientsDirectoryView(state, todayStr) {
           : `<div class="crm-empty-state">
               ${wildflowerDoorSvg()}
               <h3 class="crm-empty-title">Your porch is quiet!</h3>
-              <p class="crm-empty-sub">No clients match your current filters—or demo data was wiped. Add a client or click <strong>Reset Demo Data</strong> above anytime.</p>
+              <p class="crm-empty-sub">No clients match your current filters—or demo data was wiped. Add a client or click <strong>Reset Demo</strong> anytime.</p>
               <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px;">
-                <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-client-modal="">＋ Add First Client</button>
-                <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-trigger-reset-demo="">🌱 Reset Demo Data</button>
+                <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-client-modal="">+ Add First Client</button>
+                <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-trigger-reset-demo="">Reset Demo Data</button>
               </div>
             </div>`
       }
@@ -841,15 +959,20 @@ function renderShowingCard(sh, state, todayStr) {
           <div class="crm-action-row" style="margin-top:8px;">
             ${
               sh.listing_slug
-                ? `<a href="/listings/${escapeHtml(sh.listing_slug)}/" class="crm-action-btn crm-action-btn-primary">🏡 View Synced Listing Page ↗</a>`
+                ? `<a href="/listings/${escapeHtml(sh.listing_slug)}/" class="crm-action-btn crm-action-btn-primary">View Synced Listing Page ↗</a>`
                 : ''
             }
             ${
               client
-                ? `<button type="button" class="crm-action-btn" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}">💬 Text ${escapeHtml(getFriendlyFirstName(client.full_name))}</button>`
+                ? renderContactLink(
+                    client,
+                    'text',
+                    `💬 Text ${getFriendlyFirstName(client.full_name)}`,
+                    'crm-action-btn',
+                  )
                 : ''
             }
-            <button type="button" class="crm-action-btn" data-delete-showing="${escapeHtml(sh.id)}">🗑️ Remove</button>
+            <button type="button" class="crm-action-btn" data-delete-showing="${escapeHtml(sh.id)}">Remove</button>
           </div>
         </div>
       </div>
@@ -879,7 +1002,7 @@ function renderShowingsView(state, todayStr) {
             </p>
           </div>
           <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-new-showing="">
-            <span>＋ Log a Showing</span>
+            <span>+ Log a Showing</span>
           </button>
         </div>
 
@@ -907,7 +1030,7 @@ function renderShowingsView(state, todayStr) {
                   </div>
                   <div class="crm-action-row">
                     <button type="button" class="crm-action-btn crm-action-btn-primary" data-open-new-showing="" data-preselect-listing="${escapeHtml(String(l.id))}">
-                      <span>＋ Log Tour (${tourCount} logged)</span>
+                      <span>+ Log Tour (${tourCount} logged)</span>
                     </button>
                     <a href="/listings/${escapeHtml(l.slug)}/" class="crm-action-btn">View Page ↗</a>
                   </div>
@@ -934,7 +1057,7 @@ function renderShowingsView(state, todayStr) {
             : `<div class="crm-empty-state">
                 ${brassKeysSvg()}
                 <h3 class="crm-empty-title">No property showings logged yet</h3>
-                <p class="crm-empty-sub">Tap <strong>＋ Log a Showing</strong> above to record a tour on one of Amberly's listings or any custom address.</p>
+                <p class="crm-empty-sub">Tap <strong>+ Log a Showing</strong> above to record a tour on one of Amberly's listings or any custom address.</p>
               </div>`
         }
       </section>
@@ -968,7 +1091,7 @@ function renderKeyDatesView(state, todayStr) {
           </p>
         </div>
         <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-new-keydate="">
-          <span>＋ Add Key Date</span>
+          <span>+ Add Key Date</span>
         </button>
       </div>
 
@@ -999,14 +1122,15 @@ function renderKeyDatesView(state, todayStr) {
                         </span>
                       </div>
                       <div class="crm-action-row">
-                        <button type="button" class="crm-action-btn crm-action-btn-primary" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}">
-                          <span>💬 Text ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
-                        </button>
-                        <button type="button" class="crm-action-btn" data-one-tap-contact="call" data-client-id="${escapeHtml(client.id)}">
-                          <span>📞 Call</span>
-                        </button>
+                        ${renderContactLink(
+                          client,
+                          'text',
+                          `💬 Text ${getFriendlyFirstName(client.full_name)}`,
+                          'crm-action-btn crm-action-btn-primary',
+                        )}
+                        ${renderContactLink(client, 'call', '📞 Call', 'crm-action-btn')}
                         <button type="button" class="crm-action-btn" data-delete-keydate="${escapeHtml(kd.id)}">
-                          <span>🗑️ Delete</span>
+                          <span>Delete</span>
                         </button>
                       </div>
                     </article>
@@ -1025,7 +1149,7 @@ function renderKeyDatesView(state, todayStr) {
 }
 
 /**
- * Render the Quick Outcome & Undo Bar when a one-tap Call/Text/Email action is triggered.
+ * Render the Compact Quick Outcome & Undo Sheet when a one-tap Call/Text/Email action is triggered.
  */
 function renderQuickOutcomeBar() {
   const bar = document.getElementById('crm-quick-outcome-bar');
@@ -1039,32 +1163,16 @@ function renderQuickOutcomeBar() {
   }
 
   const channelLabel =
-    info.channel === 'call' ? '📞 Call' : info.channel === 'text' ? '💬 Text' : '✉️ Email';
-  const protocolHref =
-    info.channel === 'call' && info.phone
-      ? `tel:${info.phone.replace(/\D/g, '')}`
-      : info.channel === 'text' && info.phone
-        ? `sms:${info.phone.replace(/\D/g, '')}`
-        : info.channel === 'email' && info.email
-          ? `mailto:${info.email}`
-          : '';
+    info.channel === 'call' ? 'Call' : info.channel === 'text' ? 'Text' : 'Email';
 
   bar.hidden = false;
   bar.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-      <div>
-        <strong>Logged ${channelLabel} with ${escapeHtml(info.clientName)} 👋</strong>
-        <span style="font-size:0.78rem; opacity:0.85; display:block;">
-          “Last contacted today” updated! Tap an outcome below or undo:
-        </span>
+    <div class="crm-quick-outcome-top">
+      <div class="crm-quick-outcome-title">
+        ✓ Logged ${escapeHtml(channelLabel)} with ${escapeHtml(info.clientName)} — Outcome:
       </div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        ${
-          protocolHref
-            ? `<a href="${escapeHtml(protocolHref)}" class="crm-outcome-chip" style="text-decoration:none; background:var(--crm-coral);">📲 Launch App</a>`
-            : ''
-        }
-        <button type="button" class="crm-outcome-chip" data-quick-log-undo="${escapeHtml(info.logId)}">↩ Undo</button>
+      <div class="crm-quick-outcome-actions">
+        <button type="button" class="crm-outcome-chip" data-quick-log-undo="${escapeHtml(info.logId)}">Undo</button>
         <button type="button" class="crm-outcome-chip" data-quick-log-dismiss="1" aria-label="Dismiss outcome bar">✕</button>
       </div>
     </div>
@@ -1123,7 +1231,7 @@ function renderClientProfileModal(state, todayStr) {
 
         <div class="crm-panel" style="padding:12px;">
           <label for="profile-interval-input" class="crm-form-label">
-            ⏰ Follow-Up Check-In Interval (Days)
+            Follow-Up Check-In Interval (Days)
           </label>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <input
@@ -1139,17 +1247,17 @@ function renderClientProfileModal(state, todayStr) {
               Save Interval
             </button>
             <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-snooze-client="${escapeHtml(client.id)}">
-              💤 Snooze 3 Days
+              Snooze 3 Days
             </button>
           </div>
         </div>
 
         <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
           <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-edit-client="${escapeHtml(client.id)}">
-            ✏️ Edit Client Profile &amp; Criteria
+            Edit Client Profile &amp; Criteria
           </button>
           <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" style="color:var(--crm-coral);" data-delete-client="${escapeHtml(client.id)}">
-            🗑️ Delete Client
+            Delete Client
           </button>
         </div>
       </div>
@@ -1158,25 +1266,25 @@ function renderClientProfileModal(state, todayStr) {
     if (state.client_safe_view) {
       tabBodyHtml = `
         <div class="crm-empty-state">
-          <h3 class="crm-empty-title">👁️ Client-Safe View Active</h3>
+          <h3 class="crm-empty-title">Client-Safe View Active</h3>
           <p class="crm-empty-sub">Private agent notes are hidden while showing your screen to a client.</p>
         </div>
       `;
     } else {
       tabBodyHtml = `
         <div style="display:flex; flex-direction:column; gap:14px;">
-          <form id="profile-note-form" data-note-client-id="${escapeHtml(client.id)}">
+          <form id="profile-note-form" data-crm-form="profile-note" data-note-client-id="${escapeHtml(client.id)}">
             <label for="profile-note-input" class="crm-form-label">Add a Timestamped Note</label>
             <textarea
               id="profile-note-input"
               class="crm-textarea"
               rows="3"
-              placeholder="Jot down tour impressions, family details, lender updates, or tap 🎙️ Voice-to-Text…"
+              placeholder="Jot down tour impressions, family details, lender updates, or tap Voice-to-Text…"
               required
             ></textarea>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
               <button type="submit" class="crm-btn crm-btn-primary crm-btn-sm">
-                <span>💾 Save Note</span>
+                <span>Save Note</span>
               </button>
               <button type="button" id="btn-voice-note" class="crm-btn crm-btn-soft crm-btn-sm">
                 <span>🎙️ ${uiState.voiceRecording ? 'Listening… (Tap to Stop)' : 'Dictate via Mic'}</span>
@@ -1193,8 +1301,8 @@ function renderClientProfileModal(state, todayStr) {
                       (n) => `
                         <div class="crm-showing-card">
                           <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--crm-ink-muted);">
-                            <span>🕒 ${escapeHtml(formatDateTimeShort(n.created_at))} ${n.via_voice ? '· 🎙️ Voice Note' : ''}</span>
-                            <button type="button" style="background:none; border:none; color:var(--crm-coral); cursor:pointer; font-size:0.75rem; min-height:44px; min-width:44px; padding:4px 8px;" data-delete-note="${escapeHtml(n.id)}">Delete</button>
+                            <span>🕒 ${escapeHtml(formatDateTimeShort(n.created_at))} ${n.via_voice ? '· Voice Note' : ''}</span>
+                            <button type="button" style="background:none; border:none; color:var(--crm-coral); cursor:pointer; font-size:0.75rem; min-height:36px; padding:4px 8px;" data-delete-note="${escapeHtml(n.id)}">Delete</button>
                           </div>
                           <div style="font-size:0.9rem; white-space:pre-wrap;">${escapeHtml(n.body)}</div>
                         </div>
@@ -1210,7 +1318,7 @@ function renderClientProfileModal(state, todayStr) {
   } else if (tab === 'logs') {
     tabBodyHtml = `
       <div style="display:flex; flex-direction:column; gap:14px;">
-        <form id="profile-log-form" data-log-client-id="${escapeHtml(client.id)}" class="crm-panel" style="padding:12px;">
+        <form id="profile-log-form" data-crm-form="profile-log" data-log-client-id="${escapeHtml(client.id)}" class="crm-panel" style="padding:12px;">
           <div style="font-weight:700; font-size:0.88rem; margin-bottom:8px;">Log a Call, Text, Email, or Meeting</div>
           <div class="crm-form-grid-2">
             <div>
@@ -1234,7 +1342,7 @@ function renderClientProfileModal(state, todayStr) {
             <input type="text" id="log-note-input" class="crm-input" placeholder="e.g. Confirmed Saturday 10am showing at Horseshoe Bend">
           </div>
           <button type="submit" class="crm-btn crm-btn-primary crm-btn-sm" style="margin-top:8px;">
-            <span>＋ Log Contact</span>
+            <span>+ Log Contact</span>
           </button>
         </form>
 
@@ -1263,7 +1371,7 @@ function renderClientProfileModal(state, todayStr) {
     tabBodyHtml = `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-new-showing="${escapeHtml(client.id)}">
-          <span>🏡 + Log a Showing for ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
+          <span>+ Log a Showing for ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
         </button>
         ${
           clientShowings.length > 0
@@ -1278,7 +1386,7 @@ function renderClientProfileModal(state, todayStr) {
     tabBodyHtml = `
       <div style="display:flex; flex-direction:column; gap:12px;">
         <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-open-new-keydate="${escapeHtml(client.id)}">
-          <span>🎂 + Add Key Date for ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
+          <span>+ Add Key Date for ${escapeHtml(getFriendlyFirstName(client.full_name))}</span>
         </button>
         ${
           clientKeyDates.length > 0
@@ -1293,7 +1401,7 @@ function renderClientProfileModal(state, todayStr) {
                             <strong>${escapeHtml(kd.label)}</strong>
                             <div style="font-size:0.78rem; color:var(--crm-ink-muted);">📅 ${escapeHtml(formatDateReadable(st.nextOccurrenceStr))} (${escapeHtml(st.badgeLabel)})</div>
                           </div>
-                          <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-delete-keydate="${escapeHtml(kd.id)}">🗑️</button>
+                          <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-delete-keydate="${escapeHtml(kd.id)}">Delete</button>
                         </div>
                       </div>
                     `;
@@ -1322,10 +1430,10 @@ function renderClientProfileModal(state, todayStr) {
       </button>
     </div>
 
-    <div style="padding:10px 16px; background:var(--crm-surface); border-bottom:1px solid var(--crm-border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+    <div style="flex-shrink:0; padding:8px 16px; background:var(--crm-surface); border-bottom:1px solid var(--crm-border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:8px;">
         <label for="profile-stage-select" style="font-size:0.78rem; font-weight:700;">Stage:</label>
-        <select id="profile-stage-select" class="crm-select" style="width:auto; min-height:44px;" data-stage-select-client="${escapeHtml(client.id)}">
+        <select id="profile-stage-select" class="crm-select" style="width:auto; min-height:38px;" data-stage-select-client="${escapeHtml(client.id)}">
           ${STAGES.map(
             (s) =>
               `<option value="${escapeHtml(s.key)}"${s.key === client.stage ? ' selected' : ''}>${s.emoji} ${escapeHtml(s.label)}</option>`,
@@ -1333,9 +1441,9 @@ function renderClientProfileModal(state, todayStr) {
         </select>
       </div>
       <div style="display:flex; gap:6px;">
-        <button type="button" class="crm-btn crm-btn-primary crm-btn-sm" data-one-tap-contact="call" data-client-id="${escapeHtml(client.id)}">📞 Call</button>
-        <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}">💬 Text</button>
-        <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-one-tap-contact="email" data-client-id="${escapeHtml(client.id)}">✉️ Email</button>
+        ${renderContactLink(client, 'call', '📞 Call', 'crm-btn crm-btn-primary crm-btn-sm')}
+        ${renderContactLink(client, 'text', '💬 Text', 'crm-btn crm-btn-soft crm-btn-sm')}
+        ${renderContactLink(client, 'email', '✉️ Email', 'crm-btn crm-btn-outline crm-btn-sm')}
       </div>
     </div>
 
@@ -1359,6 +1467,8 @@ function renderClientProfileModal(state, todayStr) {
 
 /**
  * Open the Add / Edit Client Modal (`#client-form-dialog`).
+ * Note: Uses `name="client_id"` (never `name="id"`) so `form.id` is never shadowed on the DOM node,
+ * and places Cancel / Save Client inside a sticky `.crm-dialog-footer` so it is always visible at 900px height.
  */
 function openClientFormModal(clientId = null) {
   const state = store.getState();
@@ -1374,128 +1484,130 @@ function openClientFormModal(clientId = null) {
   container.innerHTML = `
     <div class="crm-dialog-header">
       <h2 id="client-form-dialog-title" class="crm-dialog-title">
-        ${existing ? `Edit ${escapeHtml(existing.full_name)}` : '＋ Add New Client'}
+        ${existing ? `Edit ${escapeHtml(existing.full_name)}` : '+ Add New Client'}
       </h2>
       <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="client-form-dialog" aria-label="Close dialog">✕</button>
     </div>
-    <form id="crm-client-modal-form" class="crm-dialog-body crm-form-grid">
-      <input type="hidden" name="id" value="${escapeHtml(existing?.id || '')}">
+    <form id="crm-client-modal-form" data-crm-form="client-modal" class="crm-dialog-form">
+      <div class="crm-dialog-body crm-form-grid">
+        <input type="hidden" id="cf-client-id" name="client_id" value="${escapeHtml(existing?.id || '')}">
 
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="cf-full-name">Full Name *</label>
-          <input type="text" id="cf-full-name" name="full_name" class="crm-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="e.g. Sarah Jenkins" required>
-        </div>
-        <div>
-          <label class="crm-form-label" for="cf-stage">Pipeline Stage</label>
-          <select id="cf-stage" name="stage" class="crm-select">
-            ${STAGES.map(
-              (s) =>
-                `<option value="${escapeHtml(s.key)}"${(existing?.stage || 'lead') === s.key ? ' selected' : ''}>${s.emoji} ${escapeHtml(s.label)}</option>`,
-            ).join('')}
-          </select>
-        </div>
-      </div>
-
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="cf-phone">Phone Number</label>
-          <input type="tel" id="cf-phone" name="phone" class="crm-input" value="${escapeHtml(existing?.phone || '')}" placeholder="(682) 555-0142">
-        </div>
-        <div>
-          <label class="crm-form-label" for="cf-email">Email Address</label>
-          <input type="email" id="cf-email" name="email" class="crm-input" value="${escapeHtml(existing?.email || '')}" placeholder="sarah@example.com">
-        </div>
-      </div>
-
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="cf-role">Client Role &amp; Preferred Contact</label>
-          <div style="display:flex; gap:8px;">
-            <select id="cf-role" name="client_role" class="crm-select">
-              ${['Buyer', 'Seller', 'Buyer & Seller']
-                .map(
-                  (r) =>
-                    `<option value="${r}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${r}</option>`,
-                )
-                .join('')}
-            </select>
-            <select id="cf-preferred-contact" name="preferred_contact" class="crm-select" aria-label="Preferred Contact Channel">
-              ${['Text', 'Call', 'Email']
-                .map(
-                  (ch) =>
-                    `<option value="${ch}"${(existing?.preferred_contact || 'Text') === ch ? ' selected' : ''}>Prefers ${ch}</option>`,
-                )
-                .join('')}
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="cf-full-name">Full Name *</label>
+            <input type="text" id="cf-full-name" name="full_name" class="crm-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="e.g. Sarah Jenkins" required>
+          </div>
+          <div>
+            <label class="crm-form-label" for="cf-stage">Pipeline Stage</label>
+            <select id="cf-stage" name="stage" class="crm-select">
+              ${STAGES.map(
+                (s) =>
+                  `<option value="${escapeHtml(s.key)}"${(existing?.stage || 'lead') === s.key ? ' selected' : ''}>${s.emoji} ${escapeHtml(s.label)}</option>`,
+              ).join('')}
             </select>
           </div>
         </div>
-        <div>
-          <label class="crm-form-label" for="cf-interval">Check-In Interval (Days)</label>
-          <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
-        </div>
-      </div>
 
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="cf-min-price">Min Price ($)</label>
-          <input type="number" id="cf-min-price" name="min_price" class="crm-input" step="5000" value="${existing?.min_price ?? ''}" placeholder="280000">
-        </div>
-        <div>
-          <label class="crm-form-label" for="cf-max-price">Max Price ($)</label>
-          <input type="number" id="cf-max-price" name="max_price" class="crm-input" step="5000" value="${existing?.max_price ?? ''}" placeholder="420000">
-        </div>
-      </div>
-
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="cf-beds">Min Beds / Baths</label>
-          <div style="display:flex; gap:8px;">
-            <input type="number" id="cf-beds" name="min_beds" class="crm-input" placeholder="Beds (3)" value="${existing?.min_beds ?? ''}">
-            <input type="number" id="cf-baths" name="min_baths" class="crm-input" step="0.5" placeholder="Baths (2)" value="${existing?.min_baths ?? ''}">
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="cf-phone">Phone Number</label>
+            <input type="tel" id="cf-phone" name="phone" class="crm-input" value="${escapeHtml(existing?.phone || '')}" placeholder="(682) 555-0142">
+          </div>
+          <div>
+            <label class="crm-form-label" for="cf-email">Email Address</label>
+            <input type="email" id="cf-email" name="email" class="crm-input" value="${escapeHtml(existing?.email || '')}" placeholder="sarah@example.com">
           </div>
         </div>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="cf-role">Client Role &amp; Preferred Contact</label>
+            <div style="display:flex; gap:8px;">
+              <select id="cf-role" name="client_role" class="crm-select">
+                ${['Buyer', 'Seller', 'Buyer & Seller']
+                  .map(
+                    (r) =>
+                      `<option value="${r}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${r}</option>`,
+                  )
+                  .join('')}
+              </select>
+              <select id="cf-preferred-contact" name="preferred_contact" class="crm-select" aria-label="Preferred Contact Channel">
+                ${['Text', 'Call', 'Email']
+                  .map(
+                    (ch) =>
+                      `<option value="${ch}"${(existing?.preferred_contact || 'Text') === ch ? ' selected' : ''}>Prefers ${ch}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="crm-form-label" for="cf-interval">Check-In Interval (Days)</label>
+            <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
+          </div>
+        </div>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="cf-min-price">Min Price ($)</label>
+            <input type="number" id="cf-min-price" name="min_price" class="crm-input" step="5000" value="${existing?.min_price ?? ''}" placeholder="280000">
+          </div>
+          <div>
+            <label class="crm-form-label" for="cf-max-price">Max Price ($)</label>
+            <input type="number" id="cf-max-price" name="max_price" class="crm-input" step="5000" value="${existing?.max_price ?? ''}" placeholder="420000">
+          </div>
+        </div>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="cf-beds">Min Beds / Baths</label>
+            <div style="display:flex; gap:8px;">
+              <input type="number" id="cf-beds" name="min_beds" class="crm-input" placeholder="Beds (3)" value="${existing?.min_beds ?? ''}">
+              <input type="number" id="cf-baths" name="min_baths" class="crm-input" step="0.5" placeholder="Baths (2)" value="${existing?.min_baths ?? ''}">
+            </div>
+          </div>
+          <div>
+            <label class="crm-form-label" for="cf-home-type">Home Type</label>
+            <select id="cf-home-type" name="home_type" class="crm-select">
+              ${HOME_TYPES.map(
+                (ht) =>
+                  `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`,
+              ).join('')}
+            </select>
+          </div>
+        </div>
+
         <div>
-          <label class="crm-form-label" for="cf-home-type">Home Type</label>
-          <select id="cf-home-type" name="home_type" class="crm-select">
-            ${HOME_TYPES.map(
-              (ht) =>
-                `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`,
+          <span class="crm-form-label">Preferred Parker County Areas (Tap to Toggle)</span>
+          <div class="crm-area-chips" id="cf-area-chips">
+            ${PARKER_COUNTY_AREAS.map(
+              (area) => `
+                <button
+                  type="button"
+                  class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}"
+                  data-toggle-area="${escapeHtml(area)}"
+                >
+                  ${escapeHtml(area)}
+                </button>
+              `,
             ).join('')}
-          </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="crm-form-label" for="cf-must-haves">Must-Haves (Comma separated)</label>
+          <input type="text" id="cf-must-haves" name="must_haves" class="crm-input" value="${escapeHtml((existing?.must_haves || []).join(', '))}" placeholder="Fenced backyard, Workshop, Brazos River view">
+        </div>
+
+        <div>
+          <label class="crm-form-label" for="cf-tags">Tags (Comma separated)</label>
+          <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-Approved, Dog Lover, Relocating">
         </div>
       </div>
 
-      <div>
-        <span class="crm-form-label">Preferred Parker County Areas (Tap to Toggle)</span>
-        <div class="crm-area-chips" id="cf-area-chips">
-          ${PARKER_COUNTY_AREAS.map(
-            (area) => `
-              <button
-                type="button"
-                class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}"
-                data-toggle-area="${escapeHtml(area)}"
-              >
-                ${escapeHtml(area)}
-              </button>
-            `,
-          ).join('')}
-        </div>
-      </div>
-
-      <div>
-        <label class="crm-form-label" for="cf-must-haves">Must-Haves (Comma separated)</label>
-        <input type="text" id="cf-must-haves" name="must_haves" class="crm-input" value="${escapeHtml((existing?.must_haves || []).join(', '))}" placeholder="Fenced backyard, Workshop, Brazos River view">
-      </div>
-
-      <div>
-        <label class="crm-form-label" for="cf-tags">Tags (Comma separated)</label>
-        <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-Approved, Dog Lover, Relocating">
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+      <div class="crm-dialog-footer">
         <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="client-form-dialog">Cancel</button>
-        <button type="submit" class="crm-btn crm-btn-primary">💾 Save Client</button>
+        <button type="submit" id="btn-save-client-submit" class="crm-btn crm-btn-primary">Save Client</button>
       </div>
     </form>
   `;
@@ -1529,86 +1641,88 @@ function openShowingFormModal(preselectedClientId = '', preselectedListingId = '
 
   container.innerHTML = `
     <div class="crm-dialog-header">
-      <h2 id="showing-form-dialog-title" class="crm-dialog-title">🏡 Log a Property Showing</h2>
+      <h2 id="showing-form-dialog-title" class="crm-dialog-title">Log a Property Showing</h2>
       <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="showing-form-dialog" aria-label="Close dialog">✕</button>
     </div>
 
-    <form id="crm-showing-modal-form" class="crm-dialog-body crm-form-grid">
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="sf-client-id">Client *</label>
-          <select id="sf-client-id" name="client_id" class="crm-select" required>
-            ${state.clients
-              .map(
-                (c) =>
-                  `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${escapeHtml(c.full_name)}</option>`,
-              )
-              .join('')}
-          </select>
-        </div>
-        <div>
-          <label class="crm-form-label" for="sf-date">Showing Date *</label>
-          <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${todayStr}" required>
-        </div>
-      </div>
-
-      <div>
-        <label class="crm-form-label" for="sf-listing-source">Property Source</label>
-        <select id="sf-listing-source" name="listing_source" class="crm-select">
-          ${syncedListings
-            .map(
-              (l) =>
-                `<option value="${escapeHtml(String(l.id))}"${String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>🏡 Amberly's C21 Listing: ${escapeHtml(l.address)} (${escapeHtml(l.priceFormatted)})</option>`,
-            )
-            .join('')}
-          <option value="custom">📍 Custom / Other Broker MLS Address</option>
-        </select>
-      </div>
-
-      <div id="sf-custom-address-fields" class="crm-form-grid-2" hidden>
-        <div>
-          <label class="crm-form-label" for="sf-custom-addr">Street Address *</label>
-          <input type="text" id="sf-custom-addr" class="crm-input" placeholder="e.g. 412 Oak Ridge Rd">
-        </div>
-        <div>
-          <label class="crm-form-label" for="sf-custom-city">City &amp; Price</label>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="sf-custom-city" class="crm-input" value="Aledo, TX" placeholder="City, TX">
-            <input type="number" id="sf-custom-price" class="crm-input" placeholder="Price ($)">
+    <form id="crm-showing-modal-form" data-crm-form="showing-modal" class="crm-dialog-form">
+      <div class="crm-dialog-body crm-form-grid">
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="sf-client-id">Client *</label>
+            <select id="sf-client-id" name="client_id" class="crm-select" required>
+              ${state.clients
+                .map(
+                  (c) =>
+                    `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${escapeHtml(c.full_name)}</option>`,
+                )
+                .join('')}
+            </select>
+          </div>
+          <div>
+            <label class="crm-form-label" for="sf-date">Showing Date *</label>
+            <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${todayStr}" required>
           </div>
         </div>
-      </div>
 
-      <div class="crm-form-grid-2">
         <div>
-          <label class="crm-form-label" for="sf-rating">Client Rating (1–5 Hearts)</label>
-          <select id="sf-rating" name="rating" class="crm-select">
-            <option value="5" selected>❤️❤️❤️❤️❤️ (5/5 — Loved it!)</option>
-            <option value="4">❤️❤️❤️❤️ (4/5 — Strong contender)</option>
-            <option value="3">❤️❤️❤️ (3/5 — Maybe)</option>
-            <option value="2">❤️❤️ (2/5 — Not quite right)</option>
-            <option value="1">❤️ (1/5 — Passed)</option>
+          <label class="crm-form-label" for="sf-listing-source">Property Source</label>
+          <select id="sf-listing-source" name="listing_source" class="crm-select">
+            ${syncedListings
+              .map(
+                (l) =>
+                  `<option value="${escapeHtml(String(l.id))}"${String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>Amberly's C21 Listing: ${escapeHtml(l.address)} (${escapeHtml(l.priceFormatted)})</option>`,
+              )
+              .join('')}
+            <option value="custom">Custom / Other Broker MLS Address</option>
           </select>
         </div>
+
+        <div id="sf-custom-address-fields" class="crm-form-grid-2" hidden>
+          <div>
+            <label class="crm-form-label" for="sf-custom-addr">Street Address *</label>
+            <input type="text" id="sf-custom-addr" class="crm-input" placeholder="e.g. 412 Oak Ridge Rd">
+          </div>
+          <div>
+            <label class="crm-form-label" for="sf-custom-city">City &amp; Price</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="sf-custom-city" class="crm-input" value="Aledo, TX" placeholder="City, TX">
+              <input type="number" id="sf-custom-price" class="crm-input" placeholder="Price ($)">
+            </div>
+          </div>
+        </div>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="sf-rating">Client Rating (1–5 Hearts)</label>
+            <select id="sf-rating" name="rating" class="crm-select">
+              <option value="5" selected>❤️❤️❤️❤️❤️ (5/5 — Loved it!)</option>
+              <option value="4">❤️❤️❤️❤️ (4/5 — Strong contender)</option>
+              <option value="3">❤️❤️❤️ (3/5 — Maybe)</option>
+              <option value="2">❤️❤️ (2/5 — Not quite right)</option>
+              <option value="1">❤️ (1/5 — Passed)</option>
+            </select>
+          </div>
+          <div>
+            <label class="crm-form-label" for="sf-interest">Interest Level</label>
+            <select id="sf-interest" name="interest_level" class="crm-select">
+              <option value="Loved it">Loved it</option>
+              <option value="Top Contender">Top Contender</option>
+              <option value="Maybe">Maybe</option>
+              <option value="Passed">Passed</option>
+            </select>
+          </div>
+        </div>
+
         <div>
-          <label class="crm-form-label" for="sf-interest">Interest Level</label>
-          <select id="sf-interest" name="interest_level" class="crm-select">
-            <option value="Loved it">Loved it 😍</option>
-            <option value="Top Contender">Top Contender ⭐</option>
-            <option value="Maybe">Maybe 🤔</option>
-            <option value="Passed">Passed</option>
-          </select>
+          <label class="crm-form-label" for="sf-feedback">Client Feedback &amp; Tour Notes</label>
+          <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3" placeholder="What did they love or hesitate about?"></textarea>
         </div>
       </div>
 
-      <div>
-        <label class="crm-form-label" for="sf-feedback">Client Feedback &amp; Tour Notes</label>
-        <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3" placeholder="What did they love or hesitate about?"></textarea>
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+      <div class="crm-dialog-footer">
         <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="showing-form-dialog">Cancel</button>
-        <button type="submit" class="crm-btn crm-btn-primary">🏡 Save Showing</button>
+        <button type="submit" class="crm-btn crm-btn-primary">Save Showing</button>
       </div>
     </form>
   `;
@@ -1637,58 +1751,60 @@ function openKeyDateFormModal(preselectedClientId = '') {
 
   container.innerHTML = `
     <div class="crm-dialog-header">
-      <h2 id="keydate-form-dialog-title" class="crm-dialog-title">🎂 Add Client Key Date</h2>
+      <h2 id="keydate-form-dialog-title" class="crm-dialog-title">Add Client Key Date</h2>
       <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="keydate-form-dialog" aria-label="Close dialog">✕</button>
     </div>
 
-    <form id="crm-keydate-modal-form" class="crm-dialog-body crm-form-grid">
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="kf-client-id">Client *</label>
-          <select id="kf-client-id" name="client_id" class="crm-select" required>
-            ${state.clients
-              .map(
-                (c) =>
-                  `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${escapeHtml(c.full_name)}</option>`,
-              )
-              .join('')}
-          </select>
+    <form id="crm-keydate-modal-form" data-crm-form="keydate-modal" class="crm-dialog-form">
+      <div class="crm-dialog-body crm-form-grid">
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="kf-client-id">Client *</label>
+            <select id="kf-client-id" name="client_id" class="crm-select" required>
+              ${state.clients
+                .map(
+                  (c) =>
+                    `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${escapeHtml(c.full_name)}</option>`,
+                )
+                .join('')}
+            </select>
+          </div>
+          <div>
+            <label class="crm-form-label" for="kf-type">Milestone Type</label>
+            <select id="kf-type" name="date_type" class="crm-select">
+              ${KEY_DATE_TYPES.map(
+                (t) => `<option value="${escapeHtml(t.key)}">${escapeHtml(t.label)}</option>`,
+              ).join('')}
+            </select>
+          </div>
         </div>
-        <div>
-          <label class="crm-form-label" for="kf-type">Milestone Type</label>
-          <select id="kf-type" name="date_type" class="crm-select">
-            ${KEY_DATE_TYPES.map(
-              (t) => `<option value="${escapeHtml(t.key)}">${escapeHtml(t.label)}</option>`,
-            ).join('')}
-          </select>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="kf-label">Label *</label>
+            <input type="text" id="kf-label" name="label" class="crm-input" value="Birthday 🎂" required>
+          </div>
+          <div>
+            <label class="crm-form-label" for="kf-date">Date *</label>
+            <input type="date" id="kf-date" name="event_date" class="crm-input" value="${todayStr}" required>
+          </div>
+        </div>
+
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-form-label" for="kf-reminder">Advance Reminder (Days Before)</label>
+            <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="7">
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; padding-top:22px; min-height:42px;">
+            <input type="checkbox" id="kf-recurring" name="recurring_annual" checked style="width:20px; height:20px;">
+            <label for="kf-recurring" style="font-size:0.86rem; font-weight:600; cursor:pointer;">Repeats every year</label>
+          </div>
         </div>
       </div>
 
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="kf-label">Label *</label>
-          <input type="text" id="kf-label" name="label" class="crm-input" value="Birthday 🎂" required>
-        </div>
-        <div>
-          <label class="crm-form-label" for="kf-date">Date *</label>
-          <input type="date" id="kf-date" name="event_date" class="crm-input" value="${todayStr}" required>
-        </div>
-      </div>
-
-      <div class="crm-form-grid-2">
-        <div>
-          <label class="crm-form-label" for="kf-reminder">Advance Reminder (Days Before)</label>
-          <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="7">
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; padding-top:22px; min-height:44px;">
-          <input type="checkbox" id="kf-recurring" name="recurring_annual" checked style="width:20px; height:20px;">
-          <label for="kf-recurring" style="font-size:0.86rem; font-weight:600; cursor:pointer;">Repeats every year</label>
-        </div>
-      </div>
-
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+      <div class="crm-dialog-footer">
         <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="keydate-form-dialog">Cancel</button>
-        <button type="submit" class="crm-btn crm-btn-primary">🎂 Save Key Date</button>
+        <button type="submit" class="crm-btn crm-btn-primary">Save Key Date</button>
       </div>
     </form>
   `;
@@ -1736,21 +1852,24 @@ function openAuthGateModal() {
       <div class="crm-prefs-summary">
         <strong>Current Mode:</strong> ${
           state.mode === 'supabase' && state.authUser
-            ? `Signed in as <strong>${escapeHtml(state.authUser.email)}</strong> (Role: <code>${escapeHtml(state.authUser.role || 'crm_authenticated')}</code>, Schema: <code>crm</code>)`
+            ? `Signed in as <strong>${escapeHtml(state.authUser.email)}</strong> (Role: <code>${escapeHtml(state.authUser.role || 'authenticated')}</code>, Schema: <code>crm</code>)`
             : 'Interactive Demo Sandbox (<code>localStorage["amberly_crm_v1"]</code>)'
         }
       </div>
 
       ${
         state.authUser
-          ? `<button type="button" id="btn-auth-signout" class="crm-btn crm-btn-coral">Sign Out of Supabase</button>`
+          ? `<div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-auth-sync-now" class="crm-btn crm-btn-primary crm-btn-sm">Sync Now with Supabase</button>
+              <button type="button" id="btn-auth-signout" class="crm-btn crm-btn-coral crm-btn-sm">Sign Out of Supabase</button>
+            </div>`
           : `
-            <form id="crm-supabase-login-form" class="crm-panel" style="padding:14px;">
+            <form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel" style="padding:14px;">
               <h3 style="font-family:var(--crm-font-display); font-size:1.05rem; margin:0 0 6px;">
-                🔐 Sign In to Private Amberly CRM (Supabase <code>crm</code> Schema)
+                Sign In to Private Amberly CRM (Supabase <code>crm</code> Schema)
               </h3>
               <p style="font-size:0.8rem; color:var(--crm-ink-muted); margin:0 0 12px;">
-                Connects strictly to the isolated <code>crm</code> schema using <code>Accept-Profile: crm</code> and <code>crm_authenticated</code> role isolation.
+                Connects strictly to the isolated <code>crm</code> schema using <code>Accept-Profile: crm</code> and <code>crm.owners</code> RLS verification. Sessions persist in <code>localStorage</code> with automatic token refresh.
               </p>
               <div id="auth-login-error" style="color:var(--crm-coral); font-size:0.82rem; font-weight:600; margin-bottom:8px;"></div>
               <div class="crm-form-grid-2">
@@ -1765,7 +1884,7 @@ function openAuthGateModal() {
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
                 <button type="submit" class="crm-btn crm-btn-primary crm-btn-sm">Sign In with Password</button>
-                <button type="button" id="btn-auth-magic-link" class="crm-btn crm-btn-soft crm-btn-sm">✉️ Send Magic Link</button>
+                <button type="button" id="btn-auth-magic-link" class="crm-btn crm-btn-soft crm-btn-sm">Send Magic Link</button>
                 <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-close-dialog="auth-gate-dialog">Continue in Demo Mode</button>
               </div>
             </form>
@@ -1774,12 +1893,12 @@ function openAuthGateModal() {
 
       <div class="crm-panel" style="padding:14px;">
         <h3 style="font-family:var(--crm-font-display); font-size:1rem; margin:0 0 8px;">
-          🌼 Demo Data &amp; JSON Backup Controls
+          Demo Data &amp; JSON Backup Controls
         </h3>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-trigger-wipe-demo="">🧹 Wipe Demo Data</button>
-          <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-trigger-reset-demo="">🌱 Reset Demo Data</button>
-          <button type="button" id="btn-export-json" class="crm-btn crm-btn-outline crm-btn-sm">⬇️ Export Backup JSON</button>
+          <button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-trigger-wipe-demo="">Wipe Demo Data</button>
+          <button type="button" class="crm-btn crm-btn-soft crm-btn-sm" data-trigger-reset-demo="">Reset Demo Data</button>
+          <button type="button" id="btn-export-json" class="crm-btn crm-btn-outline crm-btn-sm">Export Backup JSON</button>
         </div>
       </div>
     </div>
@@ -1798,7 +1917,6 @@ function toggleVoiceDictation() {
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    // Graceful fallback when browser mic API is unavailable
     const sample =
       'Dictated between showings: Loved the back patio and natural light; wants to review seller disclosures tonight.';
     noteInput.value = noteInput.value ? `${noteInput.value} ${sample}` : sample;
@@ -1823,7 +1941,7 @@ function toggleVoiceDictation() {
     recognition.maxAlternatives = 1;
     window._activeCrmRecognition = recognition;
     uiState.voiceRecording = true;
-    if (statusEl) statusEl.textContent = '🎙️ Listening… speak your note now.';
+    if (statusEl) statusEl.textContent = 'Listening… speak your note now.';
 
     recognition.onresult = (event) => {
       const transcript = event.results?.[0]?.[0]?.transcript || '';
@@ -1843,8 +1961,8 @@ function toggleVoiceDictation() {
 
     recognition.onend = () => {
       uiState.voiceRecording = false;
-      if (statusEl && statusEl.textContent.startsWith('🎙️ Listening')) {
-        statusEl.textContent = '✅ Voice dictation captured!';
+      if (statusEl && statusEl.textContent.startsWith('Listening')) {
+        statusEl.textContent = 'Voice dictation captured!';
       }
     };
 
@@ -1862,42 +1980,63 @@ function renderApp(state) {
 
   // Brand crests
   const sidebarCrest = document.getElementById('sidebar-crest-slot');
-  if (sidebarCrest && !sidebarCrest.innerHTML) sidebarCrest.innerHTML = porchLanternCrestSvg(38);
+  if (sidebarCrest && !sidebarCrest.innerHTML) sidebarCrest.innerHTML = porchLanternCrestSvg(36);
   const topbarCrest = document.getElementById('topbar-crest-slot');
-  if (topbarCrest && !topbarCrest.innerHTML) topbarCrest.innerHTML = porchLanternCrestSvg(34);
+  if (topbarCrest && !topbarCrest.innerHTML) topbarCrest.innerHTML = porchLanternCrestSvg(28);
 
-  // Sync pill & Demo banner
-  const syncPill = document.getElementById('crm-sync-pill');
-  if (syncPill) {
-    syncPill.textContent = `${state.syncStatus} · schema: crm`;
+  // Desktop context label + Sync pills
+  const desktopViewLabel = document.getElementById('crm-desktop-view-label');
+  if (desktopViewLabel) {
+    desktopViewLabel.textContent = VIEW_LABELS[uiState.activeTab] || 'Amberly CRM';
   }
 
+  const syncText = `${state.syncStatus} · schema: crm`;
+  const syncPill = document.getElementById('crm-sync-pill');
+  if (syncPill) syncPill.textContent = syncText;
+  const syncPillMob = document.getElementById('crm-sync-pill-mobile');
+  if (syncPillMob) syncPillMob.textContent = state.syncStatus;
+
+  const retryBtn = document.getElementById('btn-header-retry-sync');
+  if (retryBtn) {
+    retryBtn.hidden = !(state.dirtyOps?.length > 0 && state.lastSyncError);
+  }
+
+  // Dismissible Demo Banner
+  const demoBanner = document.getElementById('crm-demo-banner');
   const demoBannerText = document.getElementById('crm-demo-banner-text');
   const wipeDemoBtn = document.getElementById('btn-wipe-demo');
   const hasDemoRecords = state.clients.some((c) => c.is_demo);
+
+  if (demoBanner) {
+    demoBanner.hidden = Boolean(state.demo_banner_dismissed);
+  }
   if (demoBannerText) {
     demoBannerText.innerHTML =
       state.demo_wiped || !hasDemoRecords
-        ? '<span>✨ <strong>Demo Data Wiped</strong> — Your porch is clean! Add real clients or tap <strong>Reset Demo Data</strong> anytime.</span>'
-        : '<span>🌼 <strong>Interactive Demo Sandbox</strong> — Exploring fake <code>[DEMO]</code> clients &amp; Parker County showings.</span>';
+        ? '<span><strong>Demo Wiped</strong> — Tap <strong>Reset Demo</strong> anytime to restore sample records.</span>'
+        : '<span><strong>Demo Sandbox</strong> — Fake <code>[DEMO]</code> clients active.</span>';
   }
   if (wipeDemoBtn) {
     wipeDemoBtn.disabled = Boolean(state.demo_wiped || !hasDemoRecords);
   }
 
   // Client-safe view buttons
-  const safeBtns = [
-    document.getElementById('btn-header-safe-view'),
-    document.getElementById('btn-sidebar-safe-view'),
-  ];
-  safeBtns.forEach((btn) => {
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(Boolean(state.client_safe_view)));
-    btn.classList.toggle('crm-btn-safe-active', state.client_safe_view);
-    btn.innerHTML = state.client_safe_view
-      ? '<span>👁️ Client-Safe View: ON</span>'
-      : '<span>👁️ Client-Safe View: Off</span>';
-  });
+  const headerSafeBtn = document.getElementById('btn-header-safe-view');
+  const sidebarSafeBtn = document.getElementById('btn-sidebar-safe-view');
+  if (headerSafeBtn) {
+    headerSafeBtn.setAttribute('aria-pressed', String(Boolean(state.client_safe_view)));
+    headerSafeBtn.classList.toggle('crm-btn-safe-active', state.client_safe_view);
+    headerSafeBtn.innerHTML = state.client_safe_view
+      ? '<span>Safe View: ON</span>'
+      : '<span>Safe View: Off</span>';
+  }
+  if (sidebarSafeBtn) {
+    sidebarSafeBtn.setAttribute('aria-pressed', String(Boolean(state.client_safe_view)));
+    sidebarSafeBtn.classList.toggle('crm-btn-safe-active', state.client_safe_view);
+    sidebarSafeBtn.innerHTML = state.client_safe_view
+      ? '<span>Client-Safe View: ON</span>'
+      : '<span>Client-Safe View: Off</span>';
+  }
 
   // Compute daily metrics
   const followStatuses = state.clients.map((c) => computeFollowUpStatus(c, todayStr));
@@ -2009,7 +2148,7 @@ function handleStageChange(clientId, newStage) {
   if (result.celebratoryClosed) {
     triggerClosingConfetti();
     showCrmToast(
-      `Woohoo! Happy Closing Day for ${result.client.full_name}! 🏡🎉 Closing Anniversary reminder added!`,
+      `Woohoo! Happy Closing Day for ${result.client.full_name}! 🏡🎉 1-Year Closing Anniversary added!`,
     );
   } else {
     const label = STAGE_MAP[newStage]?.label || newStage;
@@ -2021,7 +2160,6 @@ function handleStageChange(clientId, newStage) {
  * Wire delegated event listeners for the entire CRM application.
  */
 function bindEvents() {
-  // Navigation tabs (Sidebar + Bottom Nav)
   document.addEventListener('click', (e) => {
     const navBtn = e.target.closest('[data-nav-tab]');
     if (navBtn) {
@@ -2033,6 +2171,35 @@ function bindEvents() {
     const switchTabBtn = e.target.closest('[data-switch-tab]');
     if (switchTabBtn) {
       uiState.activeTab = switchTabBtn.getAttribute('data-switch-tab') || 'clients';
+      renderApp(store.getState());
+      return;
+    }
+
+    // Confirm modal accept button
+    if (e.target.closest('#btn-confirm-dialog-accept')) {
+      const fn = uiState.pendingConfirmAction;
+      uiState.pendingConfirmAction = null;
+      document.getElementById('crm-confirm-dialog')?.close();
+      if (typeof fn === 'function') fn();
+      return;
+    }
+
+    // Dismiss Demo Banner
+    if (e.target.closest('#btn-dismiss-demo-banner')) {
+      store.setDemoBannerDismissed(true);
+      return;
+    }
+
+    // Retry Sync button
+    if (e.target.closest('#btn-header-retry-sync') || e.target.closest('#btn-auth-sync-now')) {
+      store.retryPendingWrites();
+      showCrmToast('Syncing changes with Supabase…');
+      return;
+    }
+
+    // Toggle desktop Kanban Lost/Archived column
+    if (e.target.closest('[data-toggle-kanban-archived]')) {
+      uiState.kanbanArchivedCollapsed = !uiState.kanbanArchivedCollapsed;
       renderApp(store.getState());
       return;
     }
@@ -2076,9 +2243,13 @@ function bindEvents() {
       return;
     }
 
-    // One-tap Call / Text / Email auto-logging
+    // One-tap Call / Text / Email auto-logging on real `tel:` / `sms:` / `mailto:` links
     const contactBtn = e.target.closest('[data-one-tap-contact]');
     if (contactBtn) {
+      const href = contactBtn.getAttribute('href') || '';
+      if (href.startsWith('#') || window.__CRM_SUPPRESS_PROTOCOL_NAV__) {
+        e.preventDefault();
+      }
       const channel = contactBtn.getAttribute('data-one-tap-contact') || 'call';
       const clientId = contactBtn.getAttribute('data-client-id');
       if (clientId) {
@@ -2191,15 +2362,24 @@ function bindEvents() {
       return;
     }
 
-    // Delete client button
+    // Delete client button (with friendly confirmation dialog)
     const delClientBtn = e.target.closest('[data-delete-client]');
     if (delClientBtn) {
       const cid = delClientBtn.getAttribute('data-delete-client');
-      if (cid) {
-        uiState.activeProfileClientId = null;
-        document.getElementById('client-profile-dialog')?.close();
-        store.deleteClient(cid);
-        showCrmToast('Client removed.');
+      const targetClient = store.getState().clients.find((c) => c.id === cid);
+      if (cid && targetClient) {
+        openConfirmModal({
+          title: `Remove ${targetClient.full_name}?`,
+          message: `Are you sure you want to delete ${targetClient.full_name} and all of their notes, call logs, showings, and key dates? This action cannot be undone.`,
+          confirmLabel: 'Yes, Delete Client',
+          confirmVariant: 'crm-btn-coral',
+          onConfirm: () => {
+            uiState.activeProfileClientId = null;
+            document.getElementById('client-profile-dialog')?.close();
+            store.deleteClient(cid);
+            showCrmToast(`Removed ${targetClient.full_name}.`);
+          },
+        });
       }
       return;
     }
@@ -2304,25 +2484,43 @@ function bindEvents() {
       store.setClientSafeView(next);
       showCrmToast(
         next
-          ? '👁️ Client-Safe View ON — private notes & internal tags hidden.'
-          : '👁️ Client-Safe View OFF — full agent notes visible.',
+          ? 'Client-Safe View ON — private notes & internal tags hidden.'
+          : 'Client-Safe View OFF — full agent notes visible.',
       );
       return;
     }
 
-    // Wipe Demo Data
+    // Wipe Demo Data (with friendly confirmation dialog)
     if (e.target.closest('#btn-wipe-demo') || e.target.closest('[data-trigger-wipe-demo]')) {
-      store.wipeDemoData();
-      document.getElementById('auth-gate-dialog')?.close();
-      showCrmToast('🧹 All [DEMO] records wiped! Your porch is clean.');
+      openConfirmModal({
+        title: 'Wipe Fake [DEMO] Data?',
+        message:
+          'Are you sure you want to remove all sample [DEMO] clients, notes, key dates, and showings? Any real clients you added will be kept safe.',
+        confirmLabel: 'Yes, Wipe Demo Data',
+        confirmVariant: 'crm-btn-coral',
+        onConfirm: () => {
+          store.wipeDemoData();
+          document.getElementById('auth-gate-dialog')?.close();
+          showCrmToast('All [DEMO] records wiped! Your porch is clean.');
+        },
+      });
       return;
     }
 
-    // Reset Demo Data
+    // Reset Demo Data (with friendly confirmation dialog)
     if (e.target.closest('#btn-reset-demo') || e.target.closest('[data-trigger-reset-demo]')) {
-      store.resetDemoData();
-      document.getElementById('auth-gate-dialog')?.close();
-      showCrmToast('🌱 Demo dataset restored!');
+      openConfirmModal({
+        title: 'Restore Sample [DEMO] Data?',
+        message:
+          'Are you sure you want to restore the 8 sample [DEMO] clients, Parker County showings, and key dates alongside your existing records?',
+        confirmLabel: 'Yes, Restore Demo Data',
+        confirmVariant: 'crm-btn-primary',
+        onConfirm: () => {
+          store.resetDemoData();
+          document.getElementById('auth-gate-dialog')?.close();
+          showCrmToast('Demo dataset restored!');
+        },
+      });
       return;
     }
 
@@ -2336,7 +2534,7 @@ function bindEvents() {
       a.download = `amberly-crm-backup-${getTodayDateString()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showCrmToast('⬇️ Backup JSON downloaded!');
+      showCrmToast('Backup JSON downloaded!');
       return;
     }
 
@@ -2345,6 +2543,7 @@ function bindEvents() {
     if (closeBtn) {
       const dialogId = closeBtn.getAttribute('data-close-dialog');
       if (dialogId === 'client-profile-dialog') uiState.activeProfileClientId = null;
+      if (dialogId === 'crm-confirm-dialog') uiState.pendingConfirmAction = null;
       document.getElementById(dialogId)?.close();
     }
   });
@@ -2361,16 +2560,17 @@ function bindEvents() {
       return;
     }
 
-    if (e.target.id === 'crm-filter-stage') {
+    const targetId = e.target.getAttribute?.('id') || '';
+    if (targetId === 'crm-filter-stage') {
       uiState.filterStage = e.target.value;
       renderApp(store.getState());
-    } else if (e.target.id === 'crm-filter-area') {
+    } else if (targetId === 'crm-filter-area') {
       uiState.filterArea = e.target.value;
       renderApp(store.getState());
-    } else if (e.target.id === 'crm-filter-tag') {
+    } else if (targetId === 'crm-filter-tag') {
       uiState.filterTag = e.target.value;
       renderApp(store.getState());
-    } else if (e.target.id === 'crm-filter-price') {
+    } else if (targetId === 'crm-filter-price') {
       uiState.filterPrice = e.target.value;
       renderApp(store.getState());
     }
@@ -2411,43 +2611,48 @@ function bindEvents() {
     renderApp(store.getState());
   });
 
-  // Form submissions (Notes, Call Log, Client Modal, Showing Modal, Key Date Modal, Auth Modal)
+  // Form submissions (checked via getAttribute('id') / data-crm-form so child inputs can never shadow form.id)
   document.addEventListener('submit', (e) => {
-    if (e.target.id === 'profile-note-form') {
+    const formEl = e.target;
+    if (!formEl || typeof formEl.getAttribute !== 'function') return;
+    const formId = formEl.getAttribute('id') || '';
+    const formKind = formEl.getAttribute('data-crm-form') || '';
+
+    if (formId === 'profile-note-form' || formKind === 'profile-note') {
       e.preventDefault();
-      const clientId = e.target.getAttribute('data-note-client-id');
+      const clientId = formEl.getAttribute('data-note-client-id');
       const input = document.getElementById('profile-note-input');
       if (clientId && input && input.value.trim()) {
         store.addNote(clientId, input.value.trim(), input.dataset.viaVoice === 'true');
         input.value = '';
         delete input.dataset.viaVoice;
-        showCrmToast('📝 Note added!');
+        showCrmToast('Note added!');
       }
       return;
     }
 
-    if (e.target.id === 'profile-log-form') {
+    if (formId === 'profile-log-form' || formKind === 'profile-log') {
       e.preventDefault();
-      const clientId = e.target.getAttribute('data-log-client-id');
+      const clientId = formEl.getAttribute('data-log-client-id');
       const channel = document.getElementById('log-channel-select')?.value || 'call';
       const outcome = document.getElementById('log-outcome-select')?.value || 'Connected';
       const note = document.getElementById('log-note-input')?.value || '';
       if (clientId) {
         store.logContact(clientId, { channel, outcome, note });
-        showCrmToast('📞 Contact logged & check-in timer updated!');
+        showCrmToast('Contact logged & check-in timer updated!');
       }
       return;
     }
 
-    if (e.target.id === 'crm-client-modal-form') {
+    if (formId === 'crm-client-modal-form' || formKind === 'client-modal') {
       e.preventDefault();
-      const fd = new FormData(e.target);
+      const fd = new FormData(formEl);
       const selectedAreas = Array.from(
-        e.target.querySelectorAll('[data-toggle-area].is-selected'),
+        formEl.querySelectorAll('[data-toggle-area].is-selected'),
       ).map((btn) => btn.getAttribute('data-toggle-area'));
 
       const { client, deduplicated } = store.upsertClient({
-        id: fd.get('id') || null,
+        id: fd.get('client_id') || null,
         full_name: fd.get('full_name'),
         stage: fd.get('stage'),
         phone: fd.get('phone'),
@@ -2474,9 +2679,9 @@ function bindEvents() {
       return;
     }
 
-    if (e.target.id === 'crm-showing-modal-form') {
+    if (formId === 'crm-showing-modal-form' || formKind === 'showing-modal') {
       e.preventDefault();
-      const fd = new FormData(e.target);
+      const fd = new FormData(formEl);
       const source = fd.get('listing_source');
       let payload;
 
@@ -2524,15 +2729,15 @@ function bindEvents() {
       document.getElementById('showing-form-dialog')?.close();
       showCrmToast(
         autoAdvancedStage
-          ? `🏡 Logged showing at ${showing.property_address} & advanced client to Touring!`
-          : `🏡 Logged showing at ${showing.property_address}!`,
+          ? `Logged showing at ${showing.property_address} & advanced client to Touring!`
+          : `Logged showing at ${showing.property_address}!`,
       );
       return;
     }
 
-    if (e.target.id === 'crm-keydate-modal-form') {
+    if (formId === 'crm-keydate-modal-form' || formKind === 'keydate-modal') {
       e.preventDefault();
-      const fd = new FormData(e.target);
+      const fd = new FormData(formEl);
       const kd = store.addKeyDate({
         client_id: fd.get('client_id'),
         date_type: fd.get('date_type'),
@@ -2542,11 +2747,11 @@ function bindEvents() {
         recurring_annual: document.getElementById('kf-recurring')?.checked ?? true,
       });
       document.getElementById('keydate-form-dialog')?.close();
-      showCrmToast(`🎂 Added key date: ${kd.label}`);
+      showCrmToast(`Added key date: ${kd.label}`);
       return;
     }
 
-    if (e.target.id === 'crm-supabase-login-form') {
+    if (formId === 'crm-supabase-login-form' || formKind === 'supabase-login') {
       e.preventDefault();
       const email = document.getElementById('auth-email')?.value || '';
       const password = document.getElementById('auth-password')?.value || '';
@@ -2657,6 +2862,14 @@ function bindEvents() {
  */
 function bootstrapCrm() {
   store.subscribe(renderApp);
+  store.onWriteError(({ contextLabel, retry }) => {
+    showCrmToast(`${contextLabel} couldn't reach Supabase — saved on device.`, {
+      isError: true,
+      actionLabel: 'Retry Now',
+      onAction: retry,
+      duration: 8000,
+    });
+  });
   store.init();
   bindEvents();
 

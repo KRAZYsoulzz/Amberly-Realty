@@ -148,19 +148,19 @@ export function normalizeEmail(email) {
  * 1. Strips trailing extension suffix (`ext 12`, `ext. 4`, `x102`)
  * 2. Strips all non-digits
  * 3. Strips leading US country code `1` when 11 digits long
- * 4. Returns null if fewer than 7 digits remain
+ * 4. Returns null unless exactly 10 digits remain
  * @param {string|null|undefined} phone
  * @returns {string|null}
  */
 export function normalizePhone(phone) {
   const raw = String(phone ?? '').trim();
   if (!raw) return null;
-  const withoutExt = raw.replace(/(?:ext\.?|x)\s*\d+\s*$/i, '');
+  const withoutExt = raw.slice(0, 80).replace(/(?:ext\.?|x)\s*\d+\s*$/i, '');
   let digits = withoutExt.replace(/\D/g, '');
   if (digits.length === 11 && digits.startsWith('1')) {
     digits = digits.slice(1);
   }
-  if (digits.length < 7) return null;
+  if (digits.length !== 10) return null;
   return digits;
 }
 
@@ -273,6 +273,22 @@ export function addCalendarDays(dateStr, deltaDays) {
   const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(dt.getUTCDate()).padStart(2, '0');
   return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Add `deltaYears` to a `YYYY-MM-DD` string and return `YYYY-MM-DD` (clamping Feb 29 -> Feb 28 on non-leap years).
+ * Used to set a newly closed client's Closing Anniversary to `closing_date + 1 year`.
+ * @param {string} dateStr
+ * @param {number} [deltaYears=1]
+ * @returns {string}
+ */
+export function addYearsCalendarDate(dateStr, deltaYears = 1) {
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number);
+  const targetYear = (y || 2026) + Number(deltaYears || 1);
+  const month = m || 1;
+  const isLeap = (targetYear % 4 === 0 && targetYear % 100 !== 0) || targetYear % 400 === 0;
+  const day = month === 2 && d === 29 && !isLeap ? 28 : d || 1;
+  return `${targetYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 /**
@@ -447,10 +463,10 @@ export function computeKeyDateStatus(keyDate, todayStr = getTodayDateString()) {
       const clampedDay = origM === 2 && origD === 29 && !isLeapYear(yr) ? 28 : origD;
       return `${yr}-${String(origM).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
     };
-    let candidateYear = todayY;
+    let candidateYear = Math.max(todayY, origY || todayY);
     let candidate = buildCandidate(candidateYear);
     if (calendarDaysBetween(todayStr, candidate) < 0) {
-      candidateYear = todayY + 1;
+      candidateYear += 1;
       candidate = buildCandidate(candidateYear);
     }
     nextOccurrenceStr = candidate;
@@ -565,29 +581,25 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
   if (existingIdx >= 0) {
     deduplicated = true;
     const prev = clients[existingIdx];
-    const mergedTags = Array.from(
-      new Set([...(Array.isArray(prev.tags) ? prev.tags : []), 'Website Lead', sourceTag]),
-    );
+    // Security: Do NOT allow public/anon inquiries to mutate existing client tags or append to notes.
+    // Only backfill a missing email or 10-digit phone and mark `has_unread_lead = true`.
     targetClient = {
       ...prev,
       email: prev.email || rawEmail || null,
       email_norm: normalizeEmail(prev.email || rawEmail),
       phone: prev.phone || rawPhone || null,
       phone_norm: normalizePhone(prev.phone || rawPhone),
-      source_page: sourcePage,
-      source_listing_id: sourceListingId || prev.source_listing_id || null,
-      source_label: sourceTag,
-      tags: mergedTags,
       has_unread_lead: true,
       last_lead_inquiry_at: nowIso,
       updated_at: nowIso,
     };
     clients[existingIdx] = targetClient;
   } else {
+    const boundedSourceTag = String(sourceTag || 'Website Lead').slice(0, 64);
     targetClient = {
       id: generateUuid(),
       owner_id: null,
-      full_name: name,
+      full_name: name.slice(0, 120),
       email: rawEmail || null,
       email_norm: emailNorm,
       phone: rawPhone || null,
@@ -598,15 +610,15 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
       preferred_contact: phoneNorm ? 'Text' : 'Email',
       source_page: sourcePage,
       source_listing_id: sourceListingId,
-      source_label: sourceTag,
+      source_label: boundedSourceTag,
       min_price: null,
       max_price: null,
       min_beds: null,
       min_baths: null,
       home_type: 'Single Family',
       areas: ['Weatherford'],
-      must_haves: property ? [`Interested in ${property}`] : [],
-      tags: ['Website Lead', sourceTag],
+      must_haves: property ? [`Interested in ${property.slice(0, 120)}`] : [],
+      tags: ['Website Lead', boundedSourceTag].slice(0, 5),
       check_in_interval_days: 7,
       snoozed_until: null,
       last_contacted_at: null,
@@ -617,17 +629,17 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
       updated_at: nowIso,
     };
     clients.unshift(targetClient);
-  }
 
-  notes.unshift({
-    id: generateUuid(),
-    owner_id: targetClient.owner_id || null,
-    client_id: targetClient.id,
-    body: noteBody,
-    via_voice: false,
-    is_demo: false,
-    created_at: nowIso,
-  });
+    notes.unshift({
+      id: generateUuid(),
+      owner_id: targetClient.owner_id || null,
+      client_id: targetClient.id,
+      body: noteBody.slice(0, 2400),
+      via_voice: false,
+      is_demo: false,
+      created_at: nowIso,
+    });
+  }
 
   contactLogs.unshift({
     id: generateUuid(),
@@ -635,7 +647,7 @@ export function upsertLeadIntoState(state, payload, nowIso = new Date().toISOStr
     client_id: targetClient.id,
     channel: 'inquiry',
     outcome: 'Website Inquiry Received',
-    note: noteBody,
+    note: noteBody.slice(0, 2400),
     contacted_at: nowIso,
     is_demo: false,
     created_at: nowIso,

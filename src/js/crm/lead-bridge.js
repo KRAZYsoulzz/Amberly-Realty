@@ -2,10 +2,12 @@
  * Amberly CRM ("Parker County Porchlight") — Public Website Lead Capture Bridge
  * Imported by `src/js/contact.js` on `contact.html` and `/listings/<slug>/index.html`.
  *
- * BUNDLE ISOLATION GUARANTEE:
- * Depends ONLY on `./models.js` (~2 KB). Never imports `seed-data.js` or `storage.js`.
- * Routes all Supabase RPC traffic exclusively to the walled-off `crm` schema
- * (`Accept-Profile: crm`, `Content-Profile: crm`).
+ * BUNDLE ISOLATION & HONESTY GUARANTEE:
+ * - Depends ONLY on `./models.js` (~2 KB). Never imports `seed-data.js` or `storage.js`.
+ * - Routes all Supabase RPC traffic exclusively to the walled-off `crm` schema
+ *   (`Accept-Profile: crm`, `Content-Profile: crm`).
+ * - Never swallows network or RPC errors: `ok` and `persistedRemote` are `true`
+ *   ONLY when `crm.capture_website_lead` succeeds in Supabase.
  */
 
 import {
@@ -17,9 +19,10 @@ import {
   upsertLeadIntoState,
 } from './models.js';
 
+const EMAIL_FORMAT_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
 /**
  * Read or initialize the local CRM storage envelope without pulling in demo seed data.
- * (`storage.js` automatically merges demo seed records on first `/crm` boot if `demo_wiped` is false.)
  * @returns {object}
  */
 function readRawEnvelope() {
@@ -52,8 +55,35 @@ function readRawEnvelope() {
 }
 
 /**
+ * Map a `crm.capture_website_lead` error code to a clear, user-friendly explanation.
+ * @param {string} code
+ * @returns {string}
+ */
+function mapRpcErrorToFriendlyMessage(code) {
+  switch (code) {
+    case 'invalid_name':
+      return 'Please enter your name (up to 120 characters).';
+    case 'invalid_email':
+      return 'Please enter a valid email address.';
+    case 'invalid_phone':
+    case 'invalid_phone_10_digits':
+      return 'Please enter a valid 10-digit US phone number.';
+    case 'missing_contact':
+      return 'Please provide a valid email address or 10-digit US phone number.';
+    case 'rate_limited':
+      return 'Too many inquiries were sent recently. Please call or text Amberly directly.';
+    case 'owner_not_configured':
+      return 'Online inquiry routing is still being set up.';
+    case 'spam_detected':
+      return 'Unable to process this submission.';
+    default:
+      return "We couldn't save your inquiry to Amberly's CRM right now.";
+  }
+}
+
+/**
  * Capture a website lead from `contact.html` or `/listings/<slug>/index.html`.
- * Deduplicates deterministically by normalized email OR 10-digit US phone.
+ * Returns `ok: true` and `persistedRemote: true` ONLY when the lead is confirmed saved in Supabase.
  *
  * @param {{
  *   name: string,
@@ -63,53 +93,137 @@ function readRawEnvelope() {
  *   property?: string,
  *   sourcePage?: string,
  *   sourceListingId?: string|null,
- *   message?: string
+ *   message?: string,
+ *   honeypot?: string,
+ *   ownerSlug?: string,
+ *   ownerId?: string|null
  * }} payload
- * @returns {{ ok: boolean, client?: object, deduplicated?: boolean, error?: string }}
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   persistedRemote: boolean,
+ *   persistedLocal: boolean,
+ *   client?: object|null,
+ *   deduplicated?: boolean,
+ *   error?: string,
+ *   message?: string
+ * }>}
  */
-export function captureWebsiteLead(payload) {
-  const name = String(payload?.name || '').trim();
-  const emailNorm = normalizeEmail(payload?.email);
-  const phoneNorm = normalizePhone(payload?.phone);
+export async function captureWebsiteLead(payload) {
+  const honeypot = String(payload?.honeypot || '').trim();
+  if (honeypot) {
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal: false,
+      error: 'spam_detected',
+      message: mapRpcErrorToFriendlyMessage('spam_detected'),
+    };
+  }
 
-  if (!name || (!emailNorm && !phoneNorm)) {
-    return { ok: false, error: 'missing_contact' };
+  const name = String(payload?.name || '').trim();
+  const rawEmail = String(payload?.email || '').trim();
+  const rawPhone = String(payload?.phone || '').trim();
+  const emailNorm = normalizeEmail(rawEmail);
+  const phoneNorm = normalizePhone(rawPhone);
+
+  if (!name || name.length > 120) {
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal: false,
+      error: 'invalid_name',
+      message: mapRpcErrorToFriendlyMessage('invalid_name'),
+    };
+  }
+
+  if (rawEmail && (rawEmail.length > 254 || !EMAIL_FORMAT_REGEX.test(rawEmail))) {
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal: false,
+      error: 'invalid_email',
+      message: mapRpcErrorToFriendlyMessage('invalid_email'),
+    };
+  }
+
+  if (rawPhone && (!phoneNorm || phoneNorm.length !== 10)) {
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal: false,
+      error: 'invalid_phone_10_digits',
+      message: mapRpcErrorToFriendlyMessage('invalid_phone_10_digits'),
+    };
+  }
+
+  if (!emailNorm && !phoneNorm) {
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal: false,
+      error: 'missing_contact',
+      message: mapRpcErrorToFriendlyMessage('missing_contact'),
+    };
   }
 
   const nowIso = new Date().toISOString();
-  let result;
+  let localResult = null;
+  let persistedLocal = false;
 
   try {
     const currentEnvelope = readRawEnvelope();
-    result = upsertLeadIntoState(currentEnvelope, payload, nowIso);
-    window.localStorage.setItem(CRM_STORAGE_KEY, JSON.stringify(result.state));
+    localResult = upsertLeadIntoState(currentEnvelope, payload, nowIso);
+    window.localStorage.setItem(CRM_STORAGE_KEY, JSON.stringify(localResult.state));
+    persistedLocal = true;
 
     if (typeof BroadcastChannel !== 'undefined') {
       const bc = new BroadcastChannel(CRM_BROADCAST_CHANNEL);
       bc.postMessage({
         type: 'CRM_LEAD_CAPTURED',
-        clientId: result.client.id,
-        deduplicated: result.deduplicated,
+        clientId: localResult.client.id,
+        deduplicated: localResult.deduplicated,
         timestamp: nowIso,
       });
       bc.close();
     }
   } catch (err) {
-    return { ok: false, error: err?.message || 'local_capture_failed' };
+    console.warn('[Amberly CRM Lead Bridge] Local storage mirror failed:', err);
   }
 
-  // Also invoke the walled-off `crm.capture_website_lead` Supabase RPC when configured
   const supabaseUrl =
-    typeof import.meta !== 'undefined' && import.meta.env
+    (typeof window !== 'undefined' && window.__AMBERLY_SUPABASE_URL__) ||
+    (typeof import.meta !== 'undefined' && import.meta.env
       ? String(import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '')
-      : '';
+      : '');
   const supabaseKey =
-    typeof import.meta !== 'undefined' && import.meta.env
+    (typeof window !== 'undefined' && window.__AMBERLY_SUPABASE_ANON_KEY__) ||
+    (typeof import.meta !== 'undefined' && import.meta.env
       ? String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
-      : '';
+      : '');
+  const ownerSlug =
+    payload?.ownerSlug ||
+    (typeof import.meta !== 'undefined' && import.meta.env
+      ? String(import.meta.env.VITE_CRM_OWNER_SLUG || 'amberly-plyler').trim()
+      : 'amberly-plyler') ||
+    'amberly-plyler';
 
-  if (supabaseUrl && supabaseKey && typeof fetch === 'function') {
-    fetch(`${supabaseUrl}/rest/v1/rpc/capture_website_lead`, {
+  if (!supabaseUrl || !supabaseKey || typeof fetch !== 'function') {
+    const missingMsg =
+      'Supabase environment variables (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) are not configured, so this inquiry could not be delivered online.';
+    console.error(`[Amberly CRM Lead Bridge] ${missingMsg}`);
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal,
+      client: localResult?.client || null,
+      deduplicated: Boolean(localResult?.deduplicated),
+      error: 'supabase_env_missing',
+      message: missingMsg,
+    };
+  }
+
+  try {
+    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/capture_website_lead`, {
       method: 'POST',
       keepalive: true,
       headers: {
@@ -121,22 +235,78 @@ export function captureWebsiteLead(payload) {
       },
       body: JSON.stringify({
         p_name: name,
-        p_email: payload?.email || null,
-        p_phone: payload?.phone || null,
-        p_inquiry_type: payload?.inquiryType || 'General Consultation',
-        p_property: payload?.property || '',
-        p_source_page: payload?.sourcePage || window.location.pathname || '/contact.html',
-        p_source_listing_id: payload?.sourceListingId || null,
-        p_message: payload?.message || '',
+        p_email: rawEmail || null,
+        p_phone: rawPhone || null,
+        p_inquiry_type: String(payload?.inquiryType || 'General Consultation').slice(0, 80),
+        p_property: String(payload?.property || '').slice(0, 200),
+        p_source_page: String(
+          payload?.sourcePage || window.location.pathname || '/contact.html',
+        ).slice(0, 200),
+        p_source_listing_id: payload?.sourceListingId
+          ? String(payload.sourceListingId).slice(0, 64)
+          : null,
+        p_message: String(payload?.message || '').slice(0, 2000),
+        p_owner_slug: ownerSlug,
+        p_owner_id: payload?.ownerId || null,
+        p_honeypot: honeypot,
       }),
-    }).catch(() => {
-      // Non-blocking in demo/offline environments
     });
-  }
 
-  return {
-    ok: true,
-    client: result.client,
-    deduplicated: result.deduplicated,
-  };
+    if (!response.ok) {
+      let errDetail = '';
+      try {
+        const errJson = await response.json();
+        errDetail = errJson?.message || errJson?.hint || errJson?.error || '';
+      } catch {
+        errDetail = await response.text().catch(() => '');
+      }
+      console.error(
+        `[Amberly CRM Lead Bridge] Supabase RPC HTTP ${response.status}:`,
+        errDetail || response.statusText,
+      );
+      return {
+        ok: false,
+        persistedRemote: false,
+        persistedLocal,
+        client: localResult?.client || null,
+        deduplicated: Boolean(localResult?.deduplicated),
+        error: `http_${response.status}`,
+        message: "We couldn't save your inquiry online right now.",
+      };
+    }
+
+    const rpcResult = await response.json().catch(() => null);
+    if (!rpcResult || rpcResult.ok !== true) {
+      const errCode = rpcResult?.error || 'rpc_rejected';
+      console.error('[Amberly CRM Lead Bridge] Supabase RPC rejected lead:', rpcResult);
+      return {
+        ok: false,
+        persistedRemote: false,
+        persistedLocal,
+        client: localResult?.client || null,
+        deduplicated: Boolean(localResult?.deduplicated),
+        error: errCode,
+        message: mapRpcErrorToFriendlyMessage(errCode),
+      };
+    }
+
+    return {
+      ok: true,
+      persistedRemote: true,
+      persistedLocal,
+      client: localResult?.client || null,
+      deduplicated: Boolean(rpcResult.deduplicated ?? localResult?.deduplicated),
+    };
+  } catch (networkErr) {
+    console.error('[Amberly CRM Lead Bridge] Network error saving lead to Supabase:', networkErr);
+    return {
+      ok: false,
+      persistedRemote: false,
+      persistedLocal,
+      client: localResult?.client || null,
+      deduplicated: Boolean(localResult?.deduplicated),
+      error: 'network_error',
+      message: "We couldn't connect to save your inquiry online right now.",
+    };
+  }
 }

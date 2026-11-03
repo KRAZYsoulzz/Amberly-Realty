@@ -1,15 +1,23 @@
 /**
  * Amberly CRM ("Parker County Porchlight") — Reactive Store & Walled-Off Dual Adapter
  *
- * ISOLATION GUARANTEE:
- * All Supabase PostgREST requests include `'Accept-Profile': 'crm'` and
- * `'Content-Profile': 'crm'`, targeting ONLY the walled-off `crm` schema
- * (`crm.clients`, `crm.notes`, `crm.contact_logs`, `crm.key_dates`, `crm.showings`,
- * `crm.notification_prefs`) and NEVER touching `public` or `private` Hearth tables.
+ * ISOLATION & RELIABILITY GUARANTEES:
+ * 1. All Supabase PostgREST requests include `'Accept-Profile': 'crm'` and
+ *    `'Content-Profile': 'crm'`, targeting ONLY the walled-off `crm` schema
+ *    and NEVER touching `public` or `private` Hearth tables.
+ * 2. Supabase sessions (`access_token`, `refresh_token`, `expires_at`) are persisted
+ *    in `localStorage` so the installed PWA stays signed in across launches, with
+ *    proactive auto-refresh 60s before token expiry and automatic 401 retry.
+ * 3. Every write is tracked in `dirtyOps` until confirmed by Supabase. If a write fails,
+ *    the store notifies `onWriteError` listeners so the UI shows a clear toast with a
+ *    1-tap Retry button instead of fire-and-forget.
+ * 4. `syncFromSupabase()` flushes pending `dirtyOps` and merges remote records with
+ *    any unsynced local records rather than overwriting local work.
  */
 
 import {
   addCalendarDays,
+  addYearsCalendarDate,
   CRM_BROADCAST_CHANNEL,
   CRM_STORAGE_KEY,
   CRM_SUPABASE_SCHEMA,
@@ -21,7 +29,7 @@ import {
 } from './models.js';
 import { buildDemoSeedState } from './seed-data.js';
 
-const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
+export const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
 
 /**
  * Recalculate `last_contacted_at` for a client from outbound/interactive contact logs (`channel !== 'inquiry'`).
@@ -44,6 +52,82 @@ function computeLatestOutboundContactIso(clientId, contactLogs) {
 }
 
 /**
+ * Strip client-only generated columns before sending a client row to PostgREST.
+ * @param {object} clientRecord
+ * @param {string|null} fallbackOwnerId
+ * @returns {object}
+ */
+function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
+  const { email_norm, phone_norm, ...rest } = clientRecord;
+  return {
+    ...rest,
+    owner_id: rest.owner_id || fallbackOwnerId,
+  };
+}
+
+/**
+ * Merge a remote table array with local records so unsynced local changes are never overwritten.
+ * @param {Array<object>} localItems
+ * @param {Array<object>} remoteItems
+ * @param {string} tableName
+ * @param {Array<object>} dirtyOps
+ * @param {string} sortField
+ * @param {'asc'|'desc'} sortDir
+ * @returns {Array<object>}
+ */
+function mergeTableRecords(localItems, remoteItems, tableName, dirtyOps, sortField = 'created_at', sortDir = 'desc') {
+  const deletedIds = new Set(
+    dirtyOps
+      .filter((op) => op.table === tableName && op.op === 'delete')
+      .map((op) => op.recordId),
+  );
+  const dirtyUpsertIds = new Set(
+    dirtyOps
+      .filter((op) => op.table === tableName && op.op === 'upsert')
+      .map((op) => op.recordId),
+  );
+
+  const mergedMap = new Map();
+
+  for (const remote of Array.isArray(remoteItems) ? remoteItems : []) {
+    if (!remote || !remote.id || deletedIds.has(remote.id)) continue;
+    mergedMap.set(remote.id, remote);
+  }
+
+  for (const local of Array.isArray(localItems) ? localItems : []) {
+    if (!local || !local.id || deletedIds.has(local.id)) continue;
+    const existingRemote = mergedMap.get(local.id);
+
+    if (!existingRemote) {
+      // Preserve unsynced local records (or non-demo records created locally before sign-in)
+      if (dirtyUpsertIds.has(local.id) || !local.is_demo) {
+        mergedMap.set(local.id, local);
+      }
+      continue;
+    }
+
+    if (dirtyUpsertIds.has(local.id)) {
+      mergedMap.set(local.id, local);
+      continue;
+    }
+
+    const localTs = Date.parse(local.updated_at || local.created_at || '') || 0;
+    const remoteTs = Date.parse(existingRemote.updated_at || existingRemote.created_at || '') || 0;
+    if (localTs > remoteTs) {
+      mergedMap.set(local.id, local);
+    }
+  }
+
+  const list = Array.from(mergedMap.values());
+  list.sort((a, b) => {
+    const valA = String(a?.[sortField] || '');
+    const valB = String(b?.[sortField] || '');
+    return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+  });
+  return list;
+}
+
+/**
  * Create the Amberly CRM reactive store instance.
  */
 export function createCrmStore() {
@@ -57,19 +141,25 @@ export function createCrmStore() {
       : '';
 
   const listeners = new Set();
+  const writeErrorListeners = new Set();
   let broadcastChannel = null;
+  let refreshTimer = null;
+  let refreshPromise = null;
 
   let state = {
     version: 1,
     demo_seeded: false,
     demo_wiped: false,
+    demo_banner_dismissed: false,
     client_safe_view: false,
     mode: 'demo', // 'demo' | 'supabase'
     loading: false,
     syncStatus: 'Saved locally',
     error: null,
+    lastSyncError: null,
     authUser: null,
     supabaseConfigured: Boolean(supabaseUrl && supabaseAnonKey),
+    dirtyOps: [],
     clients: [],
     notes: [],
     contact_logs: [],
@@ -93,13 +183,33 @@ export function createCrmStore() {
     }
   }
 
+  function emitWriteError(message, contextLabel = 'Cloud save') {
+    state.lastSyncError = message;
+    state.syncStatus = 'Sync failed · Pending retry';
+    notify();
+    for (const fn of writeErrorListeners) {
+      try {
+        fn({
+          message,
+          contextLabel,
+          pendingCount: state.dirtyOps.length,
+          retry: () => retryPendingWrites(),
+        });
+      } catch {
+        // Ignore listener error
+      }
+    }
+  }
+
   function persistLocal() {
     try {
       const serializable = {
         version: 1,
         demo_seeded: state.demo_seeded,
         demo_wiped: state.demo_wiped,
+        demo_banner_dismissed: state.demo_banner_dismissed,
         client_safe_view: state.client_safe_view,
+        dirtyOps: state.dirtyOps,
         clients: state.clients,
         notes: state.notes,
         contact_logs: state.contact_logs,
@@ -114,6 +224,60 @@ export function createCrmStore() {
     }
   }
 
+  function persistSession(sessionUser) {
+    try {
+      if (!sessionUser) {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage?.removeItem?.(SESSION_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionUser));
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  function readStoredSession() {
+    try {
+      const rawLocal = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (rawLocal) return JSON.parse(rawLocal);
+      const rawSession = window.sessionStorage?.getItem?.(SESSION_STORAGE_KEY);
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        window.localStorage.setItem(SESSION_STORAGE_KEY, rawSession);
+        window.sessionStorage?.removeItem?.(SESSION_STORAGE_KEY);
+        return parsed;
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return null;
+  }
+
+  function enqueueDirtyOp(table, op, recordId, payload = null, patchFilter = null) {
+    const filtered = state.dirtyOps.filter(
+      (item) => !(item.table === table && item.recordId === recordId),
+    );
+    state.dirtyOps = [
+      ...filtered,
+      {
+        id: generateUuid(),
+        table,
+        op,
+        recordId,
+        payload,
+        patchFilter,
+        timestamp: new Date().toISOString(),
+      },
+    ];
+    persistLocal();
+  }
+
+  function clearDirtyOp(opId) {
+    state.dirtyOps = state.dirtyOps.filter((item) => item.id !== opId);
+    persistLocal();
+  }
+
   function hydrateFromLocalStorage() {
     const todayStr = getTodayDateString();
     const seed = buildDemoSeedState(todayStr);
@@ -126,6 +290,8 @@ export function createCrmStore() {
           ...seed,
           demo_seeded: true,
           demo_wiped: false,
+          demo_banner_dismissed: false,
+          dirtyOps: [],
         };
         persistLocal();
         return;
@@ -133,13 +299,18 @@ export function createCrmStore() {
 
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') {
-        state = { ...state, ...seed, demo_seeded: true, demo_wiped: false };
+        state = {
+          ...state,
+          ...seed,
+          demo_seeded: true,
+          demo_wiped: false,
+          demo_banner_dismissed: false,
+          dirtyOps: [],
+        };
         persistLocal();
         return;
       }
 
-      // If website leads were captured via lead-bridge before `/crm` was opened for the first time,
-      // merge the `[DEMO]` seed dataset alongside those captured website leads unless `demo_wiped` is true.
       const hasAnyDemo = Array.isArray(parsed.clients) && parsed.clients.some((c) => c.is_demo);
       if (!parsed.demo_wiped && !parsed.demo_seeded && !hasAnyDemo) {
         const existingIds = new Set((parsed.clients || []).map((c) => c.id));
@@ -152,7 +323,9 @@ export function createCrmStore() {
           version: 1,
           demo_seeded: true,
           demo_wiped: false,
+          demo_banner_dismissed: Boolean(parsed.demo_banner_dismissed),
           client_safe_view: Boolean(parsed.client_safe_view),
+          dirtyOps: Array.isArray(parsed.dirtyOps) ? parsed.dirtyOps : [],
           clients: mergedClients,
           notes: [...(parsed.notes || []), ...seed.notes],
           contact_logs: [...(parsed.contact_logs || []), ...seed.contact_logs],
@@ -170,7 +343,9 @@ export function createCrmStore() {
         version: 1,
         demo_seeded: Boolean(parsed.demo_seeded ?? true),
         demo_wiped: Boolean(parsed.demo_wiped),
+        demo_banner_dismissed: Boolean(parsed.demo_banner_dismissed),
         client_safe_view: Boolean(parsed.client_safe_view),
+        dirtyOps: Array.isArray(parsed.dirtyOps) ? parsed.dirtyOps : [],
         clients: Array.isArray(parsed.clients) ? parsed.clients : [],
         notes: Array.isArray(parsed.notes) ? parsed.notes : [],
         contact_logs: Array.isArray(parsed.contact_logs) ? parsed.contact_logs : [],
@@ -180,19 +355,111 @@ export function createCrmStore() {
         reminder_queue: Array.isArray(parsed.reminder_queue) ? parsed.reminder_queue : [],
       };
     } catch {
-      state = { ...state, ...seed, demo_seeded: true, demo_wiped: false };
+      state = {
+        ...state,
+        ...seed,
+        demo_seeded: true,
+        demo_wiped: false,
+        demo_banner_dismissed: false,
+        dirtyOps: [],
+      };
       persistLocal();
     }
   }
 
   /**
-   * Execute a PostgREST request strictly against the walled-off `crm` schema.
-   * Never queries or modifies `public` or `private` Hearth tables.
+   * Schedule automatic Supabase access_token refresh 60 seconds before expiry.
    */
-  async function crmRestFetch(path, options = {}) {
+  function scheduleTokenRefresh() {
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    if (!state.authUser?.refresh_token || !state.authUser?.expires_at) return;
+    const msUntilExpiry = Number(state.authUser.expires_at) - Date.now();
+    const refreshInMs = Math.max(5_000, msUntilExpiry - 60_000);
+    refreshTimer = setTimeout(() => {
+      refreshSupabaseSession().catch(() => {
+        // Will retry on next API request or manual sync
+      });
+    }, refreshInMs);
+  }
+
+  /**
+   * Refresh the active Supabase session using the stored `refresh_token`.
+   */
+  async function refreshSupabaseSession() {
+    if (!supabaseUrl || !supabaseAnonKey || !state.authUser?.refresh_token) {
+      throw new Error('No refresh token available.');
+    }
+    if (refreshPromise) return refreshPromise;
+
+    refreshPromise = (async () => {
+      const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseAnonKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          refresh_token: state.authUser.refresh_token,
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(
+          errBody.error_description || errBody.msg || `Session refresh failed (${res.status})`,
+        );
+      }
+
+      const session = await res.json();
+      const expiresAtMs = session.expires_at
+        ? Number(session.expires_at) * 1000
+        : Date.now() + Number(session.expires_in || 3600) * 1000;
+
+      state.authUser = {
+        id: session.user?.id || state.authUser.id,
+        email: session.user?.email || state.authUser.email,
+        role: session.user?.role || 'authenticated',
+        access_token: session.access_token,
+        refresh_token: session.refresh_token || state.authUser.refresh_token,
+        expires_at: expiresAtMs,
+      };
+      persistSession(state.authUser);
+      scheduleTokenRefresh();
+      notify();
+      return state.authUser;
+    })();
+
+    try {
+      return await refreshPromise;
+    } finally {
+      refreshPromise = null;
+    }
+  }
+
+  /**
+   * Execute a PostgREST request strictly against the walled-off `crm` schema.
+   * Automatically refreshes expired tokens before calling and retries once on HTTP 401.
+   */
+  async function crmRestFetch(path, options = {}, isRetry = false) {
     if (!supabaseUrl || !supabaseAnonKey) {
       throw new Error('Supabase URL and Anon Key are not configured.');
     }
+
+    if (
+      state.authUser?.refresh_token &&
+      state.authUser?.expires_at &&
+      Date.now() >= Number(state.authUser.expires_at) - 60_000
+    ) {
+      try {
+        await refreshSupabaseSession();
+      } catch {
+        // Proceed with current token; 401 handler below will catch if rejected
+      }
+    }
+
     const token = state.authUser?.access_token || supabaseAnonKey;
     const headers = {
       apikey: supabaseAnonKey,
@@ -202,10 +469,17 @@ export function createCrmStore() {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers || {}),
     };
+
     const res = await fetch(`${supabaseUrl}/rest/v1/${path.replace(/^\/+/, '')}`, {
       ...options,
       headers,
     });
+
+    if (res.status === 401 && !isRetry && state.authUser?.refresh_token) {
+      await refreshSupabaseSession();
+      return crmRestFetch(path, options, true);
+    }
+
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
       throw new Error(`Supabase CRM (${res.status}): ${errBody || res.statusText}`);
@@ -215,6 +489,90 @@ export function createCrmStore() {
     return text ? JSON.parse(text) : null;
   }
 
+  /**
+   * Execute a single dirty operation against Supabase `crm` schema.
+   */
+  async function executeDirtyOp(opItem) {
+    const ownerId = state.authUser?.id || null;
+    const { table, op, recordId, payload } = opItem;
+
+    if (op === 'delete') {
+      await crmRestFetch(`${table}?id=eq.${encodeURIComponent(recordId)}`, {
+        method: 'DELETE',
+      });
+      return;
+    }
+
+    if (op === 'upsert') {
+      const bodyObj =
+        table === 'clients'
+          ? sanitizeClientForDb(payload, ownerId)
+          : { ...payload, owner_id: payload.owner_id || ownerId };
+      await crmRestFetch(table, {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify(bodyObj),
+      });
+    }
+  }
+
+  /**
+   * Flush all queued `dirtyOps` to Supabase with 1 automatic retry on transient failure.
+   */
+  async function flushDirtyOps({ silentToast = false, contextLabel = 'Cloud save' } = {}) {
+    if (state.mode !== 'supabase' || !state.authUser?.access_token) return { ok: true };
+    if (state.dirtyOps.length === 0) return { ok: true };
+
+    const queueSnapshot = [...state.dirtyOps];
+    for (const opItem of queueSnapshot) {
+      let succeeded = false;
+      let lastErr = null;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await executeDirtyOp(opItem);
+          succeeded = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (succeeded) {
+        clearDirtyOp(opItem.id);
+      } else {
+        const msg =
+          lastErr?.message || `Couldn't sync ${contextLabel.toLowerCase()} to Supabase.`;
+        if (!silentToast) {
+          emitWriteError(msg, contextLabel);
+        } else {
+          state.lastSyncError = msg;
+        }
+        return { ok: false, error: msg };
+      }
+    }
+
+    state.lastSyncError = null;
+    state.syncStatus = 'Synced · crm schema';
+    notify();
+    return { ok: true };
+  }
+
+  /**
+   * Retry any pending failed writes and then merge-sync with Supabase.
+   */
+  async function retryPendingWrites() {
+    const res = await flushDirtyOps({ silentToast: false, contextLabel: 'Retry sync' });
+    if (res.ok) {
+      await syncFromSupabase();
+    }
+    return res;
+  }
+
+  /**
+   * Sync from the walled-off `crm` schema, flushing pending local writes first and
+   * merging remote records with any remaining unsynced local records (never overwriting).
+   */
   async function syncFromSupabase() {
     if (state.mode !== 'supabase' || !state.authUser?.access_token) return;
     state.loading = true;
@@ -222,24 +580,74 @@ export function createCrmStore() {
     notify();
 
     try {
-      const [clients, notes, contact_logs, key_dates, showings] = await Promise.all([
-        crmRestFetch('clients?select=*&order=created_at.desc'),
-        crmRestFetch('notes?select=*&order=created_at.desc'),
-        crmRestFetch('contact_logs?select=*&order=contacted_at.desc'),
-        crmRestFetch('key_dates?select=*&order=event_date.asc'),
-        crmRestFetch('showings?select=*&order=showing_date.desc'),
-      ]);
+      if (state.dirtyOps.length > 0) {
+        await flushDirtyOps({ silentToast: true, contextLabel: 'Background sync' });
+      }
+
+      const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
+        await Promise.all([
+          crmRestFetch('clients?select=*&order=created_at.desc'),
+          crmRestFetch('notes?select=*&order=created_at.desc'),
+          crmRestFetch('contact_logs?select=*&order=contacted_at.desc'),
+          crmRestFetch('key_dates?select=*&order=event_date.asc'),
+          crmRestFetch('showings?select=*&order=showing_date.desc'),
+        ]);
+
+      const mergedClients = mergeTableRecords(
+        state.clients,
+        remoteClients,
+        'clients',
+        state.dirtyOps,
+        'created_at',
+        'desc',
+      );
+      const mergedNotes = mergeTableRecords(
+        state.notes,
+        remoteNotes,
+        'notes',
+        state.dirtyOps,
+        'created_at',
+        'desc',
+      );
+      const mergedLogs = mergeTableRecords(
+        state.contact_logs,
+        remoteLogs,
+        'contact_logs',
+        state.dirtyOps,
+        'contacted_at',
+        'desc',
+      );
+      const mergedDates = mergeTableRecords(
+        state.key_dates,
+        remoteDates,
+        'key_dates',
+        state.dirtyOps,
+        'event_date',
+        'asc',
+      );
+      const mergedShowings = mergeTableRecords(
+        state.showings,
+        remoteShowings,
+        'showings',
+        state.dirtyOps,
+        'showing_date',
+        'desc',
+      );
 
       state = {
         ...state,
         loading: false,
         error: null,
-        syncStatus: 'Synced · crm schema',
-        clients: Array.isArray(clients) ? clients : [],
-        notes: Array.isArray(notes) ? notes : [],
-        contact_logs: Array.isArray(contact_logs) ? contact_logs : [],
-        key_dates: Array.isArray(key_dates) ? key_dates : [],
-        showings: Array.isArray(showings) ? showings : [],
+        lastSyncError: state.dirtyOps.length > 0 ? state.lastSyncError : null,
+        syncStatus:
+          state.dirtyOps.length > 0
+            ? `Synced · ${state.dirtyOps.length} local change(s) pending`
+            : 'Synced · crm schema',
+        clients: mergedClients,
+        notes: mergedNotes,
+        contact_logs: mergedLogs,
+        key_dates: mergedDates,
+        showings: mergedShowings,
       };
       persistLocal();
       notify();
@@ -247,26 +655,20 @@ export function createCrmStore() {
       state.loading = false;
       state.error = err?.message || 'Failed to sync from crm schema';
       state.syncStatus = 'Offline fallback · Saved locally';
-      notify();
+      emitWriteError(state.error, 'Cloud sync');
     }
   }
 
   function init() {
     hydrateFromLocalStorage();
 
-    // Restore Supabase session if present
-    try {
-      const rawSession = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-      if (rawSession && supabaseUrl && supabaseAnonKey) {
-        const parsedSession = JSON.parse(rawSession);
-        if (parsedSession?.access_token) {
-          state.authUser = parsedSession;
-          state.mode = 'supabase';
-          syncFromSupabase();
-        }
-      }
-    } catch {
-      // Ignore sessionStorage error
+    // Restore persistent Supabase session from localStorage so installed PWA stays signed in
+    const savedSession = readStoredSession();
+    if (savedSession?.access_token && supabaseUrl && supabaseAnonKey) {
+      state.authUser = savedSession;
+      state.mode = 'supabase';
+      scheduleTokenRefresh();
+      syncFromSupabase();
     }
 
     // Listen for cross-tab website lead captures
@@ -346,15 +748,22 @@ export function createCrmStore() {
       }
 
       const session = await res.json();
+      const expiresAtMs = session.expires_at
+        ? Number(session.expires_at) * 1000
+        : Date.now() + Number(session.expires_in || 3600) * 1000;
+
       state.authUser = {
         id: session.user?.id,
         email: session.user?.email || cleanEmail,
-        role: session.user?.role || 'crm_authenticated',
+        role: session.user?.role || 'authenticated',
         access_token: session.access_token,
+        refresh_token: session.refresh_token || null,
+        expires_at: expiresAtMs,
       };
       state.mode = 'supabase';
       state.loading = false;
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(state.authUser));
+      persistSession(state.authUser);
+      scheduleTokenRefresh();
       await syncFromSupabase();
       return { signedIn: true, user: state.authUser };
     } catch (err) {
@@ -366,7 +775,11 @@ export function createCrmStore() {
   }
 
   function signOut() {
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    persistSession(null);
     state.authUser = null;
     state.mode = 'demo';
     state.syncStatus = 'Demo Mode · Saved locally';
@@ -383,7 +796,7 @@ export function createCrmStore() {
 
     const emailNorm = normalizeEmail(clientInput?.email);
     const phoneNorm = normalizePhone(clientInput?.phone);
-    const incomingId = clientInput?.id || null;
+    const incomingId = clientInput?.id || clientInput?.client_id || null;
 
     // Deduplicate by normalized email or 10-digit phone when adding a new client
     const duplicate = state.clients.find((c) => {
@@ -489,16 +902,11 @@ export function createCrmStore() {
       state.clients = [record, ...state.clients];
     }
 
-    persistLocal();
+    enqueueDirtyOp('clients', 'upsert', record.id, record);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      const { email_norm, phone_norm, ...dbCols } = record;
-      crmRestFetch('clients', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-        body: JSON.stringify(dbCols),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: `Client ${record.full_name}` });
     }
 
     return { client: record, deduplicated: Boolean(!incomingId && duplicate) };
@@ -507,7 +915,8 @@ export function createCrmStore() {
   /**
    * Transition a client to a new pipeline stage.
    * Automatically adjusts `check_in_interval_days` if still at the previous stage's default,
-   * and creates an annual `closing_anniversary` key date when transitioning to `closed`.
+   * and creates an annual `closing_anniversary` key date set to NEXT YEAR (`closing_date + 1 year`, recurring yearly)
+   * when transitioning to `closed`.
    */
   function updateClientStage(clientId, newStage, archiveReason = null) {
     const existing = state.clients.find((c) => c.id === clientId);
@@ -523,6 +932,7 @@ export function createCrmStore() {
 
     const nowIso = new Date().toISOString();
     const todayStr = getTodayDateString();
+    const nextAnniversaryDateStr = addYearsCalendarDate(todayStr, 1);
 
     const updatedClient = {
       ...existing,
@@ -535,6 +945,7 @@ export function createCrmStore() {
     };
 
     state.clients = state.clients.map((c) => (c.id === clientId ? updatedClient : c));
+    enqueueDirtyOp('clients', 'upsert', updatedClient.id, updatedClient);
 
     let createdAnniversary = null;
     if (newStage === 'closed') {
@@ -544,11 +955,11 @@ export function createCrmStore() {
       if (!hasAnniv) {
         createdAnniversary = {
           id: generateUuid(),
-          owner_id: updatedClient.owner_id,
+          owner_id: updatedClient.owner_id || state.authUser?.id || null,
           client_id: clientId,
           date_type: 'closing_anniversary',
-          label: 'Closing Anniversary 🏡🎉',
-          event_date: todayStr,
+          label: '1-Year Closing Anniversary 🏡🎉',
+          event_date: nextAnniversaryDateStr,
           recurring_annual: true,
           reminder_days_before: 7,
           last_acknowledged_year: null,
@@ -556,29 +967,14 @@ export function createCrmStore() {
           created_at: nowIso,
         };
         state.key_dates = [createdAnniversary, ...state.key_dates];
+        enqueueDirtyOp('key_dates', 'upsert', createdAnniversary.id, createdAnniversary);
       }
     }
 
-    persistLocal();
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          stage: updatedClient.stage,
-          archive_reason: updatedClient.archive_reason,
-          check_in_interval_days: updatedClient.check_in_interval_days,
-          has_unread_lead: false,
-        }),
-      }).catch(() => {});
-
-      if (createdAnniversary) {
-        crmRestFetch('key_dates', {
-          method: 'POST',
-          body: JSON.stringify(createdAnniversary),
-        }).catch(() => {});
-      }
+      flushDirtyOps({ contextLabel: `Stage update for ${updatedClient.full_name}` });
     }
 
     return {
@@ -595,13 +991,12 @@ export function createCrmStore() {
     state.contact_logs = state.contact_logs.filter((l) => l.client_id !== clientId);
     state.key_dates = state.key_dates.filter((k) => k.client_id !== clientId);
     state.showings = state.showings.filter((s) => s.client_id !== clientId);
-    persistLocal();
+
+    enqueueDirtyOp('clients', 'delete', clientId);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Delete client' });
     }
   }
 
@@ -622,14 +1017,11 @@ export function createCrmStore() {
     };
 
     state.notes = [noteRecord, ...state.notes];
-    persistLocal();
+    enqueueDirtyOp('notes', 'upsert', noteRecord.id, noteRecord);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch('notes', {
-        method: 'POST',
-        body: JSON.stringify(noteRecord),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Save note' });
     }
 
     return noteRecord;
@@ -637,13 +1029,11 @@ export function createCrmStore() {
 
   function deleteNote(noteId) {
     state.notes = state.notes.filter((n) => n.id !== noteId);
-    persistLocal();
+    enqueueDirtyOp('notes', 'delete', noteId);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`notes?id=eq.${encodeURIComponent(noteId)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Delete note' });
     }
   }
 
@@ -670,30 +1060,31 @@ export function createCrmStore() {
     };
 
     state.contact_logs = [logEntry, ...state.contact_logs];
+    enqueueDirtyOp('contact_logs', 'upsert', logEntry.id, logEntry);
 
     if (channel !== 'inquiry') {
       const latestIso = computeLatestOutboundContactIso(clientId, state.contact_logs) || nowIso;
-      state.clients = state.clients.map((c) =>
-        c.id === clientId
-          ? {
-              ...c,
-              last_contacted_at: latestIso,
-              has_unread_lead: false,
-              snoozed_until: null,
-              updated_at: nowIso,
-            }
-          : c,
-      );
+      let updatedClientRecord = null;
+      state.clients = state.clients.map((c) => {
+        if (c.id !== clientId) return c;
+        updatedClientRecord = {
+          ...c,
+          last_contacted_at: latestIso,
+          has_unread_lead: false,
+          snoozed_until: null,
+          updated_at: nowIso,
+        };
+        return updatedClientRecord;
+      });
+      if (updatedClientRecord) {
+        enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+      }
     }
 
-    persistLocal();
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch('contact_logs', {
-        method: 'POST',
-        body: JSON.stringify(logEntry),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Log contact' });
     }
 
     return {
@@ -714,14 +1105,13 @@ export function createCrmStore() {
       return targetLog;
     });
 
-    persistLocal();
+    if (targetLog) {
+      enqueueDirtyOp('contact_logs', 'upsert', targetLog.id, targetLog);
+    }
     notify();
 
     if (targetLog && state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`contact_logs?id=eq.${encodeURIComponent(logId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ outcome: targetLog.outcome, note: targetLog.note }),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Update contact outcome' });
     }
 
     return targetLog;
@@ -734,22 +1124,25 @@ export function createCrmStore() {
     state.contact_logs = state.contact_logs.filter((l) => l.id !== logId);
     const recalculatedIso = computeLatestOutboundContactIso(target.client_id, state.contact_logs);
 
-    state.clients = state.clients.map((c) =>
-      c.id === target.client_id
-        ? {
-            ...c,
-            last_contacted_at: recalculatedIso,
-          }
-        : c,
-    );
+    let updatedClientRecord = null;
+    state.clients = state.clients.map((c) => {
+      if (c.id !== target.client_id) return c;
+      updatedClientRecord = {
+        ...c,
+        last_contacted_at: recalculatedIso,
+        updated_at: new Date().toISOString(),
+      };
+      return updatedClientRecord;
+    });
 
-    persistLocal();
+    enqueueDirtyOp('contact_logs', 'delete', logId);
+    if (updatedClientRecord) {
+      enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+    }
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`contact_logs?id=eq.${encodeURIComponent(logId)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Undo contact log' });
     }
   }
 
@@ -793,48 +1186,35 @@ export function createCrmStore() {
     };
 
     state.showings = [showingRecord, ...state.showings];
+    enqueueDirtyOp('showings', 'upsert', showingRecord.id, showingRecord);
 
-    // Auto-advance `lead` -> `touring` when logging first showing
     let autoAdvancedStage = false;
     if (client.stage === 'lead') {
       autoAdvancedStage = true;
-      state.clients = state.clients.map((c) =>
-        c.id === clientId
-          ? {
-              ...c,
-              stage: 'touring',
-              check_in_interval_days:
-                c.check_in_interval_days === STAGE_DEFAULT_INTERVALS.lead
-                  ? STAGE_DEFAULT_INTERVALS.touring
-                  : c.check_in_interval_days,
-              has_unread_lead: false,
-              updated_at: nowIso,
-            }
-          : c,
-      );
+      let updatedClientRecord = null;
+      state.clients = state.clients.map((c) => {
+        if (c.id !== clientId) return c;
+        updatedClientRecord = {
+          ...c,
+          stage: 'touring',
+          check_in_interval_days:
+            c.check_in_interval_days === STAGE_DEFAULT_INTERVALS.lead
+              ? STAGE_DEFAULT_INTERVALS.touring
+              : c.check_in_interval_days,
+          has_unread_lead: false,
+          updated_at: nowIso,
+        };
+        return updatedClientRecord;
+      });
+      if (updatedClientRecord) {
+        enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+      }
     }
 
-    persistLocal();
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch('showings', {
-        method: 'POST',
-        body: JSON.stringify(showingRecord),
-      }).catch(() => {});
-      if (autoAdvancedStage) {
-        const updatedClient = state.clients.find((c) => c.id === clientId);
-        crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            stage: 'touring',
-            check_in_interval_days:
-              updatedClient?.check_in_interval_days ?? STAGE_DEFAULT_INTERVALS.touring,
-            has_unread_lead: false,
-            updated_at: nowIso,
-          }),
-        }).catch(() => {});
-      }
+      flushDirtyOps({ contextLabel: 'Log showing' });
     }
 
     return { showing: showingRecord, autoAdvancedStage };
@@ -842,13 +1222,11 @@ export function createCrmStore() {
 
   function deleteShowing(showingId) {
     state.showings = state.showings.filter((s) => s.id !== showingId);
-    persistLocal();
+    enqueueDirtyOp('showings', 'delete', showingId);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`showings?id=eq.${encodeURIComponent(showingId)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Delete showing' });
     }
   }
 
@@ -886,14 +1264,11 @@ export function createCrmStore() {
     };
 
     state.key_dates = [record, ...state.key_dates];
-    persistLocal();
+    enqueueDirtyOp('key_dates', 'upsert', record.id, record);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch('key_dates', {
-        method: 'POST',
-        body: JSON.stringify(record),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Save key date' });
     }
 
     return record;
@@ -901,47 +1276,57 @@ export function createCrmStore() {
 
   function deleteKeyDate(keyDateId) {
     state.key_dates = state.key_dates.filter((k) => k.id !== keyDateId);
-    persistLocal();
+    enqueueDirtyOp('key_dates', 'delete', keyDateId);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`key_dates?id=eq.${encodeURIComponent(keyDateId)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Delete key date' });
     }
   }
 
   function snoozeClientFollowUp(clientId, days = 3) {
     const todayStr = getTodayDateString();
     const snoozedUntil = addCalendarDays(todayStr, days);
-    state.clients = state.clients.map((c) =>
-      c.id === clientId ? { ...c, snoozed_until: snoozedUntil } : c,
-    );
-    persistLocal();
+    let updatedClientRecord = null;
+    state.clients = state.clients.map((c) => {
+      if (c.id !== clientId) return c;
+      updatedClientRecord = {
+        ...c,
+        snoozed_until: snoozedUntil,
+        updated_at: new Date().toISOString(),
+      };
+      return updatedClientRecord;
+    });
+    if (updatedClientRecord) {
+      enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+    }
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ snoozed_until: snoozedUntil }),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Snooze reminder' });
     }
   }
 
   function markLeadRead(clientId) {
     const target = state.clients.find((c) => c.id === clientId);
     if (!target || !target.has_unread_lead) return;
-    state.clients = state.clients.map((c) =>
-      c.id === clientId ? { ...c, has_unread_lead: false } : c,
-    );
-    persistLocal();
+    let updatedClientRecord = null;
+    state.clients = state.clients.map((c) => {
+      if (c.id !== clientId) return c;
+      updatedClientRecord = {
+        ...c,
+        has_unread_lead: false,
+        updated_at: new Date().toISOString(),
+      };
+      return updatedClientRecord;
+    });
+    if (updatedClientRecord) {
+      enqueueDirtyOp('clients', 'upsert', updatedClientRecord.id, updatedClientRecord);
+    }
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
-      crmRestFetch(`clients?id=eq.${encodeURIComponent(clientId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ has_unread_lead: false }),
-      }).catch(() => {});
+      flushDirtyOps({ contextLabel: 'Mark lead read' });
     }
   }
 
@@ -978,6 +1363,7 @@ export function createCrmStore() {
       ...state,
       demo_seeded: true,
       demo_wiped: false,
+      demo_banner_dismissed: false,
       clients: [...nonDemoClients, ...seed.clients],
       notes: [...nonDemoNotes, ...seed.notes],
       contact_logs: [...nonDemoLogs, ...seed.contact_logs],
@@ -985,6 +1371,12 @@ export function createCrmStore() {
       showings: [...nonDemoShowings, ...seed.showings],
       syncStatus: 'Demo data restored',
     };
+    persistLocal();
+    notify();
+  }
+
+  function setDemoBannerDismissed(dismissed = true) {
+    state.demo_banner_dismissed = Boolean(dismissed);
     persistLocal();
     notify();
   }
@@ -1019,8 +1411,15 @@ export function createCrmStore() {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    onWriteError: (fn) => {
+      writeErrorListeners.add(fn);
+      return () => writeErrorListeners.delete(fn);
+    },
     init,
     signInWithSupabase,
+    refreshSupabaseSession,
+    syncFromSupabase,
+    retryPendingWrites,
     signOut,
     upsertClient,
     updateClientStage,
@@ -1038,6 +1437,7 @@ export function createCrmStore() {
     markLeadRead,
     wipeDemoData,
     resetDemoData,
+    setDemoBannerDismissed,
     setClientSafeView,
     exportBackupJson,
   };

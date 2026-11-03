@@ -31,10 +31,10 @@
         </div>
 
         <button type="button" id="btn-sidebar-new-client" class="crm-btn crm-btn-primary" style="width: 100%; margin-bottom: 8px;">
-          <span>＋ Add New Client</span>
+          <span>+ Add New Client</span>
         </button>
         <button type="button" id="btn-sidebar-new-showing" class="crm-btn crm-btn-soft" style="width: 100%;">
-          <span>🏡 Log a Showing</span>
+          <span>Log a Showing</span>
         </button>
 
         <nav class="crm-sidebar-nav" aria-label="CRM Views">
@@ -63,10 +63,10 @@
 
       <div style="border-top: 1.5px solid var(--crm-border); padding-top: 14px; display: flex; flex-direction: column; gap: 8px;">
         <button type="button" id="btn-sidebar-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;" aria-pressed="false">
-          <span>👁️ Client-Safe View: Off</span>
+          <span>Client-Safe View: Off</span>
         </button>
         <button type="button" id="btn-sidebar-auth" class="crm-btn crm-btn-soft crm-btn-sm" style="width: 100%;">
-          <span>🔐 Sign In / Mode</span>
+          <span>Sign In / Mode</span>
         </button>
         <a href="/" class="crm-btn crm-btn-outline crm-btn-sm" style="width: 100%;">
           <span>← Public Realty Site</span>
@@ -76,42 +76,54 @@
 
     <!-- Main CRM Workspace -->
     <div class="crm-workspace">
-      <!-- Top Header Bar -->
+      <!-- Top Header Bar (Mobile shows brand; Desktop shows active workspace title + sync status, avoiding duplicate brand) -->
       <header class="crm-topbar">
         <div class="crm-topbar-inner">
-          <div class="crm-brand">
+          <div class="crm-brand crm-topbar-brand-mobile">
             <div id="topbar-crest-slot"></div>
-            <div>
+            <div class="crm-brand-text-wrap">
               <div class="crm-brand-title">Amberly CRM</div>
-              <span id="crm-sync-pill" class="crm-brand-sub">Demo Mode · Saved locally</span>
+              <span id="crm-sync-pill-mobile" class="crm-brand-sub">Demo Mode · Saved locally</span>
             </div>
+          </div>
+
+          <div class="crm-topbar-desktop-context">
+            <span id="crm-desktop-view-label" class="crm-desktop-view-label">Today Porch</span>
+            <span class="crm-desktop-context-sep">·</span>
+            <span id="crm-sync-pill" class="crm-brand-sub">Demo Mode · Saved locally</span>
+            <button type="button" id="btn-header-retry-sync" class="crm-btn crm-btn-coral crm-btn-xs" hidden>
+              Retry Sync
+            </button>
           </div>
 
           <div class="crm-topbar-actions">
             <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-btn-sm" aria-pressed="false" title="Hide private notes &amp; internal tags when showing screen to a client">
-              <span>👁️ Client-Safe View: Off</span>
+              <span>Safe View: Off</span>
             </button>
             <button type="button" id="btn-open-auth-gate" class="crm-btn crm-btn-soft crm-btn-sm">
-              <span>🔐 Mode</span>
+              <span>Mode</span>
             </button>
             <button type="button" id="btn-header-add-client" class="crm-btn crm-btn-primary crm-btn-sm">
-              <span>＋ Client</span>
+              <span>+ Client</span>
             </button>
           </div>
         </div>
       </header>
 
-      <!-- Demo Mode Controls Banner (Wipe / Reset Demo Data) -->
+      <!-- Compact, Dismissible Demo Mode Controls Banner (Wipe / Reset Demo Data) -->
       <div id="crm-demo-banner" class="crm-demo-banner" role="region" aria-label="Demo Data Controls">
         <div id="crm-demo-banner-text" class="crm-demo-banner-text">
-          <span>🌼 <strong>Interactive Demo Sandbox</strong> — Exploring fake <code>[DEMO]</code> clients &amp; Parker County showings.</span>
+          <span><strong>Demo Sandbox</strong> — Fake <code>[DEMO]</code> clients active.</span>
         </div>
         <div class="crm-demo-banner-actions">
-          <button type="button" id="btn-wipe-demo" class="crm-btn crm-btn-outline crm-btn-sm">
-            <span>🧹 Wipe Demo Data</span>
+          <button type="button" id="btn-wipe-demo" class="crm-btn crm-btn-outline crm-btn-xs">
+            <span>Wipe Demo</span>
           </button>
-          <button type="button" id="btn-reset-demo" class="crm-btn crm-btn-soft crm-btn-sm">
-            <span>🌱 Reset Demo Data</span>
+          <button type="button" id="btn-reset-demo" class="crm-btn crm-btn-soft crm-btn-xs">
+            <span>Reset Demo</span>
+          </button>
+          <button type="button" id="btn-dismiss-demo-banner" class="crm-demo-dismiss-btn" aria-label="Dismiss demo banner" title="Hide demo banner">
+            ✕
           </button>
         </div>
       </div>
@@ -138,15 +150,15 @@
                 type="search"
                 id="crm-search-input"
                 class="crm-input"
-                placeholder="🔍 Search clients by name, phone, tag, area, or notes…"
+                placeholder="Search clients by name, phone, tag, area, or notes…"
                 autocomplete="off"
               >
             </div>
             <button type="button" id="btn-filter-overdue-toggle" class="crm-btn crm-btn-outline crm-btn-sm" aria-pressed="false">
-              <span>⏰ Due / Overdue Only</span>
+              <span>Due / Overdue</span>
             </button>
             <button type="button" id="btn-toggle-mobile-filters" class="crm-btn crm-btn-outline crm-btn-sm crm-mobile-only" aria-expanded="false">
-              <span>⚙️ Filters</span>
+              <span>Filters</span>
             </button>
             <button type="button" id="btn-clear-filters" class="crm-btn crm-btn-soft crm-btn-sm" hidden>
               <span>✕ Clear</span>
@@ -183,7 +195,7 @@
             </div>
             <div>
               <button type="button" id="btn-quick-new-showing" class="crm-btn crm-btn-soft crm-btn-sm" style="width: 100%;">
-                <span>🏡 + Log Showing</span>
+                <span>+ Log Showing</span>
               </button>
             </div>
           </div>
@@ -195,7 +207,7 @@
     </div>
   </div>
 
-  <!-- Non-Blocking Quick Outcome & Undo Bar (Appears after 1-tap Call/Text/Email) -->
+  <!-- Compact Quick Outcome & Undo Sheet (Appears after 1-tap Call/Text/Email) -->
   <aside id="crm-quick-outcome-bar" class="crm-quick-outcome-bar" aria-live="polite" hidden></aside>
 
   <!-- Fixed Mobile Bottom Navigation Bar (390px Android) -->
@@ -225,27 +237,32 @@
 
   <!-- Dialog 1: Slide-Over Client Profile Drawer -->
   <dialog id="client-profile-dialog" class="crm-dialog" aria-labelledby="profile-dialog-title">
-    <div id="client-profile-dialog-content"></div>
+    <div id="client-profile-dialog-content" class="crm-dialog-inner"></div>
   </dialog>
 
   <!-- Dialog 2: Add / Edit Client Modal -->
   <dialog id="client-form-dialog" class="crm-dialog" aria-labelledby="client-form-dialog-title">
-    <div id="client-form-dialog-content"></div>
+    <div id="client-form-dialog-content" class="crm-dialog-inner"></div>
   </dialog>
 
   <!-- Dialog 3: Log a Property Showing Modal -->
   <dialog id="showing-form-dialog" class="crm-dialog" aria-labelledby="showing-form-dialog-title">
-    <div id="showing-form-dialog-content"></div>
+    <div id="showing-form-dialog-content" class="crm-dialog-inner"></div>
   </dialog>
 
   <!-- Dialog 4: Add a Key Date Modal -->
   <dialog id="keydate-form-dialog" class="crm-dialog" aria-labelledby="keydate-form-dialog-title">
-    <div id="keydate-form-dialog-content"></div>
+    <div id="keydate-form-dialog-content" class="crm-dialog-inner"></div>
   </dialog>
 
   <!-- Dialog 5: Porchlight Auth Gate & Mode / Backup Settings Modal -->
   <dialog id="auth-gate-dialog" class="crm-dialog" aria-labelledby="auth-gate-dialog-title">
-    <div id="auth-gate-dialog-content"></div>
+    <div id="auth-gate-dialog-content" class="crm-dialog-inner"></div>
+  </dialog>
+
+  <!-- Dialog 6: Friendly Confirmation Dialog (Wipe Demo / Reset Demo / Delete Client) -->
+  <dialog id="crm-confirm-dialog" class="crm-dialog crm-confirm-dialog" aria-labelledby="crm-confirm-dialog-title">
+    <div id="crm-confirm-dialog-content" class="crm-dialog-inner"></div>
   </dialog>
 
   <script type="module" src="/src/js/crm/crm-app.js"></script>
