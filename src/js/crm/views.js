@@ -1,0 +1,881 @@
+/**
+ * Pure view builders for the CRM. Each returns an HTML string.
+ * All free text from storage goes through t() (escape + strip legacy emoji).
+ */
+import syncedListings from '../../data/listings.json';
+import {
+  ACTIVE_STAGES,
+  ACTIVE_STAGE_KEYS,
+  computeFollowUpStatus,
+  computeKeyDateStatus,
+  CONTACT_OUTCOMES,
+  escapeHtml,
+  extractShowingInstructions,
+  formatCurrency,
+  formatPhoneDisplay,
+  formatPriceRange,
+  getFriendlyFirstName,
+  PARKER_COUNTY_AREAS,
+  STAGE_MAP,
+} from './models.js';
+import { art, icon } from './icons.js';
+import { getLikedHouseHref } from './liked.js';
+import { buildTodayBuckets, todaySummary } from './today.js';
+import {
+  avatar,
+  formatDateReadable,
+  formatDateTimeShort,
+  formatIsoDate,
+  plural,
+  t,
+} from './ui.js';
+import { ctx } from './ctx.js';
+
+/* ---------- small builders ---------- */
+
+export function btn(label, attrs = '', { variant = 'soft', ico = '', cls = '' } = {}) {
+  return `<button type="button" class="crm-btn crm-btn-${variant} ${cls}" ${attrs}>${ico ? icon(ico, 22) : ''}<span>${escapeHtml(label)}</span></button>`;
+}
+
+function badge(text, tone = 'neutral') {
+  return `<span class="crm-badge crm-badge-${tone}">${t(text)}</span>`;
+}
+
+function sectionHead(id, title, count, extra = '') {
+  return `<div class="crm-section-head">
+    <h2 id="${id}-h" class="crm-h2">${escapeHtml(title)}${count !== null && count !== undefined ? `<span class="crm-count">${count}</span>` : ''}</h2>
+    ${extra}
+  </div>`;
+}
+
+function emptyState(artName, title, action = '') {
+  return `<div class="crm-empty">${art(artName, 110)}<h3 class="crm-empty-title">${escapeHtml(title)}</h3>${action}</div>`;
+}
+
+function hearts(rating) {
+  const n = Math.max(1, Math.min(5, Number(rating) || 4));
+  return `<span class="crm-hearts" role="img" aria-label="${n} out of 5">${Array.from({ length: n }, () => icon('heart', 18)).join('')}</span>`;
+}
+
+/* ---------- filters ---------- */
+
+export function getFilteredClients(state, todayStr, ui = ctx.ui) {
+  const q = ui.searchQuery.trim().toLowerCase();
+  return state.clients.filter((client) => {
+    if (client.stage === 'lost_archived') return false;
+    if (ui.filterStage !== 'all' && client.stage !== ui.filterStage) return false;
+    if (ui.filterArea !== 'all') {
+      const areas = Array.isArray(client.areas) ? client.areas : [];
+      if (!areas.some((a) => a.toLowerCase() === ui.filterArea.toLowerCase())) return false;
+    }
+    if (!state.client_safe_view && ui.filterTag !== 'all') {
+      const tags = Array.isArray(client.tags) ? client.tags : [];
+      if (!tags.some((x) => x.toLowerCase() === ui.filterTag.toLowerCase())) return false;
+    }
+    if (ui.filterPrice !== 'all') {
+      const maxP = Number(client.max_price || client.min_price || 0);
+      if (!maxP) return false;
+      if (ui.filterPrice === 'under300' && maxP > 300000) return false;
+      if (ui.filterPrice === '300to450' && (maxP <= 300000 || maxP > 450000)) return false;
+      if (ui.filterPrice === 'over450' && maxP <= 450000) return false;
+    }
+    if (ui.filterOverdueOnly) {
+      const follow = computeFollowUpStatus(client, todayStr);
+      if (follow.status !== 'overdue' && follow.status !== 'due_today') return false;
+    }
+    if (q) {
+      const clientNotes = state.client_safe_view
+        ? ''
+        : state.notes
+            .filter((n) => n.client_id === client.id)
+            .map((n) => n.body)
+            .join(' ');
+      const haystack = [
+        client.full_name,
+        client.email,
+        client.phone,
+        client.client_role,
+        client.home_type,
+        client.source_label,
+        ...(client.areas || []),
+        ...(state.client_safe_view ? [] : client.tags || []),
+        ...(client.must_haves || []),
+        clientNotes,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+/* ---------- client card ---------- */
+
+function detailsBlock(clientId, kind, title, bodyHtml) {
+  const key = `${clientId}:${kind}`;
+  const open = ctx.ui.openDetails.has(key);
+  return `<details class="crm-details" data-details-key="${escapeHtml(key)}"${open ? ' open' : ''}>
+    <summary class="crm-details-summary"><span>${escapeHtml(title)}</span></summary>
+    <div class="crm-details-body">${bodyHtml}</div>
+  </details>`;
+}
+
+function lookingForHtml(client) {
+  const areas = Array.isArray(client.areas) && client.areas.length ? client.areas.join(', ') : 'Parker County';
+  const bedsBaths = [
+    client.min_beds ? `${client.min_beds}+ bd` : null,
+    client.min_baths ? `${client.min_baths}+ ba` : null,
+  ]
+    .filter(Boolean)
+    .join(' / ');
+  return `<dl class="crm-dl">
+    <div><dt>Areas</dt><dd>${t(areas)}</dd></div>
+    <div><dt>Budget</dt><dd>${t(formatPriceRange(client.min_price, client.max_price))}</dd></div>
+    <div><dt>Home</dt><dd>${t(client.home_type || 'Single Family')}${bedsBaths ? ` · ${t(bedsBaths)}` : ''}</dd></div>
+    <div><dt>Role</dt><dd>${t(client.client_role || 'Buyer')}</dd></div>
+  </dl>`;
+}
+
+/**
+ * One client card. `bucket` is overdue | due | new | key | plain.
+ */
+export function renderClientCard(client, state, todayStr, options = {}) {
+  const { bucket = 'plain', chip = null, stepper = false } = options;
+  const follow = computeFollowUpStatus(client, todayStr);
+  const safe = state.client_safe_view;
+  const everContacted = Boolean(client.last_contacted_at);
+  const stageMeta = STAGE_MAP[client.stage] || STAGE_MAP.lead;
+
+  const metaLine = everContacted
+    ? follow.lastContactedLabel
+    : client.source_label
+      ? `New lead from ${plain1(client.source_label)}`
+      : 'New lead';
+
+  const chips = [];
+  const bedBath = [client.min_beds ? `${client.min_beds}+ bd` : '', client.min_baths ? `${client.min_baths}+ ba` : '']
+    .filter(Boolean)
+    .join(' · ');
+  if (bedBath) chips.push(bedBath);
+  if (client.min_price || client.max_price) chips.push(formatPriceRange(client.min_price, client.max_price));
+  if (client.areas?.[0]) chips.push(client.areas[0]);
+  if (!safe) for (const tag of (client.tags || []).slice(0, 1)) chips.push(`#${tag}`);
+
+  const stageIdx = ACTIVE_STAGES.findIndex((s) => s.key === client.stage);
+  const prev = stageIdx > 0 ? ACTIVE_STAGES[stageIdx - 1] : null;
+  const next = stageIdx >= 0 && stageIdx < ACTIVE_STAGES.length - 1 ? ACTIVE_STAGES[stageIdx + 1] : null;
+
+  const urgency =
+    follow.status === 'overdue'
+      ? badge(follow.urgencyLabel, 'terra')
+      : follow.status === 'due_today' && everContacted
+        ? badge('Due today', 'honey')
+        : '';
+
+  return `<article class="crm-card is-${bucket}" data-client-card-id="${escapeHtml(client.id)}">
+    <div class="crm-card-head">
+      ${avatar(client.full_name)}
+      <div class="crm-card-id">
+        <div class="crm-card-title-row">
+          <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
+          ${client.is_demo ? badge('Demo', 'neutral') : ''}
+        </div>
+        <div class="crm-badges">
+          ${badge(stageMeta.label, 'teal')}
+          ${client.has_unread_lead ? badge('New', 'teal-solid') : ''}
+          ${urgency}
+        </div>
+      </div>
+    </div>
+    <p class="crm-card-line">${t(metaLine)}${chip?.label ? ` <span class="crm-keychip">${icon(chip.icon || 'keydates', 16)}${t(chip.label)}</span>` : ''}</p>
+    ${chips.length ? `<div class="crm-chips">${chips.map((c) => `<span class="crm-chip">${t(c)}</span>`).join('')}</div>` : ''}
+    ${detailsBlock(client.id, 'looking', 'Looking for', lookingForHtml(client))}
+    ${
+      client.must_haves?.length
+        ? detailsBlock(
+            client.id,
+            'must',
+            'Must-haves',
+            `<ul class="crm-list">${client.must_haves.map((m) => `<li>${t(m)}</li>`).join('')}</ul>`,
+          )
+        : ''
+    }
+    ${
+      stepper
+        ? `<div class="crm-stepper">
+        ${prev ? `<button type="button" class="crm-btn crm-btn-outline" data-change-stage-client="${escapeHtml(client.id)}" data-target-stage="${escapeHtml(prev.key)}" aria-label="Move to ${escapeHtml(prev.label)}"><span>&larr; ${escapeHtml(prev.shortLabel)}</span></button>` : '<span></span>'}
+        ${stageSelect(client, `stage-select-${client.id}`)}
+        ${next ? `<button type="button" class="crm-btn crm-btn-primary" data-change-stage-client="${escapeHtml(client.id)}" data-target-stage="${escapeHtml(next.key)}" aria-label="Move to ${escapeHtml(next.label)}"><span>${escapeHtml(next.shortLabel)} &rarr;</span></button>` : '<span></span>'}
+      </div>`
+        : ''
+    }
+    <div class="crm-actions">
+      ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+      ${btn('Note', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="notes"`, { variant: 'soft', ico: 'note' })}
+      ${btn('Open', `data-open-profile="${escapeHtml(client.id)}"`, { variant: 'outline' })}
+      ${btn('More', `data-open-more="${escapeHtml(client.id)}"`, { variant: 'outline' })}
+    </div>
+  </article>`;
+}
+
+function plain1(text) {
+  return plainText(text);
+}
+function plainText(text) {
+  return String(text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+export function stageSelect(client, id) {
+  return `<label class="crm-sr-only" for="${escapeHtml(id)}">Stage for ${t(client.full_name)}</label>
+  <select id="${escapeHtml(id)}" class="crm-select" data-stage-select-client="${escapeHtml(client.id)}">
+    ${ACTIVE_STAGES.map(
+      (s) =>
+        `<option value="${escapeHtml(s.key)}"${s.key === client.stage ? ' selected' : ''}>${escapeHtml(s.label)}</option>`,
+    ).join('')}
+  </select>`;
+}
+
+/* ---------- key date card ---------- */
+
+function renderKeyDateCard({ client, kd, status, more }, todayStr, state) {
+  const follow = computeFollowUpStatus(client, todayStr);
+  const urgent = status.daysUntil <= 3;
+  return `<article class="crm-card is-key" data-client-card-id="${escapeHtml(client.id)}">
+    <div class="crm-card-head">
+      ${avatar(client.full_name)}
+      <div class="crm-card-id">
+        <div class="crm-card-title-row"><strong class="crm-key-label">${t(kd.label)}</strong></div>
+        <div class="crm-badges">${badge(status.badgeLabel, urgent ? 'terra' : 'honey')}${status.yearsCount ? badge(plural(status.yearsCount, 'yr'), 'teal') : ''}${more > 0 ? badge(`+${more} more`, 'neutral') : ''}</div>
+      </div>
+    </div>
+    <p class="crm-card-line">
+      <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
+      <span class="crm-muted"> · ${escapeHtml(formatDateReadable(status.nextOccurrenceStr))} · ${escapeHtml(follow.lastContactedLabel)}</span>
+    </p>
+    <div class="crm-actions-row crm-actions-fill">
+      ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+      ${btn('Open', `data-open-profile="${escapeHtml(client.id)}"`, { variant: 'outline' })}
+    </div>
+  </article>`;
+}
+
+/* ---------- Today ---------- */
+
+function greetingWord() {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false }).format(
+      new Date(),
+    ),
+  );
+  if (hour < 12) return 'morning';
+  if (hour < 17) return 'afternoon';
+  return 'evening';
+}
+
+export function renderTodayView(state, todayStr) {
+  const filtered = getFilteredClients(state, todayStr);
+  const b = buildTodayBuckets(state, todayStr, filtered);
+
+  const tile = (key, label, n, tone) =>
+    `<button type="button" class="crm-tile crm-tile-${tone}" data-scroll-to="crm-sec-${key}"><span class="crm-tile-num">${n}</span><span class="crm-tile-label">${escapeHtml(label)}</span></button>`;
+
+  const section = (key, title, items, cardHtml, extra = '') =>
+    items.length
+      ? `<section class="crm-section" id="crm-sec-${key}" aria-labelledby="crm-sec-${key}-h">
+          ${sectionHead(`crm-sec-${key}`, title, items.length, extra)}
+          <div class="crm-card-list">${items.map(cardHtml).join('')}</div>
+        </section>`
+      : '';
+
+  const recent = [...state.showings]
+    .filter((s) => {
+      const c = state.clients.find((x) => x.id === s.client_id);
+      return c && c.stage !== 'lost_archived';
+    })
+    .sort((a, b2) => String(b2.showing_date).localeCompare(String(a.showing_date)))
+    .slice(0, 4);
+
+  return `
+    <section class="crm-hero" aria-label="Today">
+      <div class="crm-hero-copy">
+        <h1 class="crm-h1">Good <em>${greetingWord()}</em>, Amberly</h1>
+        <p class="crm-hero-sub">${escapeHtml(todaySummary(b))}</p>
+      </div>
+      <div class="crm-hero-art">${art('hero-house', 150)}</div>
+    </section>
+    <div class="crm-tiles" role="group" aria-label="Today at a glance">
+      ${tile('overdue', 'Overdue', b.overdue.length, 'terra')}
+      ${tile('due', 'Due today', b.dueToday.length, 'honey')}
+      ${tile('new', 'New leads', b.newLeads.length, 'teal')}
+      ${tile('keydates', 'Key dates', b.keyDates.length, 'gold')}
+    </div>
+    <div class="crm-today-grid">
+      <div class="crm-today-main">
+        ${section('overdue', 'Overdue', b.overdue, ({ client }) => renderClientCard(client, state, todayStr, { bucket: 'overdue', chip: b.chipsByClient.get(client.id) || '' }))}
+        ${section('due', 'Due today', b.dueToday, ({ client }) => renderClientCard(client, state, todayStr, { bucket: 'due', chip: b.chipsByClient.get(client.id) || '' }))}
+        ${section('new', 'New leads', b.newLeads, ({ client }) => renderClientCard(client, state, todayStr, { bucket: 'new', chip: b.chipsByClient.get(client.id) || '' }))}
+        ${section('keydates', 'Key dates', b.keyDates, (item) => renderKeyDateCard(item, todayStr, state), btn('See all', 'data-nav-tab="keydates"', { variant: 'ghost' }))}
+        ${b.total === 0 ? emptyState('empty-today', 'All caught up', btn('Add client', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })) : ''}
+      </div>
+      <aside class="crm-today-side" aria-label="Recent tours">
+        <section class="crm-section" aria-labelledby="crm-sec-tours-h">
+          ${sectionHead('crm-sec-tours', 'Recent tours', null, btn('Log tour', 'data-open-new-showing=""', { variant: 'ghost', ico: 'showings' }))}
+          ${
+            recent.length
+              ? `<ul class="crm-tour-list">${recent
+                  .map((sh) => {
+                    const c = state.clients.find((x) => x.id === sh.client_id);
+                    return `<li class="crm-tour-row">
+                      <div class="crm-tour-main">
+                        ${sh.listing_slug ? `<a class="crm-addr-link" href="/listings/${escapeHtml(sh.listing_slug)}/">${t(sh.property_address)}</a>` : `<span class="crm-addr-text">${t(sh.property_address)}</span>`}
+                        <span class="crm-muted">${escapeHtml(formatDateReadable(sh.showing_date))}${c ? ` · ${t(getFriendlyFirstName(c.full_name))}` : ''}</span>
+                      </div>
+                      ${hearts(sh.rating)}
+                    </li>`;
+                  })
+                  .join('')}</ul>`
+              : emptyState('empty-today', 'No tours yet')
+          }
+        </section>
+      </aside>
+    </div>`;
+}
+
+/* ---------- Pipeline ---------- */
+
+function renderKanbanCard(client, todayStr, state) {
+  const follow = computeFollowUpStatus(client, todayStr);
+  const priceText = formatPriceRange(client.min_price, client.max_price);
+  const everContacted = Boolean(client.last_contacted_at);
+  const bucketTone =
+    follow.status === 'overdue' ? 'overdue' : follow.status === 'due_today' ? 'due' : 'plain';
+  return `<article class="crm-card crm-kcard is-${bucketTone}" draggable="true" data-kanban-client-id="${escapeHtml(client.id)}" data-client-card-id="${escapeHtml(client.id)}">
+    <div class="crm-card-title-row">
+      <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
+      ${client.is_demo ? badge('Demo', 'neutral') : ''}
+    </div>
+    <div class="crm-badges">
+      ${follow.status === 'overdue' ? badge(follow.urgencyLabel, 'terra') : follow.status === 'due_today' && everContacted ? badge('Due today', 'honey') : ''}
+      ${client.has_unread_lead ? badge('New', 'teal-solid') : ''}
+    </div>
+    <p class="crm-card-line">${t(everContacted ? follow.lastContactedLabel : 'Not contacted yet')}</p>
+    <p class="crm-card-line crm-muted">${t((client.areas || []).slice(0, 2).join(', ') || 'Parker County')} · ${t(priceText)}</p>
+    ${stageSelect(client, `kanban-stage-${client.id}`)}
+    <div class="crm-actions crm-actions-stack">
+      ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+      <div class="crm-actions-pair">
+        ${btn('Open', `data-open-profile="${escapeHtml(client.id)}"`, { variant: 'outline' })}
+        ${btn('More', `data-open-more="${escapeHtml(client.id)}"`, { variant: 'outline' })}
+      </div>
+    </div>
+  </article>`;
+}
+
+export function renderPipelineView(state, todayStr) {
+  const ui = ctx.ui;
+  const filtered = getFilteredClients(state, todayStr);
+  const byStage = Object.fromEntries(ACTIVE_STAGE_KEYS.map((k) => [k, []]));
+  for (const c of filtered) if (byStage[c.stage]) byStage[c.stage].push(c);
+  for (const k of ACTIVE_STAGE_KEYS) {
+    byStage[k].sort(
+      (a, b) =>
+        computeFollowUpStatus(b, todayStr).sortWeight - computeFollowUpStatus(a, todayStr).sortWeight,
+    );
+  }
+
+  const visible =
+    ui.filterStage !== 'all' && ACTIVE_STAGE_KEYS.includes(ui.filterStage)
+      ? ACTIVE_STAGES.filter((s) => s.key === ui.filterStage)
+      : ACTIVE_STAGES;
+  if (!ACTIVE_STAGE_KEYS.includes(ui.mobilePipelineStage)) ui.mobilePipelineStage = 'lead';
+  const mobileClients = byStage[ui.mobilePipelineStage] || [];
+
+  return `
+    <section aria-labelledby="pipe-h">
+      <div class="crm-view-head">
+        <h1 id="pipe-h" class="crm-h1">Pipeline</h1>
+        ${btn('Add', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })}
+      </div>
+
+      <div class="crm-stage-tabs" role="tablist" aria-label="Stages">
+        ${ACTIVE_STAGES.map(
+          (s) => `<button type="button" role="tab" aria-selected="${ui.mobilePipelineStage === s.key}"
+            class="crm-stage-tab ${ui.mobilePipelineStage === s.key ? 'is-active' : ''}" data-mobile-stage-tab="${escapeHtml(s.key)}">
+            <span>${escapeHtml(s.shortLabel)}</span><span class="crm-count" data-stage-count="${escapeHtml(s.key)}">${byStage[s.key].length}</span>
+          </button>`,
+        ).join('')}
+      </div>
+
+      <div class="crm-mobile-pipeline-list">
+        ${
+          mobileClients.length
+            ? mobileClients
+                .map((c) => renderClientCard(c, state, todayStr, { stepper: true, bucket: bucketOf(c, todayStr) }))
+                .join('')
+            : emptyState('empty-pipeline', `No ${STAGE_MAP[ui.mobilePipelineStage]?.label || 'clients'}`)
+        }
+      </div>
+
+      <div class="crm-kanban" role="region" aria-label="Pipeline board" style="--cols:${visible.length}">
+        ${visible
+          .map(
+            (stage) => `<div class="crm-kcol" data-kanban-col="${escapeHtml(stage.key)}">
+              <div class="crm-kcol-head">
+                <span class="crm-kcol-title">${icon(stage.icon, 22)}<span>${escapeHtml(stage.label)}</span></span>
+                <span class="crm-count" data-stage-count="${escapeHtml(stage.key)}">${byStage[stage.key].length}</span>
+              </div>
+              ${
+                byStage[stage.key].length
+                  ? byStage[stage.key].map((c) => renderKanbanCard(c, todayStr, state)).join('')
+                  : '<div class="crm-kcol-empty">Drop here</div>'
+              }
+            </div>`,
+          )
+          .join('')}
+      </div>
+    </section>`;
+}
+
+function bucketOf(client, todayStr) {
+  const f = computeFollowUpStatus(client, todayStr);
+  if (f.status === 'overdue') return 'overdue';
+  if (f.status === 'due_today') return client.last_contacted_at ? 'due' : 'new';
+  return 'plain';
+}
+
+/* ---------- Clients ---------- */
+
+export function renderClientsView(state, todayStr) {
+  const filtered = getFilteredClients(state, todayStr).sort(
+    (a, b) =>
+      computeFollowUpStatus(b, todayStr).sortWeight - computeFollowUpStatus(a, todayStr).sortWeight,
+  );
+  const activeTotal = state.clients.filter((c) => c.stage !== 'lost_archived').length;
+  return `
+    <section aria-labelledby="clients-h">
+      <div class="crm-view-head">
+        <h1 id="clients-h" class="crm-h1">Clients<span class="crm-count" id="clients-count">${filtered.length} of ${activeTotal}</span></h1>
+        ${btn('Add', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })}
+      </div>
+      ${
+        filtered.length
+          ? `<div class="crm-card-list crm-card-grid">${filtered
+              .map((c) => renderClientCard(c, state, todayStr, { stepper: true, bucket: bucketOf(c, todayStr) }))
+              .join('')}</div>`
+          : emptyState(
+              'empty-pipeline',
+              'No clients',
+              `<div class="crm-actions-row">${btn('Add', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })}${btn('Reset demo', 'data-trigger-reset-demo=""', { variant: 'outline' })}</div>`,
+            )
+      }
+    </section>`;
+}
+
+/* ---------- Archived ---------- */
+
+export function archivedClients(state, query = '') {
+  const q = query.trim().toLowerCase();
+  return state.clients
+    .filter((c) => c.stage === 'lost_archived')
+    .filter((c) => {
+      if (!q) return true;
+      return [c.full_name, c.email, c.phone, c.archive_reason, c.archive_note]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    })
+    .sort((a, b) => String(b.archived_at || '').localeCompare(String(a.archived_at || '')));
+}
+
+export function renderArchivedList(state, query = '') {
+  const rows = archivedClients(state, query);
+  if (!rows.length) {
+    return emptyState('empty-archive', query.trim() ? 'No matches' : 'Nothing archived');
+  }
+  return `<ul class="crm-archive-list">${rows
+    .map((c) => {
+      const label = c.archive_reason === 'lost' ? 'Lost' : 'Archived';
+      const reasonLine = c.archive_note ? `${label}: ${c.archive_note}` : label;
+      const when = c.archived_at ? `${label} ${formatIsoDate(c.archived_at)}` : 'Date unknown';
+      return `<li class="crm-archive-row" data-archived-client-id="${escapeHtml(c.id)}">
+        ${avatar(c.full_name)}
+        <div class="crm-archive-main">
+          <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(c.id)}">${t(c.full_name)}</button>
+          <span class="crm-archive-reason">${t(reasonLine)}</span>
+          <span class="crm-muted crm-archive-date">${escapeHtml(when)}</span>
+        </div>
+        <div class="crm-archive-actions">
+          ${btn('Restore', `data-restore-client="${escapeHtml(c.id)}"`, { variant: 'primary', ico: 'restore' })}
+          ${btn('Open', `data-open-profile="${escapeHtml(c.id)}"`, { variant: 'outline' })}
+        </div>
+      </li>`;
+    })
+    .join('')}</ul>`;
+}
+
+export function renderArchivedView(state) {
+  const total = state.clients.filter((c) => c.stage === 'lost_archived').length;
+  return `
+    <section aria-labelledby="arch-h">
+      <div class="crm-view-head">
+        <h1 id="arch-h" class="crm-h1">Lost / Archived<span class="crm-count" id="archived-count">${total}</span></h1>
+      </div>
+      <div class="crm-search-wrap crm-archive-search">
+        <label for="crm-archived-search" class="crm-sr-only">Search archived clients</label>
+        ${icon('search', 22)}
+        <input type="search" id="crm-archived-search" class="crm-input" placeholder="Search archived" autocomplete="off" value="${escapeHtml(ctx.ui.archivedQuery)}">
+      </div>
+      <div id="crm-archived-list">${renderArchivedList(state, ctx.ui.archivedQuery)}</div>
+    </section>`;
+}
+
+/* ---------- Showings ---------- */
+
+export function renderShowingCard(sh, state, todayStr) {
+  const client = state.clients.find((c) => c.id === sh.client_id);
+  const priceStr = sh.property_price ? formatCurrency(sh.property_price) : '';
+  const instructions = sh.showing_instructions;
+  return `<article class="crm-card crm-showing">
+    ${sh.property_thumb_url ? `<img src="${escapeHtml(sh.property_thumb_url)}" alt="" class="crm-showing-thumb" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/listing-fallback.svg'">` : ''}
+    <div class="crm-showing-body">
+      <div class="crm-card-title-row">
+        ${sh.listing_slug ? `<a class="crm-addr-link crm-addr-strong" href="/listings/${escapeHtml(sh.listing_slug)}/">${t(sh.property_address)}</a>` : `<strong class="crm-addr-text">${t(sh.property_address)}</strong>`}
+        ${hearts(sh.rating)}
+      </div>
+      <div class="crm-badges">
+        ${sh.is_amberly_listing ? badge("Amberly's listing", 'teal') : badge('Other listing', 'neutral')}
+        ${badge(sh.interest_level || 'Loved it', 'honey')}
+      </div>
+      <p class="crm-card-line crm-muted">${t(sh.property_city || 'Parker County, TX')}${priceStr ? ` · ${escapeHtml(priceStr)}` : ''}${sh.mls_number ? ` · MLS# ${t(sh.mls_number)}` : ''}</p>
+      ${
+        client
+          ? `<p class="crm-card-line">With <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button> <span class="crm-muted">· ${escapeHtml(formatDateReadable(sh.showing_date))}</span></p>`
+          : ''
+      }
+      ${instructions ? `<p class="crm-callout">${icon('pin', 18)}<span>${t(instructions)}</span></p>` : ''}
+      ${sh.feedback ? `<p class="crm-quote">${t(sh.feedback)}</p>` : ''}
+      <div class="crm-actions-row crm-actions-fill">
+        ${client ? btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' }) : ''}
+        ${btn('Remove', `data-delete-showing="${escapeHtml(sh.id)}"`, { variant: 'outline', ico: 'trash' })}
+      </div>
+    </div>
+  </article>`;
+}
+
+export function renderShowingsView(state, todayStr) {
+  const sorted = [...state.showings].sort((a, b) =>
+    String(b.showing_date).localeCompare(String(a.showing_date)),
+  );
+  return `
+    <div class="crm-stack">
+      <section aria-labelledby="show-h">
+        <div class="crm-view-head">
+          <h1 id="show-h" class="crm-h1">Showings<span class="crm-count">${sorted.length}</span></h1>
+          ${btn('Log tour', 'data-open-new-showing=""', { variant: 'primary', ico: 'add' })}
+        </div>
+        ${
+          sorted.length
+            ? `<div class="crm-card-list crm-card-grid">${sorted.map((sh) => renderShowingCard(sh, state, todayStr)).join('')}</div>`
+            : emptyState('empty-pipeline', 'No tours yet')
+        }
+      </section>
+      <section aria-labelledby="listings-h">
+        ${sectionHead('listings', 'Your listings', syncedListings.length)}
+        <div class="crm-card-grid">
+          ${syncedListings
+            .map((l) => {
+              const instructions = extractShowingInstructions(l);
+              const tourCount = state.showings.filter(
+                (s) => String(s.listing_id) === String(l.id) || s.listing_slug === l.slug,
+              ).length;
+              const heroUrl =
+                l.photos?.[l.heroIndex || 0]?.galleryUrl || l.photos?.[0]?.galleryUrl || '/listing-fallback.svg';
+              return `<article class="crm-card crm-showing">
+                <img src="${escapeHtml(heroUrl)}" alt="" class="crm-showing-thumb" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/listing-fallback.svg'">
+                <div class="crm-showing-body">
+                  <a class="crm-addr-link crm-addr-strong" href="/listings/${escapeHtml(l.slug)}/">${t(l.address)}</a>
+                  <p class="crm-card-line"><strong class="crm-price">${t(l.priceFormatted)}</strong> <span class="crm-muted">· ${t(l.city)}, TX · MLS# ${t(l.mlsNumber)}</span></p>
+                  ${instructions ? `<p class="crm-callout">${icon('pin', 18)}<span>${t(instructions)}</span></p>` : ''}
+                  <div class="crm-actions-row crm-actions-fill">
+                    ${btn(`Log tour (${tourCount})`, `data-open-new-showing="" data-preselect-listing="${escapeHtml(String(l.id))}"`, { variant: 'soft', ico: 'showings' })}
+                  </div>
+                </div>
+              </article>`;
+            })
+            .join('')}
+        </div>
+      </section>
+    </div>`;
+}
+
+/* ---------- Key dates ---------- */
+
+export function renderKeyDatesView(state, todayStr) {
+  const enriched = state.key_dates
+    .map((kd) => ({
+      kd,
+      client: state.clients.find((c) => c.id === kd.client_id),
+      status: computeKeyDateStatus(kd, todayStr),
+    }))
+    .filter((item) => item.client && item.client.stage !== 'lost_archived')
+    .sort((a, b) => a.status.daysUntil - b.status.daysUntil);
+
+  return `
+    <section aria-labelledby="kd-h">
+      <div class="crm-view-head">
+        <h1 id="kd-h" class="crm-h1">Key dates<span class="crm-count">${enriched.length}</span></h1>
+        ${btn('Add', 'data-open-new-keydate=""', { variant: 'primary', ico: 'add' })}
+      </div>
+      ${
+        enriched.length
+          ? `<div class="crm-card-list crm-card-grid">${enriched
+              .map(({ kd, client, status }) => {
+                const follow = computeFollowUpStatus(client, todayStr);
+                return `<article class="crm-card is-key">
+                  <div class="crm-card-head">
+                    ${avatar(client.full_name)}
+                    <div class="crm-card-id">
+                      <div class="crm-card-title-row"><strong class="crm-key-label">${t(kd.label)}</strong></div>
+                      <div class="crm-badges">${badge(status.badgeLabel, status.daysUntil <= 3 ? 'terra' : status.isUpcoming ? 'honey' : 'neutral')}${status.yearsCount ? badge(plural(status.yearsCount, 'yr'), 'teal') : ''}</div>
+                    </div>
+                  </div>
+                  <p class="crm-card-line"><button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}">${t(client.full_name)}</button>
+                    <span class="crm-muted"> · ${escapeHtml(formatDateReadable(status.nextOccurrenceStr))} · remind ${kd.reminder_days_before}d before · ${escapeHtml(follow.lastContactedLabel)}</span></p>
+                  <div class="crm-actions-row crm-actions-fill">
+                    ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+                    ${btn('Remove', `data-delete-keydate="${escapeHtml(kd.id)}"`, { variant: 'outline', ico: 'trash' })}
+                  </div>
+                </article>`;
+              })
+              .join('')}</div>`
+          : emptyState('empty-today', 'No key dates', btn('Add', 'data-open-new-keydate=""', { variant: 'primary', ico: 'add' }))
+      }
+    </section>`;
+}
+
+/* ---------- Quick outcome bar ---------- */
+
+export function renderQuickOutcomeHtml(info) {
+  const channelLabel = info.channel === 'call' ? 'Call' : info.channel === 'text' ? 'Text' : 'Email';
+  return `
+    <div class="crm-quick-top">
+      <div class="crm-quick-title">Logged ${escapeHtml(channelLabel)} with ${t(info.clientName)}</div>
+      <div class="crm-quick-actions">
+        <button type="button" class="crm-chip-btn" data-quick-log-undo="${escapeHtml(info.logId)}">Undo</button>
+        <button type="button" class="crm-chip-btn" data-quick-log-dismiss="1" aria-label="Dismiss">Done</button>
+      </div>
+    </div>
+    <div class="crm-quick-chips" role="group" aria-label="Outcome">
+      ${CONTACT_OUTCOMES.map(
+        (o) => `<button type="button" class="crm-chip-btn ${info.outcome === o ? 'is-selected' : ''}" data-quick-log-outcome="${escapeHtml(o)}" data-quick-log-id="${escapeHtml(info.logId)}" aria-pressed="${info.outcome === o}">${escapeHtml(o)}</button>`,
+      ).join('')}
+    </div>`;
+}
+
+/* ---------- Profile ---------- */
+
+function profileOverview(client, state) {
+  return `
+    <div class="crm-stack">
+      <dl class="crm-dl crm-dl-wide">
+        <div><dt>Phone</dt><dd>${t(formatPhoneDisplay(client.phone))}</dd></div>
+        <div><dt>Email</dt><dd>${t(client.email || 'Not set')}</dd></div>
+        <div><dt>Role</dt><dd>${t(client.client_role)} · prefers ${t(client.preferred_contact)}</dd></div>
+        <div><dt>Areas</dt><dd>${t((client.areas || []).join(', ') || 'Parker County')}</dd></div>
+        <div><dt>Budget</dt><dd>${t(formatPriceRange(client.min_price, client.max_price))}</dd></div>
+        <div><dt>Home</dt><dd>${t(client.home_type || 'Single Family')} · ${client.min_beds || 'Any'} bd / ${client.min_baths || 'Any'} ba</dd></div>
+        <div><dt>Must-haves</dt><dd>${t((client.must_haves || []).join(' · ') || 'None yet')}</dd></div>
+        <div><dt>Source</dt><dd>${t(client.source_label || 'Manual Add')}${client.source_page ? ` (${t(client.source_page)})` : ''}</dd></div>
+        ${!state.client_safe_view && client.tags?.length ? `<div><dt>Tags</dt><dd>${client.tags.map((x) => `<span class="crm-chip">#${t(x)}</span>`).join(' ')}</dd></div>` : ''}
+        ${client.stage === 'lost_archived' ? `<div><dt>Archived</dt><dd>${t((client.archive_reason === 'lost' ? 'Lost' : 'Archived') + (client.archive_note ? `: ${client.archive_note}` : ''))} · ${client.archived_at ? escapeHtml(formatIsoDate(client.archived_at)) : 'Date unknown'}</dd></div>` : ''}
+      </dl>
+
+      <div class="crm-panel">
+        <label for="profile-interval-input" class="crm-label">Check in every (days)</label>
+        <div class="crm-inline">
+          <input type="number" id="profile-interval-input" class="crm-input crm-input-narrow" min="1" max="365" value="${client.check_in_interval_days}">
+          ${btn('Save', `data-save-interval="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+          ${client.stage !== 'lost_archived' ? btn('Snooze 3 days', `data-snooze-client="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'snooze' }) : ''}
+        </div>
+      </div>
+
+      <div class="crm-actions-row">
+        ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+        ${
+          client.stage === 'lost_archived'
+            ? btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })
+            : btn('Archive', `data-archive-client="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'archived' })
+        }
+        ${btn('Delete', `data-delete-client="${escapeHtml(client.id)}"`, { variant: 'danger', ico: 'trash' })}
+      </div>
+    </div>`;
+}
+
+function profileNotes(client, notes, state, ui) {
+  if (state.client_safe_view) {
+    return emptyState('empty-archive', 'Safe view is on');
+  }
+  return `
+    <div class="crm-stack">
+      <form id="profile-note-form" data-crm-form="profile-note" data-note-client-id="${escapeHtml(client.id)}">
+        <label for="profile-note-input" class="crm-label">New note</label>
+        <textarea id="profile-note-input" class="crm-textarea" rows="3" required></textarea>
+        <div class="crm-inline crm-gap-top">
+          <button type="submit" class="crm-btn crm-btn-primary"><span>Save</span></button>
+          <button type="button" id="btn-voice-note" class="crm-btn crm-btn-soft"><span>${ui.voiceRecording ? 'Stop' : 'Dictate'}</span></button>
+        </div>
+        <div id="voice-status-msg" class="crm-muted crm-small" aria-live="polite"></div>
+      </form>
+      <div class="crm-card-list">
+        ${
+          notes.length
+            ? notes
+                .map(
+                  (n) => `<div class="crm-card crm-card-flat">
+                    <div class="crm-split crm-muted crm-small"><span>${escapeHtml(formatDateTimeShort(n.created_at))}${n.via_voice ? ' · Voice' : ''}</span>
+                    <button type="button" class="crm-link-btn" data-delete-note="${escapeHtml(n.id)}">Delete</button></div>
+                    <div class="crm-pre">${t(n.body)}</div>
+                  </div>`,
+                )
+                .join('')
+            : '<p class="crm-muted">No notes yet.</p>'
+        }
+      </div>
+    </div>`;
+}
+
+function profileLogs(client, logs) {
+  return `
+    <div class="crm-stack">
+      <form id="profile-log-form" data-crm-form="profile-log" data-log-client-id="${escapeHtml(client.id)}" class="crm-panel">
+        <div class="crm-form-grid-2">
+          <div>
+            <label for="log-channel-select" class="crm-label">Channel</label>
+            <select id="log-channel-select" class="crm-select">
+              <option value="call">Call</option><option value="text">Text</option><option value="email">Email</option><option value="meeting">Meeting</option>
+            </select>
+          </div>
+          <div>
+            <label for="log-outcome-select" class="crm-label">Outcome</label>
+            <select id="log-outcome-select" class="crm-select">${CONTACT_OUTCOMES.map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>
+          </div>
+        </div>
+        <label for="log-note-input" class="crm-label crm-gap-top">Note (optional)</label>
+        <input type="text" id="log-note-input" class="crm-input">
+        <button type="submit" class="crm-btn crm-btn-primary crm-gap-top"><span>Log</span></button>
+      </form>
+      <div class="crm-card-list" id="profile-log-list">
+        ${
+          logs.length
+            ? logs
+                .map(
+                  (l) => `<div class="crm-card crm-card-flat" data-log-channel="${escapeHtml(l.channel)}">
+                    <div class="crm-split">${badge(`${l.channel} · ${l.outcome}`, 'teal')}<span class="crm-muted crm-small">${escapeHtml(formatDateTimeShort(l.contacted_at))}</span></div>
+                    ${l.note ? `<div>${t(l.note)}</div>` : ''}
+                  </div>`,
+                )
+                .join('')
+            : '<p class="crm-muted">No contacts logged yet.</p>'
+        }
+      </div>
+    </div>`;
+}
+
+export function renderLikedCard(h) {
+  const link = getLikedHouseHref(h);
+  const target = link.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const kindLabel = link.kind === 'amberly' ? "Amberly's listing" : link.kind === 'saved' ? 'Saved link' : 'Map';
+  return `<article class="crm-card crm-card-flat crm-liked" data-liked-id="${escapeHtml(h.id)}">
+    <div class="crm-split">
+      <a class="crm-addr-link crm-addr-strong" href="${escapeHtml(link.href)}"${target} data-liked-link="${escapeHtml(link.kind)}">${t(h.address)}</a>
+      ${badge(kindLabel, link.kind === 'amberly' ? 'teal' : 'neutral')}
+    </div>
+    <p class="crm-card-line crm-muted">${h.city ? t(h.city) : ''}${h.city && h.price ? ' · ' : ''}${h.price ? escapeHtml(formatCurrency(h.price)) : ''}</p>
+    ${h.note ? `<p class="crm-quote">${t(h.note)}</p>` : ''}
+    <div class="crm-actions-row crm-actions-fill">
+      ${btn('Edit', `data-edit-liked="${escapeHtml(h.id)}"`, { variant: 'soft' })}
+      ${btn('Remove', `data-delete-liked="${escapeHtml(h.id)}"`, { variant: 'outline', ico: 'trash' })}
+    </div>
+  </article>`;
+}
+
+function profileLiked(client, houses) {
+  return `
+    <div class="crm-stack">
+      ${btn('Add', `data-open-liked="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'add' })}
+      ${houses.length ? `<div class="crm-card-list" id="liked-list">${houses.map(renderLikedCard).join('')}</div>` : emptyState('empty-liked', 'No liked homes')}
+    </div>`;
+}
+
+export function renderProfileHtml(state, todayStr) {
+  const ui = ctx.ui;
+  const client = state.clients.find((c) => c.id === ui.activeProfileClientId);
+  if (!client) return '';
+  const follow = computeFollowUpStatus(client, todayStr);
+  const notes = state.notes.filter((n) => n.client_id === client.id);
+  const logs = state.contact_logs.filter((l) => l.client_id === client.id);
+  const shows = state.showings.filter((s) => s.client_id === client.id);
+  const dates = state.key_dates.filter((k) => k.client_id === client.id);
+  const liked = state.liked_houses.filter((h) => h.client_id === client.id);
+  const tab = ui.activeProfileTab;
+
+  let body = '';
+  if (tab === 'overview') body = profileOverview(client, state);
+  else if (tab === 'notes') body = profileNotes(client, notes, state, ui);
+  else if (tab === 'logs') body = profileLogs(client, logs);
+  else if (tab === 'liked') body = profileLiked(client, liked);
+  else if (tab === 'showings')
+    body = `<div class="crm-stack">${btn('Log tour', `data-open-new-showing="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'add' })}
+      ${shows.length ? `<div class="crm-card-list">${shows.map((sh) => renderShowingCard(sh, state, todayStr)).join('')}</div>` : '<p class="crm-muted">No tours yet.</p>'}</div>`;
+  else if (tab === 'keydates')
+    body = `<div class="crm-stack">${btn('Add', `data-open-new-keydate="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'add' })}
+      ${
+        dates.length
+          ? `<div class="crm-card-list">${dates
+              .map((kd) => {
+                const st = computeKeyDateStatus(kd, todayStr);
+                return `<div class="crm-card crm-card-flat"><div class="crm-split"><div><strong>${t(kd.label)}</strong>
+                  <div class="crm-muted crm-small">${escapeHtml(formatDateReadable(st.nextOccurrenceStr))} · ${escapeHtml(st.badgeLabel)}</div></div>
+                  ${btn('Remove', `data-delete-keydate="${escapeHtml(kd.id)}"`, { variant: 'outline' })}</div></div>`;
+              })
+              .join('')}</div>`
+          : '<p class="crm-muted">No dates yet.</p>'
+      }</div>`;
+
+  const tabBtn = (key, label, count) =>
+    `<button type="button" role="tab" aria-selected="${tab === key}" class="crm-tab ${tab === key ? 'is-active' : ''}" data-profile-tab="${key}">${label}${count !== undefined ? `<span class="crm-count">${count}</span>` : ''}</button>`;
+
+  return `
+    <div class="crm-dialog-header">
+      <div class="crm-dialog-id">
+        ${avatar(client.full_name)}
+        <div>
+          <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? badge('Demo', 'neutral') : ''}</h2>
+          <div class="crm-muted crm-small">${escapeHtml(follow.lastContactedLabel)}${client.stage === 'lost_archived' ? '' : ` · ${escapeHtml(follow.urgencyLabel)}`}</div>
+        </div>
+      </div>
+      <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="client-profile-dialog" aria-label="Close profile"><span>Close</span></button>
+    </div>
+    <div class="crm-profile-bar">
+      ${
+        client.stage === 'lost_archived'
+          ? `${badge(client.archive_reason === 'lost' ? 'Lost' : 'Archived', 'neutral')}${btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })}`
+          : stageSelect(client, 'profile-stage-select')
+      }
+      ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+    </div>
+    <div class="crm-tabs" role="tablist" aria-label="Client sections">
+      ${tabBtn('overview', 'Overview')}
+      ${tabBtn('notes', 'Notes', notes.length)}
+      ${tabBtn('logs', 'Log', logs.length)}
+      ${tabBtn('showings', 'Showings', shows.length)}
+      ${tabBtn('liked', 'Liked', liked.length)}
+      ${tabBtn('keydates', 'Dates', dates.length)}
+    </div>
+    <div class="crm-dialog-body">${body}</div>`;
+}
+
+export { PARKER_COUNTY_AREAS };
