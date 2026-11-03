@@ -25,8 +25,10 @@ import {
   getTodayDateString,
   normalizeEmail,
   normalizePhone,
+  ACTIVE_STAGE_KEYS,
   STAGE_DEFAULT_INTERVALS,
 } from './models.js';
+import { normalizeLikedHouseInput } from './liked.js';
 import { buildDemoSeedState } from './seed-data.js';
 
 export const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
@@ -58,7 +60,15 @@ function computeLatestOutboundContactIso(clientId, contactLogs) {
  * @returns {object}
  */
 function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
-  const { email_norm, phone_norm, ...rest } = clientRecord;
+  const { email_norm, phone_norm, _clear_archive, ...rest } = clientRecord;
+  // The archive columns come from the newer migration. Omit them while empty so clients
+  // that were never archived still save against a database that has not had it applied.
+  // A restore sends explicit nulls (`_clear_archive`) so the stale archive values are cleared.
+  if (!_clear_archive) {
+    for (const key of ['archive_note', 'archived_at', 'archived_from_stage']) {
+      if (rest[key] === null || rest[key] === undefined) delete rest[key];
+    }
+  }
   return {
     ...rest,
     owner_id: rest.owner_id || fallbackOwnerId,
@@ -165,6 +175,7 @@ export function createCrmStore() {
     contact_logs: [],
     key_dates: [],
     showings: [],
+    liked_houses: [],
     notification_prefs: {
       daily_email_digest_enabled: true,
       daily_sms_digest_enabled: false,
@@ -215,6 +226,7 @@ export function createCrmStore() {
         contact_logs: state.contact_logs,
         key_dates: state.key_dates,
         showings: state.showings,
+        liked_houses: state.liked_houses,
         notification_prefs: state.notification_prefs,
         reminder_queue: state.reminder_queue,
       };
@@ -258,6 +270,11 @@ export function createCrmStore() {
     const filtered = state.dirtyOps.filter(
       (item) => !(item.table === table && item.recordId === recordId),
     );
+    // Keep a pending "clear archive columns" marker when a later edit replaces the queued op.
+    const prior = state.dirtyOps.find((item) => item.table === table && item.recordId === recordId);
+    if (prior?.payload?._clear_archive && payload && op === 'upsert' && !payload._clear_archive) {
+      payload = { ...payload, _clear_archive: true };
+    }
     state.dirtyOps = [
       ...filtered,
       {
@@ -331,6 +348,7 @@ export function createCrmStore() {
           contact_logs: [...(parsed.contact_logs || []), ...seed.contact_logs],
           key_dates: [...(parsed.key_dates || []), ...seed.key_dates],
           showings: [...(parsed.showings || []), ...seed.showings],
+          liked_houses: [...(parsed.liked_houses || []), ...seed.liked_houses],
           notification_prefs: parsed.notification_prefs || seed.notification_prefs,
           reminder_queue: parsed.reminder_queue || [],
         };
@@ -351,6 +369,7 @@ export function createCrmStore() {
         contact_logs: Array.isArray(parsed.contact_logs) ? parsed.contact_logs : [],
         key_dates: Array.isArray(parsed.key_dates) ? parsed.key_dates : [],
         showings: Array.isArray(parsed.showings) ? parsed.showings : [],
+        liked_houses: Array.isArray(parsed.liked_houses) ? parsed.liked_houses : [],
         notification_prefs: parsed.notification_prefs || seed.notification_prefs,
         reminder_queue: Array.isArray(parsed.reminder_queue) ? parsed.reminder_queue : [],
       };
@@ -524,6 +543,7 @@ export function createCrmStore() {
     if (state.dirtyOps.length === 0) return { ok: true };
 
     const queueSnapshot = [...state.dirtyOps];
+    let firstError = null;
     for (const opItem of queueSnapshot) {
       let succeeded = false;
       let lastErr = null;
@@ -548,9 +568,16 @@ export function createCrmStore() {
         } else {
           state.lastSyncError = msg;
         }
+        // Liked houses live in a newer table. If it is missing, keep the write queued and
+        // keep flushing everything else instead of blocking the whole queue behind it.
+        if (opItem.table === 'liked_houses') {
+          firstError = firstError || msg;
+          continue;
+        }
         return { ok: false, error: msg };
       }
     }
+    if (firstError) return { ok: false, error: firstError };
 
     state.lastSyncError = null;
     state.syncStatus = 'Synced · crm schema';
@@ -584,6 +611,9 @@ export function createCrmStore() {
         await flushDirtyOps({ silentToast: true, contextLabel: 'Background sync' });
       }
 
+      const likedPromise = crmRestFetch('liked_houses?select=*&order=created_at.desc').catch(
+        () => null,
+      );
       const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
         await Promise.all([
           crmRestFetch('clients?select=*&order=created_at.desc'),
@@ -592,6 +622,11 @@ export function createCrmStore() {
           crmRestFetch('key_dates?select=*&order=event_date.asc'),
           crmRestFetch('showings?select=*&order=showing_date.desc'),
         ]);
+
+      const remoteLiked = await likedPromise;
+      const mergedLiked = Array.isArray(remoteLiked)
+        ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
+        : state.liked_houses;
 
       const mergedClients = mergeTableRecords(
         state.clients,
@@ -648,6 +683,7 @@ export function createCrmStore() {
         contact_logs: mergedLogs,
         key_dates: mergedDates,
         showings: mergedShowings,
+        liked_houses: mergedLiked,
       };
       persistLocal();
       notify();
@@ -835,6 +871,9 @@ export function createCrmStore() {
         stage === 'lost_archived'
           ? clientInput?.archive_reason || existing?.archive_reason || 'archived'
           : null,
+      archive_note: stage === 'lost_archived' ? (existing?.archive_note ?? null) : null,
+      archived_at: stage === 'lost_archived' ? (existing?.archived_at ?? null) : null,
+      archived_from_stage: stage === 'lost_archived' ? (existing?.archived_from_stage ?? null) : null,
       client_role: clientInput?.client_role || existing?.client_role || 'Buyer',
       preferred_contact: clientInput?.preferred_contact || existing?.preferred_contact || 'Text',
       source_page: clientInput?.source_page ?? existing?.source_page ?? null,
@@ -918,7 +957,7 @@ export function createCrmStore() {
    * and creates an annual `closing_anniversary` key date set to NEXT YEAR (`closing_date + 1 year`, recurring yearly)
    * when transitioning to `closed`.
    */
-  function updateClientStage(clientId, newStage, archiveReason = null) {
+  function updateClientStage(clientId, newStage, archiveReason = null, archiveNote = null) {
     const existing = state.clients.find((c) => c.id === clientId);
     if (!existing) return null;
 
@@ -939,13 +978,36 @@ export function createCrmStore() {
       stage: newStage,
       archive_reason:
         newStage === 'lost_archived' ? archiveReason || existing.archive_reason || 'archived' : null,
+      archive_note:
+        newStage === 'lost_archived'
+          ? String(archiveNote ?? existing.archive_note ?? '').trim().slice(0, 240) || null
+          : null,
+      archived_at:
+        newStage === 'lost_archived'
+          ? prevStage === 'lost_archived'
+            ? existing.archived_at || nowIso
+            : nowIso
+          : null,
+      archived_from_stage:
+        newStage === 'lost_archived'
+          ? prevStage === 'lost_archived'
+            ? existing.archived_from_stage || null
+            : prevStage
+          : null,
+      snoozed_until: newStage === 'lost_archived' ? null : existing.snoozed_until,
       check_in_interval_days: nextInterval,
       has_unread_lead: false,
       updated_at: nowIso,
     };
 
     state.clients = state.clients.map((c) => (c.id === clientId ? updatedClient : c));
-    enqueueDirtyOp('clients', 'upsert', updatedClient.id, updatedClient);
+    const leavingArchive = prevStage === 'lost_archived' && newStage !== 'lost_archived';
+    enqueueDirtyOp(
+      'clients',
+      'upsert',
+      updatedClient.id,
+      leavingArchive ? { ...updatedClient, _clear_archive: true } : updatedClient,
+    );
 
     let createdAnniversary = null;
     if (newStage === 'closed') {
@@ -958,7 +1020,7 @@ export function createCrmStore() {
           owner_id: updatedClient.owner_id || state.authUser?.id || null,
           client_id: clientId,
           date_type: 'closing_anniversary',
-          label: '1-Year Closing Anniversary 🏡🎉',
+          label: '1-year closing anniversary',
           event_date: nextAnniversaryDateStr,
           recurring_annual: true,
           reminder_days_before: 7,
@@ -985,12 +1047,82 @@ export function createCrmStore() {
     };
   }
 
+  /**
+   * Archive a client (stage `lost_archived`) with an optional reason and note.
+   * @param {string} clientId
+   * @param {{reason?: 'lost'|'archived', note?: string}} [opts]
+   */
+  function archiveClient(clientId, { reason = 'archived', note = '' } = {}) {
+    const safeReason = reason === 'lost' ? 'lost' : 'archived';
+    return updateClientStage(clientId, 'lost_archived', safeReason, note);
+  }
+
+  /**
+   * Restore an archived client to the stage they were in before (or Lead).
+   * @param {string} clientId
+   */
+  function restoreClient(clientId) {
+    const existing = state.clients.find((c) => c.id === clientId);
+    if (!existing || existing.stage !== 'lost_archived') return null;
+    const target = ACTIVE_STAGE_KEYS.includes(existing.archived_from_stage)
+      ? existing.archived_from_stage
+      : 'lead';
+    return updateClientStage(clientId, target);
+  }
+
+  function addLikedHouse(clientId, input) {
+    const client = state.clients.find((c) => c.id === clientId);
+    if (!client) throw new Error('Client not found.');
+    const clean = normalizeLikedHouseInput(input);
+    const nowIso = new Date().toISOString();
+    const record = {
+      id: generateUuid(),
+      owner_id: client.owner_id || state.authUser?.id || null,
+      client_id: clientId,
+      ...clean,
+      is_demo: Boolean(client.is_demo),
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    state.liked_houses = [record, ...state.liked_houses];
+    enqueueDirtyOp('liked_houses', 'upsert', record.id, record);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Liked house' });
+    }
+    return record;
+  }
+
+  function updateLikedHouse(houseId, input) {
+    const existing = state.liked_houses.find((h) => h.id === houseId);
+    if (!existing) return null;
+    const clean = normalizeLikedHouseInput({ ...existing, ...input });
+    const record = { ...existing, ...clean, updated_at: new Date().toISOString() };
+    state.liked_houses = state.liked_houses.map((h) => (h.id === houseId ? record : h));
+    enqueueDirtyOp('liked_houses', 'upsert', record.id, record);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Liked house' });
+    }
+    return record;
+  }
+
+  function deleteLikedHouse(houseId) {
+    state.liked_houses = state.liked_houses.filter((h) => h.id !== houseId);
+    enqueueDirtyOp('liked_houses', 'delete', houseId);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Remove liked house' });
+    }
+  }
+
   function deleteClient(clientId) {
     state.clients = state.clients.filter((c) => c.id !== clientId);
     state.notes = state.notes.filter((n) => n.client_id !== clientId);
     state.contact_logs = state.contact_logs.filter((l) => l.client_id !== clientId);
     state.key_dates = state.key_dates.filter((k) => k.client_id !== clientId);
     state.showings = state.showings.filter((s) => s.client_id !== clientId);
+    state.liked_houses = state.liked_houses.filter((h) => h.client_id !== clientId);
 
     enqueueDirtyOp('clients', 'delete', clientId);
     notify();
@@ -1342,6 +1474,7 @@ export function createCrmStore() {
       contact_logs: state.contact_logs.filter((l) => !l.is_demo),
       key_dates: state.key_dates.filter((k) => !k.is_demo),
       showings: state.showings.filter((s) => !s.is_demo),
+      liked_houses: state.liked_houses.filter((h) => !h.is_demo),
       syncStatus: 'Demo data wiped',
     };
     persistLocal();
@@ -1358,6 +1491,7 @@ export function createCrmStore() {
     const nonDemoLogs = state.contact_logs.filter((l) => !l.is_demo);
     const nonDemoDates = state.key_dates.filter((k) => !k.is_demo);
     const nonDemoShowings = state.showings.filter((s) => !s.is_demo);
+    const nonDemoLiked = state.liked_houses.filter((h) => !h.is_demo);
 
     state = {
       ...state,
@@ -1369,6 +1503,7 @@ export function createCrmStore() {
       contact_logs: [...nonDemoLogs, ...seed.contact_logs],
       key_dates: [...nonDemoDates, ...seed.key_dates],
       showings: [...nonDemoShowings, ...seed.showings],
+      liked_houses: [...nonDemoLiked, ...seed.liked_houses],
       syncStatus: 'Demo data restored',
     };
     persistLocal();
@@ -1398,6 +1533,7 @@ export function createCrmStore() {
         contact_logs: state.contact_logs,
         key_dates: state.key_dates,
         showings: state.showings,
+        liked_houses: state.liked_houses,
         notification_prefs: state.notification_prefs,
       },
       null,
@@ -1407,6 +1543,8 @@ export function createCrmStore() {
 
   return {
     getState: () => state,
+    getLikedHouses: (clientId) =>
+      (state.liked_houses || []).filter((h) => h.client_id === clientId),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -1423,6 +1561,11 @@ export function createCrmStore() {
     signOut,
     upsertClient,
     updateClientStage,
+    archiveClient,
+    restoreClient,
+    addLikedHouse,
+    updateLikedHouse,
+    deleteLikedHouse,
     deleteClient,
     addNote,
     deleteNote,

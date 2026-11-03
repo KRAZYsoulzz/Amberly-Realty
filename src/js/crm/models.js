@@ -10,53 +10,58 @@ export const CRM_SUPABASE_SCHEMA = 'crm';
 export const STAGES = [
   {
     key: 'lead',
+    icon: 'lead',
     label: 'Lead',
     shortLabel: 'Lead',
-    emoji: '🌱',
     defaultIntervalDays: 7,
     description: 'New inquiry or referral awaiting initial qualification',
   },
   {
     key: 'touring',
+    icon: 'showings',
     label: 'Touring',
     shortLabel: 'Touring',
-    emoji: '🔑',
     defaultIntervalDays: 7,
     description: 'Actively touring homes or preparing listing',
   },
   {
     key: 'offer',
+    icon: 'note',
     label: 'Offer',
     shortLabel: 'Offer',
-    emoji: '✍️',
     defaultIntervalDays: 3,
     description: 'Writing, submitting, or negotiating an offer',
   },
   {
     key: 'under_contract',
+    icon: 'keydates',
     label: 'Under Contract',
     shortLabel: 'Contract',
-    emoji: '🏡',
     defaultIntervalDays: 5,
     description: 'Executed TREC contract — Option, Inspection, Appraisal & Title',
   },
   {
     key: 'closed',
+    icon: 'heart',
     label: 'Closed',
     shortLabel: 'Closed',
-    emoji: '🎉',
     defaultIntervalDays: 60,
     description: 'Deal closed & funded! Keep warm for referrals & anniversaries',
   },
   {
     key: 'lost_archived',
+    icon: 'archived',
     label: 'Lost / Archived',
     shortLabel: 'Archived',
-    emoji: '📦',
     defaultIntervalDays: 90,
     description: 'Paused search, lost deal, or archived past client',
   },
 ];
+
+/** The five stages shown on the pipeline board (archived clients live in their own view). */
+export const ACTIVE_STAGES = STAGES.filter((s) => s.key !== 'lost_archived');
+export const ACTIVE_STAGE_KEYS = ACTIVE_STAGES.map((s) => s.key);
+export const ARCHIVE_STAGE_KEY = 'lost_archived';
 
 export const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.key, s]));
 
@@ -96,11 +101,11 @@ export const CONTACT_OUTCOMES = [
 ];
 
 export const KEY_DATE_TYPES = [
-  { key: 'birthday', label: 'Birthday 🎂', emoji: '🎂', defaultRecurring: true },
-  { key: 'closing_anniversary', label: 'Closing Anniversary 🏡', emoji: '🏡', defaultRecurring: true },
-  { key: 'option_deadline', label: 'Option Period Deadline ⏳', emoji: '⏳', defaultRecurring: false },
-  { key: 'closing_date', label: 'Scheduled Closing Date 🔑', emoji: '🔑', defaultRecurring: false },
-  { key: 'custom', label: 'Custom Milestone ✨', emoji: '✨', defaultRecurring: false },
+  { key: 'birthday', label: 'Birthday', icon: 'birthday', defaultRecurring: true },
+  { key: 'closing_anniversary', label: 'Closing anniversary', icon: 'today', defaultRecurring: true },
+  { key: 'option_deadline', label: 'Option deadline', icon: 'snooze', defaultRecurring: false },
+  { key: 'closing_date', label: 'Closing date', icon: 'showings', defaultRecurring: false },
+  { key: 'custom', label: 'Custom date', icon: 'keydates', defaultRecurring: false },
 ];
 
 /**
@@ -115,6 +120,18 @@ export function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Strip emoji/pictographs and variation selectors from stored legacy text so the UI stays icon-only.
+ * @param {unknown} str
+ * @returns {string}
+ */
+export function plain(str) {
+  return String(str ?? '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{231A}-\u{23FF}]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 /**
@@ -309,7 +326,7 @@ export function getFriendlyFirstName(fullName) {
 }
 
 /**
- * Compute follow-up reminder status and `"Last contacted X days ago"` display metadata.
+ * Compute follow-up reminder status and `"Last contact X days ago"` display metadata.
  * @param {object} client
  * @param {string} [todayStr=getTodayDateString()]
  * @returns {{
@@ -326,21 +343,21 @@ export function getFriendlyFirstName(fullName) {
 export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
   const firstName = getFriendlyFirstName(client?.full_name);
   const interval = Math.max(1, Number(client?.check_in_interval_days) || 14);
-  const isLost =
-    client?.stage === 'lost_archived' && (client?.archive_reason || 'lost') === 'lost';
+  // Every archived client is muted (lost or archived), so none show in reminders.
+  const isLost = client?.stage === 'lost_archived';
 
   const lastDateStr = isoToChicagoDateString(client?.last_contacted_at);
   let daysAgo = null;
-  let lastContactedLabel = 'Never contacted (New!)';
+  let lastContactedLabel = 'Not contacted yet';
 
   if (lastDateStr) {
     daysAgo = Math.max(0, calendarDaysBetween(lastDateStr, todayStr));
     if (daysAgo === 0) {
-      lastContactedLabel = 'Last contacted today';
+      lastContactedLabel = 'Last contact today';
     } else if (daysAgo === 1) {
-      lastContactedLabel = 'Last contacted 1 day ago';
+      lastContactedLabel = 'Last contact 1 day ago';
     } else {
-      lastContactedLabel = `Last contacted ${daysAgo} days ago`;
+      lastContactedLabel = `Last contact ${daysAgo} days ago`;
     }
   }
 
@@ -351,7 +368,7 @@ export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
       daysUntilDue: null,
       overdueDays: 0,
       lastContactedLabel,
-      urgencyLabel: 'Archived · Paused',
+      urgencyLabel: 'Archived',
       friendlyPrompt: `Archived record for ${firstName}`,
       sortWeight: -9999,
     };
@@ -380,8 +397,8 @@ export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
       daysUntilDue: 0,
       overdueDays: 0,
       lastContactedLabel,
-      urgencyLabel: 'New Lead — Say Hi 👋',
-      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      urgencyLabel: 'New lead',
+      friendlyPrompt: `Check in with ${firstName}`,
       sortWeight: 1500,
     };
   }
@@ -396,7 +413,7 @@ export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
       overdueDays,
       lastContactedLabel,
       urgencyLabel: `Overdue by ${overdueDays}d`,
-      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      friendlyPrompt: `Check in with ${firstName}`,
       sortWeight: 2000 + overdueDays,
     };
   }
@@ -408,8 +425,8 @@ export function computeFollowUpStatus(client, todayStr = getTodayDateString()) {
       daysUntilDue: 0,
       overdueDays: 0,
       lastContactedLabel,
-      urgencyLabel: 'Due today ☀️',
-      friendlyPrompt: `Time to say hi to ${firstName} 👋`,
+      urgencyLabel: 'Due today',
+      friendlyPrompt: `Check in with ${firstName}`,
       sortWeight: 1000,
     };
   }
@@ -482,11 +499,11 @@ export function computeKeyDateStatus(keyDate, todayStr = getTodayDateString()) {
 
   let badgeLabel = '';
   if (isToday) {
-    badgeLabel = 'Today! 🎉';
+    badgeLabel = 'Today';
   } else if (isOverdue) {
     badgeLabel = `${Math.abs(daysUntil)}d past`;
   } else if (daysUntil === 1) {
-    badgeLabel = 'Tomorrow 🌟';
+    badgeLabel = 'Tomorrow';
   } else {
     badgeLabel = `In ${daysUntil} days`;
   }
