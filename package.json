@@ -11,9 +11,12 @@
     "sync:reviews": "node scripts/sync-reviews.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js && node scripts/validate-floorplans.mjs",
-    "convert-assets": "node scripts/convert-assets.mjs"
+    "convert-assets": "node scripts/convert-assets.mjs",
+    "test:crm": "node --test --test-concurrency=1 tests/crm/crm.e2e.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/fraunces": "^5.1.1",
     "@fontsource/jetbrains-mono": "^5.1.1",
     "@fontsource/plus-jakarta-sans": "^5.1.1",
