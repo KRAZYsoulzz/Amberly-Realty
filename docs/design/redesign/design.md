@@ -164,3 +164,12 @@ These replace any conflicting text above. Details of each finding and its fix ar
 - **Palette:** warm greige base (`#E9E4DC`), slightly lighter cards with soft shadows, no pale green tints; teal/terracotta/honey accents kept.
 - **Purchased home** and **thumbnails** (`netlify/functions/listing-preview`), **stage stepper with confirm**, **sign-in / set-password screens** (forgot password, owner-list message, invite and reset links, no sign-up).
 - **Migration file (NOT applied):** `supabase/migrations/20261105000000_amberly_crm_purchased_thumbnails.sql` (apply after the 20261104 one).
+
+## Amendment: reasons, custom follow-ups, photos, collapsed Clients, themed menus
+
+- **Reason line.** Every Overdue / Due today card shows one short chip built from the real cause with its age and icon (`Follow-up · 3d late`, `Showing feedback · 2d`, `Birthday card · 1d`, `Stage check-in: Touring 14d`, `New lead not contacted · 1d`), plus `+N` when more are open. Logic lives in `src/js/crm/today.js`.
+- **Custom follow-ups.** One reminder per client (`next_followup_on`, `next_followup_label`) and a default label (`followup_label`) with the existing cadence. The custom label wins over the auto text. Logging an outbound contact clears the one-off.
+- **Photos.** Circle crop to 256px webp in the browser. Local mode keeps a data URL; cloud uses the private `crm-avatars` bucket (`{owner_id}/{client_id}.webp`) with batch signed URLs. Initials are the fallback. Before the migration is applied the upload and label fields are hidden and the extra columns are never sent.
+- **Clients page.** Cards are collapsed (photo, name, stage pill, Contact / Note / Log / More); tapping the card expands it (`aria-expanded`, one open at a time on phones). Sort: Name, Last contacted, Recently added, Stage, Next follow-up, Key date soon, remembered in localStorage. The prev/next stepper is gone; stages change only through the stage pill menu with the Move/Cancel confirm.
+- **Themed menus.** Every `<select>` is enhanced (`src/js/crm/menu-select.js`): a rounded warm popover (listbox, arrows, Esc, Tab trapped, outside click closes, stage color dots and a check), a bottom sheet at phone width. The native select stays hidden as the source of truth.
+- **Migration (file only, not applied):** `supabase/migrations/20261106000000_amberly_crm_followups_avatars.sql`.
