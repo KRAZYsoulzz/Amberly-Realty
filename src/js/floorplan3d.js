@@ -547,7 +547,7 @@ class FloorplanViewer {
     fill.position.y = 0.036;
     fill.renderOrder = 3;
     // Outline: one thin flat quad per edge, joined at the corners.
-    const w = 0.5;
+    const w = 0.65;
     const v = [];
     const P = r.poly.map(([x, y]) => this.px(x, y));
     for (let i = 0; i < P.length; i++) {
@@ -570,7 +570,7 @@ class FloorplanViewer {
   }
 
   applyHighlight(hl, k) {
-    hl.fill.material.opacity = 0.42 * k;
+    hl.fill.material.opacity = 0.5 * k;
     hl.line.material.opacity = 0.9 * k;
   }
 
