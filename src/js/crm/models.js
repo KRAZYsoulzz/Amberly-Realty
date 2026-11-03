@@ -453,6 +453,21 @@ function isLeapYear(year) {
 }
 
 /**
+ * True when a key date falls on `dateStr` (YYYY-MM-DD). Recurring dates repeat every year
+ * from their first year; Feb 29 falls on Feb 28 in non-leap years.
+ */
+export function keyDateOccursOn(keyDate, dateStr) {
+  const raw = String(keyDate?.event_date || '').slice(0, 10);
+  if (!raw) return false;
+  if (!keyDate.recurring_annual) return raw === dateStr;
+  const [oy, om, od] = raw.split('-').map(Number);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y < oy || m !== om) return false;
+  const day = om === 2 && od === 29 && !isLeapYear(y) ? 28 : od;
+  return d === day;
+}
+
+/**
  * Compute next occurrence and advance reminder status for a Key Date.
  * @param {object} keyDate
  * @param {string} [todayStr=getTodayDateString()]

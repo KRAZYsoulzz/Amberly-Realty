@@ -76,13 +76,7 @@ export function formatIsoDate(isoStr) {
   }).format(dt);
 }
 
-/** Small teal house mark used as the brand logo (inline SVG, no emoji). */
+/** Homeward cottage mark (3D cottage tile, public/crm-brand-mark.png). */
 export function brandMark(size = 36) {
-  return `<svg class="crm-brand-mark" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
-    <rect width="48" height="48" rx="13" fill="#0F5E5C"/>
-    <path d="M10 25 24 12l14 13" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M15 24v12h18V24" fill="#FFFFFF"/>
-    <rect x="21" y="28" width="6" height="8" rx="1.5" fill="#F0B13E"/>
-    <circle cx="34" cy="14" r="2.6" fill="#F0B13E"/>
-  </svg>`;
+  return `<img class="crm-brand-mark" src="/crm-brand-mark.png" width="${size}" height="${size}" alt="" aria-hidden="true" decoding="async">`;
 }

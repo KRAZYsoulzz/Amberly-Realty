@@ -1,5 +1,5 @@
 /**
- * Amberly CRM — main controller (`src/js/crm/crm-app.js`).
+ * Homeward (Amberly CRM) — main controller (`src/js/crm/crm-app.js`).
  * Renders the shell state, picks the active view, and wires delegated events.
  * Views live in views.js, dialogs in dialogs.js, Today buckets in today.js.
  */
@@ -48,9 +48,14 @@ import {
   openKeyDateFormModal,
   openLikedFormModal,
   openMoreSheet,
+  openPurchasedHomeModal,
+  openSetPasswordModal,
   openShowingFormModal,
   readLikedForm,
+  readPurchasedForm,
 } from './dialogs.js';
+import { cleanHttpUrl, cleanImageUrl, normalizePurchasedHomeInput } from './liked.js';
+import { fetchListingPreview } from './preview.js';
 
 const store = createCrmStore();
 
@@ -75,6 +80,8 @@ const uiState = {
   filterOverdueOnly: false,
   mobileFiltersExpanded: false,
   archivedQuery: '',
+  calMonth: null,
+  calSelected: null,
   openDetails: new Set(),
   activeProfileClientId: null,
   activeProfileTab: 'overview',
@@ -227,7 +234,7 @@ function renderApp(state) {
   if (topbarMark && !topbarMark.innerHTML) topbarMark.innerHTML = brandMark(32);
 
   const label = document.getElementById('crm-desktop-view-label');
-  if (label) label.textContent = VIEW_LABELS[uiState.activeTab] || 'Amberly CRM';
+  if (label) label.textContent = VIEW_LABELS[uiState.activeTab] || 'Homeward';
 
   const syncPill = document.getElementById('crm-sync-pill');
   if (syncPill) syncPill.textContent = `${state.syncStatus} · crm`;
@@ -325,6 +332,79 @@ function setTab(tab) {
   window.scrollTo({ top: 0 });
 }
 
+/**
+ * Invite, reset and magic links come back as /crm#access_token=...&type=...
+ * Read it once, remove it from the address bar, then show the set-password screen (or sign in).
+ */
+function handleAuthLink() {
+  const hash = window.location.hash || '';
+  if (!/access_token=|error=|error_code=/.test(hash)) return;
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+
+  if (params.get('error') || params.get('error_code')) {
+    const expired = /expired|invalid/i.test(`${params.get('error_code')} ${params.get('error_description')}`);
+    openSetPasswordModal({
+      view: 'expired',
+      error: expired ? 'That link has expired. Ask for a new one.' : "That link didn't work. Ask for a new one.",
+    });
+    return;
+  }
+
+  const type = params.get('type') || 'magiclink';
+  store
+    .beginLinkSession({
+      access_token: params.get('access_token'),
+      refresh_token: params.get('refresh_token'),
+      expires_in: params.get('expires_in'),
+      type,
+    })
+    .then(async (link) => {
+      if (type === 'invite' || type === 'recovery') {
+        openSetPasswordModal({ view: 'set', email: link.email, type });
+        return;
+      }
+      try {
+        await store.finishLinkSession();
+        showCrmToast('Signed in.');
+      } catch (err) {
+        if (err.code === 'not_owner') openSetPasswordModal({ view: 'notowner', email: link.email });
+        else openSetPasswordModal({ view: 'expired', error: err.message });
+      }
+    })
+    .catch((err) => openSetPasswordModal({ view: 'expired', error: err.message }));
+}
+
+/** Look up a link's preview photo in the background and save it on the record. */
+async function attachLikedPreview(houseId, link) {
+  const image = await fetchListingPreview(link);
+  if (!image) return;
+  const house = store.getState().liked_houses.find((h) => h.id === houseId);
+  if (!house || house.thumbnail_url || house.listing_url !== link) return;
+  store.updateLikedHouse(houseId, { thumbnail_url: image });
+}
+
+async function attachShowingPreview(showingId, link) {
+  const image = await fetchListingPreview(link);
+  if (image) store.setShowingThumbnail(showingId, image);
+}
+
+async function attachPurchasedPreview(clientId, link) {
+  const image = await fetchListingPreview(link);
+  if (!image) return;
+  const client = store.getState().clients.find((c) => c.id === clientId);
+  if (!client || client.purchased_thumbnail_url || client.purchased_listing_url !== link) return;
+  store.setPurchasedHome(clientId, {
+    purchased_address: client.purchased_address,
+    purchased_city: client.purchased_city,
+    purchased_listing_slug: client.purchased_listing_slug,
+    purchased_listing_url: client.purchased_listing_url,
+    purchased_price: client.purchased_price,
+    purchased_closing_date: client.purchased_closing_date,
+    purchased_thumbnail_url: image,
+  });
+}
+
 function handleStageChange(clientId, newStage) {
   if (!ACTIVE_STAGE_KEYS.includes(newStage)) return;
   const result = store.updateClientStage(clientId, newStage);
@@ -332,6 +412,7 @@ function handleStageChange(clientId, newStage) {
   if (result.celebratoryClosed) {
     triggerClosingConfetti();
     showCrmToast(`Closed! Anniversary reminder added for ${getFriendlyFirstName(result.client.full_name)}.`);
+    if (!result.client.purchased_address) openPurchasedHomeModal(clientId, { prompt: true });
   } else {
     showCrmToast(`Moved ${getFriendlyFirstName(result.client.full_name)} to ${STAGE_MAP[newStage]?.label || newStage}`);
   }
@@ -410,6 +491,67 @@ function bindEvents() {
       return;
     }
 
+    // Key dates calendar
+    const calNav = e.target.closest('[data-cal-nav]');
+    if (calNav) {
+      const todayStr = getTodayDateString();
+      const month = uiState.calMonth || todayStr.slice(0, 7);
+      const kind = calNav.getAttribute('data-cal-nav');
+      if (kind === 'today') {
+        uiState.calMonth = todayStr.slice(0, 7);
+        uiState.calSelected = todayStr;
+      } else {
+        const [y, m] = month.split('-').map(Number);
+        const next = new Date(Date.UTC(y, m - 1 + (kind === 'next' ? 1 : -1), 1));
+        uiState.calMonth = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`;
+        uiState.calSelected = null;
+      }
+      renderApp(store.getState());
+      document.querySelector(`[data-cal-nav="${kind}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const calDay = !e.target.closest('[data-open-profile]') && e.target.closest('[data-cal-day]');
+    if (calDay) {
+      const day = calDay.getAttribute('data-cal-day');
+      uiState.calMonth = day.slice(0, 7);
+      uiState.calSelected = day;
+      renderApp(store.getState());
+      document.querySelector(`.crm-cal-cell[data-cal-day="${day}"] .crm-cal-day`)?.focus({ preventScroll: true });
+      return;
+    }
+    const editKd = e.target.closest('[data-edit-keydate]');
+    if (editKd) {
+      const kd = store.getState().key_dates.find((k) => k.id === editKd.getAttribute('data-edit-keydate'));
+      if (kd) openKeyDateFormModal(kd.client_id, { kd });
+      return;
+    }
+
+    // Purchased home
+    const openPurchased = e.target.closest('[data-open-purchased]');
+    if (openPurchased) {
+      openPurchasedHomeModal(openPurchased.getAttribute('data-open-purchased'));
+      return;
+    }
+    const removePurchased = e.target.closest('[data-remove-purchased]');
+    if (removePurchased) {
+      const cid = removePurchased.getAttribute('data-remove-purchased');
+      const client = store.getState().clients.find((c) => c.id === cid);
+      if (client) {
+        openConfirmModal({
+          title: 'Remove this home?',
+          message: client.purchased_address,
+          confirmLabel: 'Remove',
+          confirmVariant: 'danger',
+          onConfirm: () => {
+            store.setPurchasedHome(cid, null);
+            document.getElementById('purchased-dialog')?.close();
+            showCrmToast('Removed.');
+          },
+        });
+      }
+      return;
+    }
+
     if (e.target.closest('#btn-confirm-dialog-accept')) {
       const fn = uiState.pendingConfirmAction;
       uiState.pendingConfirmAction = null;
@@ -446,9 +588,19 @@ function bindEvents() {
     if (stepBtn) {
       const clientId = stepBtn.getAttribute('data-change-stage-client');
       const targetStage = stepBtn.getAttribute('data-target-stage');
-      if (clientId && targetStage) {
-        uiState.mobilePipelineStage = targetStage;
-        handleStageChange(clientId, targetStage);
+      const client = store.getState().clients.find((c) => c.id === clientId);
+      if (client && targetStage) {
+        const label = STAGE_MAP[targetStage]?.label || targetStage;
+        openConfirmModal({
+          title: `Move ${client.full_name} to ${label}?`,
+          message: '',
+          confirmLabel: 'Move',
+          confirmVariant: 'primary',
+          onConfirm: () => {
+            uiState.mobilePipelineStage = targetStage;
+            handleStageChange(clientId, targetStage);
+          },
+        });
       }
       return;
     }
@@ -700,7 +852,7 @@ function bindEvents() {
 
     const openKdBtn = e.target.closest('[data-open-new-keydate]');
     if (openKdBtn) {
-      openKeyDateFormModal(openKdBtn.getAttribute('data-open-new-keydate') || '');
+      openKeyDateFormModal(openKdBtn.getAttribute('data-open-new-keydate') || '', { date: openKdBtn.getAttribute('data-keydate-date') || '' });
       return;
     }
 
@@ -716,15 +868,26 @@ function bindEvents() {
       return;
     }
 
-    if (e.target.closest('#btn-auth-magic-link')) {
+    if (e.target.closest('#btn-auth-forgot')) {
       const emailEl = document.getElementById('auth-email');
       const errEl = document.getElementById('auth-login-error');
+      const infoEl = document.getElementById('auth-login-info');
+      if (errEl) errEl.textContent = '';
+      if (infoEl) infoEl.textContent = '';
       store
-        .signInWithSupabase({ email: emailEl?.value || '', magicLink: true })
-        .then(() => showCrmToast('Magic link sent. Check your inbox.'))
+        .sendPasswordReset(emailEl?.value || '')
+        .then(() => {
+          if (infoEl) infoEl.textContent = 'If that email is on the owner list, a reset link is on its way.';
+        })
         .catch((err) => {
           if (errEl) errEl.textContent = err.message;
         });
+      return;
+    }
+
+    if (e.target.closest('[data-open-signin]')) {
+      document.getElementById('set-password-dialog')?.close();
+      openAuthGateModal();
       return;
     }
 
@@ -934,14 +1097,30 @@ function bindEvents() {
       return;
     }
 
+    if (formId === 'crm-purchased-form' || formKind === 'purchased') {
+      e.preventDefault();
+      const { clientId, input } = readPurchasedForm(formEl);
+      try {
+        const saved = store.setPurchasedHome(clientId, normalizePurchasedHomeInput(input));
+        document.getElementById('purchased-dialog')?.close();
+        showCrmToast('Saved.');
+        if (!saved.purchased_thumbnail_url && saved.purchased_listing_url) {
+          attachPurchasedPreview(clientId, saved.purchased_listing_url);
+        }
+      } catch (err) {
+        showFormError('pf-error', err?.message || "Couldn't save. Try again.");
+      }
+      return;
+    }
+
     if (formId === 'crm-liked-modal-form' || formKind === 'liked-modal') {
       e.preventDefault();
       const { houseId, clientId, input } = readLikedForm(formEl);
       try {
-        if (houseId) store.updateLikedHouse(houseId, input);
-        else store.addLikedHouse(clientId, input);
+        const saved = houseId ? store.updateLikedHouse(houseId, input) : store.addLikedHouse(clientId, input);
         document.getElementById('liked-form-dialog')?.close();
         showCrmToast('Saved.');
+        if (saved && !saved.thumbnail_url && saved.listing_url) attachLikedPreview(saved.id, saved.listing_url);
       } catch (err) {
         showFormError('lf-error', err?.message || "Couldn't save. Try again.");
       }
@@ -981,7 +1160,8 @@ function bindEvents() {
           property_address: document.getElementById('sf-custom-addr')?.value || 'Custom Tour Address',
           property_city: document.getElementById('sf-custom-city')?.value || 'Weatherford, TX',
           property_price: document.getElementById('sf-custom-price')?.value || null,
-          property_thumb_url: null,
+          property_thumb_url: cleanImageUrl(document.getElementById('sf-custom-photo')?.value) || null,
+          property_listing_url: cleanHttpUrl(document.getElementById('sf-custom-link')?.value) || null,
           showing_instructions: '',
           is_amberly_listing: false,
           showing_date: fd.get('showing_date'),
@@ -992,6 +1172,9 @@ function bindEvents() {
       }
       const { showing, autoAdvancedStage } = store.addShowing(payload);
       document.getElementById('showing-form-dialog')?.close();
+      if (!showing.property_thumb_url && showing.property_listing_url) {
+        attachShowingPreview(showing.id, showing.property_listing_url);
+      }
       showCrmToast(
         autoAdvancedStage ? `Logged tour at ${showing.property_address}. Moved to Touring.` : `Logged tour at ${showing.property_address}.`,
       );
@@ -1001,16 +1184,22 @@ function bindEvents() {
     if (formId === 'crm-keydate-modal-form' || formKind === 'keydate-modal') {
       e.preventDefault();
       const fd = new FormData(formEl);
-      const kd = store.addKeyDate({
+      const input = {
         client_id: fd.get('client_id'),
         date_type: fd.get('date_type'),
         label: fd.get('label'),
         event_date: fd.get('event_date'),
         reminder_days_before: fd.get('reminder_days_before'),
         recurring_annual: document.getElementById('kf-recurring')?.checked ?? true,
-      });
+      };
+      const editingId = fd.get('kd_id');
+      const kd = editingId ? store.updateKeyDate(editingId, input) : store.addKeyDate(input);
       document.getElementById('keydate-form-dialog')?.close();
-      showCrmToast(`Added ${kd.label}.`);
+      if (kd?.event_date) {
+        uiState.calMonth = String(kd.event_date).slice(0, 7);
+        uiState.calSelected = String(kd.event_date).slice(0, 10);
+      }
+      showCrmToast(editingId ? 'Saved.' : `Added ${kd.label}.`);
       return;
     }
 
@@ -1019,6 +1208,9 @@ function bindEvents() {
       const email = document.getElementById('auth-email')?.value || '';
       const password = document.getElementById('auth-password')?.value || '';
       const errEl = document.getElementById('auth-login-error');
+      const infoEl = document.getElementById('auth-login-info');
+      if (errEl) errEl.textContent = '';
+      if (infoEl) infoEl.textContent = '';
       store
         .signInWithSupabase({ email, password })
         .then(() => {
@@ -1027,6 +1219,40 @@ function bindEvents() {
         })
         .catch((err) => {
           if (errEl) errEl.textContent = err.message;
+        });
+      return;
+    }
+
+    if (formId === 'crm-set-password-form' || formKind === 'set-password') {
+      e.preventDefault();
+      const password = document.getElementById('sp-password')?.value || '';
+      const confirm = document.getElementById('sp-confirm')?.value || '';
+      const errEl = document.getElementById('sp-error');
+      if (password.length < 8) {
+        if (errEl) errEl.textContent = 'Use at least 8 characters.';
+        return;
+      }
+      if (password !== confirm) {
+        if (errEl) errEl.textContent = "The two passwords don't match.";
+        return;
+      }
+      const saveBtn = document.getElementById('btn-save-password');
+      if (saveBtn) saveBtn.disabled = true;
+      store
+        .finishLinkSession({ password })
+        .then(() => {
+          document.getElementById('set-password-dialog')?.close();
+          showCrmToast('Password saved. You are signed in.');
+        })
+        .catch((err) => {
+          if (err.code === 'not_owner') {
+            openSetPasswordModal({ view: 'notowner', email: store.getState().authUser?.email || '' });
+          } else if (err.code === 'link_expired') {
+            openSetPasswordModal({ view: 'expired', error: err.message });
+          } else {
+            if (saveBtn) saveBtn.disabled = false;
+            if (errEl) errEl.textContent = err.message;
+          }
         });
     }
   });
@@ -1124,6 +1350,7 @@ function bootstrapCrm() {
   hydrateIcons();
   store.init();
   bindEvents();
+  handleAuthLink();
 
   try {
     const params = new URLSearchParams(window.location.search);

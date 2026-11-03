@@ -155,3 +155,12 @@ These replace any conflicting text above. Details of each finding and its fix ar
 17. Hero summary counts key dates before saying "all caught up".
 18. Restore queues `_clear_archive` so remote archive columns are cleared (see resolution_r2.md).
 19. Mobile stage tabs re-center on the active stage after a render. Closed stage uses the heart icon.
+
+## Feedback round 2 amendment (2026-11-03)
+
+- **Name and icon:** the app is now **Homeward** (page title, brand header, sign-in, manifest, PWA splash). Internal names and the `crm` schema are unchanged. Icon source: `docs/design/brand/homeward-icon.jpg` (3D cottage). Generated: `crm-icon-192/512.png`, `crm-icon-maskable-512.png` (cottage at 80% in the safe zone on matching greige), `crm-apple-touch-180.png`, `crm-favicon-32.png/.ico`, `crm-brand-mark.png` (sidebar/topbar), `crm-splash.png`. Service worker cache is `homeward-crm-v3`.
+- **Today:** Key dates are a skinny side column under Recent tours (compact block after tours on phones). Each client appears in one section.
+- **Key dates page:** month calendar with icon chips, day agenda, add/edit/remove, yearly repeat.
+- **Palette:** warm greige base (`#E9E4DC`), slightly lighter cards with soft shadows, no pale green tints; teal/terracotta/honey accents kept.
+- **Purchased home** and **thumbnails** (`netlify/functions/listing-preview`), **stage stepper with confirm**, **sign-in / set-password screens** (forgot password, owner-list message, invite and reset links, no sign-up).
+- **Migration file (NOT applied):** `supabase/migrations/20261105000000_amberly_crm_purchased_thumbnails.sql` (apply after the 20261104 one).

@@ -22,6 +22,8 @@ const VIEWPORTS = [
 ];
 
 let server = null;
+let authServer = null;
+let authBaseUrl = '';
 let baseUrl = process.env.CRM_BASE_URL || '';
 let browser = null;
 
@@ -49,6 +51,30 @@ function freePort() {
     });
     srv.on('error', reject);
   });
+}
+
+/** Second dev server with a fake Supabase URL, only used with Playwright mocks (never a real project). */
+async function startAuthServer() {
+  if (authBaseUrl) return authBaseUrl;
+  const port = await freePort();
+  const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  authServer = spawn(process.execPath, [viteBin, '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+    cwd: ROOT,
+    env: { ...process.env, VITE_SUPABASE_URL: 'https://crm-test.supabase.co', VITE_SUPABASE_ANON_KEY: 'test-anon-key' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Auth Vite did not start in 40s')), 40000);
+    authServer.stdout.on('data', (d) => {
+      if (String(d).includes('Local:')) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    authServer.on('exit', (code) => reject(new Error(`Auth Vite exited early (${code})`)));
+  });
+  authBaseUrl = `http://127.0.0.1:${port}`;
+  return authBaseUrl;
 }
 
 async function startServer() {
@@ -83,6 +109,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (server) server.kill();
+  if (authServer) authServer.kill();
 });
 
 /* ---------- helpers ---------- */
@@ -179,7 +206,11 @@ async function layoutChecks(page, label, scope = 'body') {
 async function shot(page, name, vp, opts = {}) {
   await page.evaluate(() =>
     Promise.all(
-      [...document.images].map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))),
+      [...document.images].map((img) => {
+        if (img.complete) return null;
+        img.loading = 'eager'; // lazy images below the fold would never finish otherwise
+        return new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 2500); });
+      }),
     ),
   );
   await page.evaluate(() => document.fonts.ready);
@@ -194,13 +225,31 @@ function cardIds(page, scope) {
 
 for (const vp of VIEWPORTS) {
   describe(`CRM @ ${vp.width}px`, () => {
-    it('Today: each client once, order Overdue > Due today > New leads > Key dates, archived never shown', async () => {
+    it('Today: each client once, order Overdue > Due today > New leads, Key dates in the side column under Recent tours', async () => {
       const { page, context, errors } = await openCrm(vp);
       await shot(page, 'today', vp);
       await shot(page, 'today-full', vp, { fullPage: true });
       const order = await page.$$eval('.crm-today-main section.crm-section', (els) => els.map((e) => e.id));
-      assert.deepEqual(order, ['crm-sec-overdue', 'crm-sec-due', 'crm-sec-new', 'crm-sec-keydates']);
+      assert.deepEqual(order, ['crm-sec-overdue', 'crm-sec-due', 'crm-sec-new']);
 
+      // Key dates: a skinny side column under Recent tours (desktop), a compact block after tours (mobile).
+      const sideOrder = await page.$$eval('.crm-today-side section.crm-section', (els) => els.map((e) => e.id || e.getAttribute('aria-labelledby')));
+      assert.equal(sideOrder.length, 2, `side column sections: ${sideOrder.join(',')}`);
+      assert.equal(sideOrder[1], 'crm-sec-keydates');
+      assert.equal(await page.locator('.crm-today-main #crm-sec-keydates').count(), 0, 'key dates are not in the main column');
+      const tours = await page.locator('.crm-today-side section.crm-section').first().boundingBox();
+      const kdBox = await page.locator('#crm-sec-keydates').boundingBox();
+      assert.ok(kdBox.y > tours.y + tours.height - 2, 'key dates sit below Recent tours');
+      assert.ok(await page.locator('#crm-sec-keydates .crm-kd-row').count() >= 1, 'key date rows render');
+      const mainBox = await page.locator('.crm-today-main').boundingBox();
+      if (vp.mobile) {
+        assert.ok(kdBox.y > mainBox.y + mainBox.height - 2, 'on mobile the block comes after the main sections');
+        assert.ok(kdBox.width > 300, 'mobile block is full width');
+      } else {
+        assert.ok(kdBox.x > mainBox.x + mainBox.width - 2, 'desktop: side column sits right of main');
+        assert.ok(kdBox.width <= 380, `skinny column, got ${Math.round(kdBox.width)}px`);
+      }
+      
       const ids = await cardIds(page, '.crm-today-main');
       assert.ok(ids.length >= 5, 'expected several Today cards');
       assert.equal(new Set(ids).size, ids.length, `a client appears twice on Today: ${ids.join(',')}`);
@@ -212,6 +261,8 @@ for (const vp of VIEWPORTS) {
       // Precedence: Sarah is overdue AND has a birthday soon. She sits in Overdue with a key date chip.
       assert.equal(await page.locator('#crm-sec-overdue [data-client-card-id="demo-client-sarah-jenkins"]').count(), 1);
       assert.equal(await page.locator('#crm-sec-keydates [data-client-card-id="demo-client-sarah-jenkins"]').count(), 0);
+      const allToday = await cardIds(page, '.crm-today-main, .crm-today-side');
+      assert.equal(new Set(allToday).size, allToday.length, 'no client in two Today sections');
       assert.match(await page.locator('#crm-sec-overdue [data-client-card-id="demo-client-sarah-jenkins"] .crm-keychip').first().textContent(), /birthday/i);
       // A never-contacted lead sits in New leads, not Due today.
       assert.equal(await page.locator('#crm-sec-new [data-client-card-id="demo-client-tanner-rawlins"]').count(), 1);
@@ -267,7 +318,7 @@ for (const vp of VIEWPORTS) {
       for (const channel of ['call', 'text', 'email']) {
         const before = (await readState(page)).contact_logs.filter((l) => l.client_id === id && l.channel === channel).length;
         if (!(await page.locator('#crm-contact-dialog[open]').count())) {
-          await page.locator(`.crm-today-main [data-client-card-id="${id}"] [data-open-contact]`).first().click();
+          await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
           await page.waitForSelector('#crm-contact-dialog[open]');
         }
         const t0 = Date.now();
@@ -730,6 +781,10 @@ for (const vp of VIEWPORTS) {
       const kd = (await readState(page)).key_dates.filter((k) => k.client_id === id && k.date_type === 'closing_anniversary');
       assert.equal(kd.length, 1, 'anniversary created');
       assert.equal(await page.locator('#crm-confetti-canvas').count(), 1, 'confetti canvas created');
+      // Closing asks for the purchased home; skipping keeps everything else the same.
+      await page.waitForSelector('#purchased-dialog[open]');
+      await page.locator('#purchased-dialog [data-close-dialog="purchased-dialog"]').last().click();
+      await page.waitForFunction(() => !document.querySelector('#purchased-dialog[open]'));
 
       // Add a key date from the profile.
       await openProfile(page, id, 'keydates');
@@ -785,6 +840,505 @@ for (const vp of VIEWPORTS) {
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
       assert.match(download.suggestedFilename(), /^amberly-crm-backup-\d{4}-\d{2}-\d{2}\.json$/);
       await context.close();
+    });
+
+    /* ---------- feedback round: calendar, stepper, purchased home, thumbnails ---------- */
+
+    it('Key dates calendar: month nav, chips on days, chip opens the client, agenda, add/edit/remove, yearly repeat', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await goTab(page, 'keydates');
+      await page.waitForSelector('.crm-cal-grid');
+      const monthName = (d) => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const now = new Date();
+      const title = () => page.textContent('#crm-cal-title');
+      assert.equal(await title(), monthName(now));
+      assert.equal(await page.locator('.crm-cal-weekdays span').count(), 7);
+
+      // prev / next / today
+      await page.click('[data-cal-nav="next"]');
+      assert.equal(await title(), monthName(new Date(now.getFullYear(), now.getMonth() + 1, 1)));
+      await page.click('[data-cal-nav="prev"]');
+      await page.click('[data-cal-nav="prev"]');
+      assert.equal(await title(), monthName(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      await page.click('[data-cal-nav="today"]');
+      assert.equal(await title(), monthName(now));
+      assert.equal(await page.locator('.crm-cal-cell.is-today').count(), 1);
+
+      // Cells are big enough to tap, on every screen size.
+      const cellBox = await page.locator('.crm-cal-cell.is-today .crm-cal-day').boundingBox();
+      assert.ok(Math.min(cellBox.width, cellBox.height) >= 43.5, `day cell ${Math.round(cellBox.width)}x${Math.round(cellBox.height)}`);
+
+      // Add a yearly date on a day of this month from the calendar.
+      const dayStr = await page.getAttribute('.crm-cal-cell.is-today', 'data-cal-day');
+      await page.locator('.crm-cal [data-open-new-keydate]').first().click();
+      await page.waitForSelector('#keydate-form-dialog[open]');
+      assert.equal(await page.inputValue('#kf-date'), dayStr, 'form starts on the selected day');
+      await page.selectOption('#kf-client-id', 'demo-client-mason-sterling');
+      await page.fill('#kf-label', 'Pool party');
+      await page.locator('#keydate-form-dialog button[type="submit"]').click();
+      await page.waitForFunction(() => !document.querySelector('#keydate-form-dialog[open]'));
+      const cell = page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"]`);
+      assert.equal(await cell.locator('.crm-cal-chip').count(), 1, 'chip on the day');
+      await shot(page, 'keydates', vp);
+      await layoutChecks(page, 'calendar', '#crm-view-root');
+
+      // Agenda for the selected day lists it with Contact / Edit / Remove.
+      const row = page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party' });
+      assert.equal(await row.count(), 1);
+      assert.equal(await row.locator('[data-open-contact]').count(), 1);
+
+      // Edit it.
+      await row.locator('[data-edit-keydate]').click();
+      await page.waitForSelector('#keydate-form-dialog[open]');
+      assert.equal(await page.inputValue('#kf-label'), 'Pool party');
+      await page.fill('#kf-label', 'Pool party 2');
+      await page.locator('#keydate-form-dialog button[type="submit"]').click();
+      await page.waitForFunction(() => !document.querySelector('#keydate-form-dialog[open]'));
+      assert.equal(await page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party 2' }).count(), 1);
+      assert.equal((await readState(page)).key_dates.filter((k) => k.label.startsWith('Pool party')).length, 1, 'edit does not duplicate');
+
+      // It repeats every year: same day, 12 months on.
+      for (let i = 0; i < 12; i += 1) await page.click('[data-cal-nav="next"]');
+      const nextYear = `${Number(dayStr.slice(0, 4)) + 1}${dayStr.slice(4)}`;
+      assert.equal(await page.locator(`.crm-cal-cell[data-cal-day="${nextYear}"] .crm-cal-chip`).count(), 1, 'recurring date shows next year');
+      await page.click('[data-cal-nav="today"]');
+
+      // Open the client: chip (desktop) or day + agenda name (phone).
+      if (vp.mobile) {
+        await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click();
+        await page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party 2' }).locator('[data-open-profile]').click();
+      } else {
+        await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-chip`).click();
+      }
+      await page.waitForSelector('#client-profile-dialog[open]');
+      assert.match(await page.textContent('#profile-dialog-title'), /Mason & Chloe Sterling/);
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+
+      // Selecting another day swaps the agenda.
+      const other = await page.locator('.crm-cal-cell.has-events:not(.is-selected) .crm-cal-day').count();
+      if (other) {
+        await page.locator('.crm-cal-cell.has-events:not(.is-selected) .crm-cal-day').first().click();
+        assert.equal(await page.locator('#crm-cal-agenda .crm-agenda-row').count() >= 1, true);
+      }
+
+      // Remove it.
+      await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-day`).click();
+      await page.locator('#crm-cal-agenda .crm-agenda-row', { hasText: 'Pool party 2' }).locator('[data-delete-keydate]').click();
+      await page.waitForFunction(() => !/Pool party 2/.test(document.getElementById('crm-view-root').textContent));
+      assert.equal(await page.locator(`.crm-cal-cell[data-cal-day="${dayStr}"] .crm-cal-chip`).count(), 0);
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Stage stepper: current stage pill, directional buttons, confirm and cancel, ends hidden, Closed asks for the home', async () => {
+      const { page, context } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const id = 'demo-client-mason-sterling';
+      const card = () => page.locator(`[data-client-card-id="${id}"]`).first();
+      const stage = async () => (await clientById(page, id)).stage;
+      const start = await stage();
+      const keys = ['lead', 'touring', 'offer', 'under_contract', 'closed'];
+      const labels = { lead: 'Lead', touring: 'Touring', offer: 'Offer', under_contract: 'Under contract', closed: 'Closed' };
+      const idx = keys.indexOf(start);
+      assert.ok(idx > 0 && idx < keys.length - 1, `fixture needs a middle stage, got ${start}`);
+      const nextKey = keys[idx + 1];
+      const prevKey = keys[idx - 1];
+
+      // Readable layout: caption + current pill in the middle, named direction buttons on the sides.
+      const stepper = card().locator('.crm-stepper');
+      assert.equal(await stepper.locator('.crm-step-caption').textContent(), 'Stage');
+      assert.equal(await stepper.locator('select').evaluate((el) => el.options[el.selectedIndex].textContent), labels[start]);
+      const nextBtn = stepper.locator(`[data-target-stage="${nextKey}"]`);
+      const prevBtn = stepper.locator(`[data-target-stage="${prevKey}"]`);
+      assert.equal(await nextBtn.getAttribute('aria-label'), `Move to ${labels[nextKey]}`);
+      assert.equal(await nextBtn.getAttribute('title'), `Move to ${labels[nextKey]}`);
+      assert.match(await nextBtn.textContent(), new RegExp(`^${nextKey === 'under_contract' ? 'Contract' : labels[nextKey]}\\s*\\u203A$`));
+      assert.match(await prevBtn.textContent(), new RegExp(`^\\u2039\\s*${labels[prevKey]}$`));
+      assert.deepEqual(await tapTargetProblems(page, `[data-client-card-id="${id}"] .crm-stepper`), []);
+      await shot(page, 'stepper', vp);
+
+      // Cancel keeps the stage.
+      await nextBtn.click();
+      await page.waitForSelector('#crm-confirm-dialog[open]');
+      assert.equal((await page.textContent('#crm-confirm-dialog-title')).trim(), `Move Mason & Chloe Sterling to ${labels[nextKey]}?`);
+      await page.locator('#crm-confirm-dialog [data-close-dialog="crm-confirm-dialog"]').last().click();
+      await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
+      assert.equal(await stage(), start, 'cancel does not move');
+
+      // Move goes one step.
+      await nextBtn.click();
+      await page.waitForSelector('#crm-confirm-dialog[open]');
+      await page.click('#btn-confirm-dialog-accept');
+      await page.waitForFunction(([k, cid, to]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).stage === to, [STORE_KEY, id, nextKey]);
+      await closeToast(page);
+
+      // Walk to the end: the right button disappears at Closed, and arriving there asks for the home.
+      let current = nextKey;
+      while (current !== 'closed') {
+        const to = keys[keys.indexOf(current) + 1];
+        await card().locator(`.crm-stepper [data-target-stage="${to}"]`).click();
+        await page.click('#btn-confirm-dialog-accept');
+        await page.waitForFunction(([k, cid, st]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).stage === st, [STORE_KEY, id, to]);
+        current = to;
+        if (to === 'closed') await page.waitForSelector('#purchased-dialog[open]');
+        else await closeToast(page);
+      }
+      await page.locator('#purchased-dialog [data-close-dialog="purchased-dialog"]').last().click();
+      assert.equal(await card().locator('.crm-stepper [data-target-stage]').count(), 1, 'only the back button at Closed');
+      assert.equal(await card().locator('.crm-stepper .is-next').count(), 0);
+      await context.close();
+    });
+
+    it('Purchased home: asked on Closed, pick or type, link, shows on profile and Closed card, edit, remove, skip', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await page.route('**/.netlify/functions/listing-preview*', (route) =>
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify({ image: 'https://thumbs.test/bought.svg' }) }),
+      );
+      await page.route('https://thumbs.test/**', (route) =>
+        route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#0f5e5c"/></svg>' }),
+      );
+      await goTab(page, 'clients');
+      const id = 'demo-client-mason-sterling';
+      await page.selectOption(`[data-stage-select-client="${id}"]`, 'closed');
+      await page.waitForSelector('#purchased-dialog[open]');
+      await shot(page, 'purchased-prompt', vp);
+      await layoutChecks(page, 'purchased dialog', '#purchased-dialog');
+      assert.ok((await page.inputValue('#pf-date')).length === 10, 'closing date defaults to today');
+
+      // Required address.
+      await page.click('#btn-save-purchased');
+      assert.equal(await page.locator('#purchased-dialog[open]').count(), 1);
+
+      await page.fill('#pf-address', '77 Prairie View Dr, Aledo, TX');
+      await page.fill('#pf-price', '412000');
+      await page.fill('#pf-link', 'https://example.com/homes/77-prairie');
+      await page.click('#btn-save-purchased');
+      await page.waitForFunction(() => !document.querySelector('#purchased-dialog[open]'));
+      let client = await clientById(page, id);
+      assert.equal(client.purchased_address, '77 Prairie View Dr, Aledo, TX');
+      assert.equal(client.purchased_price, 412000);
+      assert.equal(client.purchased_listing_url, 'https://example.com/homes/77-prairie');
+      await page.waitForFunction(([k, cid]) => JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).purchased_thumbnail_url, [STORE_KEY, id]);
+      assert.equal((await clientById(page, id)).purchased_thumbnail_url, 'https://thumbs.test/bought.svg');
+
+      // Closed pipeline card shows it, linked.
+      await goTab(page, 'pipeline');
+      if (vp.mobile) await page.locator('.crm-stage-tab[data-mobile-stage-tab="closed"]').click();
+      const kcard = page.locator(`.crm-kcard[data-client-card-id="${id}"]`);
+      const kLink = kcard.locator('a[data-purchased-link]');
+      assert.equal(await kLink.textContent(), '77 Prairie View Dr, Aledo, TX');
+      assert.equal(await kLink.getAttribute('href'), 'https://example.com/homes/77-prairie');
+
+      // Profile header and overview.
+      await openProfile(page, id);
+      assert.match(await page.textContent('#client-profile-dialog .crm-bought-line'), /Bought 77 Prairie View Dr/);
+      assert.equal(await page.locator('#purchased-panel img.crm-thumb:not(.is-placeholder)').count(), 1, 'thumbnail on the panel');
+      assert.match(await page.textContent('#purchased-panel'), /\$412,000/);
+      await shot(page, 'profile-purchased', vp);
+      await layoutChecks(page, 'profile purchased', '#client-profile-dialog');
+
+      // Edit: pick one of her listings instead.
+      await page.click('#purchased-panel [data-open-purchased]');
+      await page.waitForSelector('#purchased-dialog[open]');
+      const listingVal = await page.$eval('#pf-pick optgroup[label="Amberly listings"] option', (o) => o.value);
+      await page.selectOption('#pf-pick', listingVal);
+      const picked = await page.inputValue('#pf-address');
+      assert.ok(picked.length > 5);
+      assert.equal(await page.inputValue('#pf-link'), '', 'her listings link to her site, not a pasted URL');
+      assert.ok((await page.inputValue('#pf-photo')).startsWith('https://'), 'her listing photo is used directly');
+      await page.click('#btn-save-purchased');
+      await page.waitForFunction(() => !document.querySelector('#purchased-dialog[open]'));
+      client = await clientById(page, id);
+      assert.ok(client.purchased_listing_slug, 'listing slug saved');
+      assert.match(await page.getAttribute('#client-profile-dialog .crm-bought-line a', 'href'), /^\/listings\/[^/]+\/$/);
+
+      // Remove it.
+      await page.click('#purchased-panel [data-open-purchased]');
+      await page.click('#purchased-dialog [data-remove-purchased]');
+      await page.click('#btn-confirm-dialog-accept');
+      await page.waitForFunction(([k, cid]) => !JSON.parse(localStorage.getItem(k)).clients.find((c) => c.id === cid).purchased_address, [STORE_KEY, id]);
+      assert.equal(await page.locator('#client-profile-dialog .crm-bought-line').count(), 0);
+      assert.equal(await page.locator('#client-profile-dialog [data-open-purchased]').count(), 1, 'Add home button on a Closed client');
+
+      // Persists after reload (set once more first).
+      await page.click('#client-profile-dialog [data-open-purchased]');
+      await page.fill('#pf-address', '5 Keep Rd, Weatherford, TX');
+      await page.click('#btn-save-purchased');
+      await page.waitForFunction(() => !document.querySelector('#purchased-dialog[open]'));
+      await page.reload();
+      await page.waitForSelector('#crm-view-root > *');
+      assert.equal((await clientById(page, id)).purchased_address, '5 Keep Rd, Weatherford, TX');
+      assert.deepEqual(errors.filter((e) => !/thumbs\.test|ERR_/i.test(e)), []);
+      await context.close();
+    });
+
+    it('Thumbnails: link preview, failure placeholder, manual photo, her listing photo, tours', async () => {
+      const { page, context } = await openCrm(vp);
+      const calls = [];
+      await page.route('**/.netlify/functions/listing-preview*', (route) => {
+        const target = new URL(route.request().url()).searchParams.get('url');
+        calls.push(target);
+        if (/broken/.test(target)) return route.fulfill({ status: 502, contentType: 'application/json', body: '{"image":null}' });
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ image: 'https://thumbs.test/found.svg' }) });
+      });
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#b04a28"/></svg>';
+      await page.route('https://thumbs.test/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }));
+      await page.route('https://i16.moxi.onl/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }));
+      await goTab(page, 'clients');
+      const id = 'demo-client-garrett-boone';
+      await openProfile(page, id, 'liked');
+      const addLiked = async (fields) => {
+        const before = await page.locator('#client-profile-dialog .crm-liked').count();
+        await page.click('#client-profile-dialog [data-open-liked]');
+        await page.waitForSelector('#liked-form-dialog[open]');
+        for (const [sel, val] of Object.entries(fields)) await page.fill(sel, val);
+        await page.click('#btn-save-liked');
+        await page.waitForFunction((n) => document.querySelectorAll('#client-profile-dialog .crm-liked').length === n, before + 1);
+      };
+      const likedState = async (needle) => (await readState(page)).liked_houses.find((h) => h.address.includes(needle));
+
+      // 1. Outside link: preview fetched and saved.
+      await addLiked({ '#lf-address': '9 Found St, Aledo, TX', '#lf-link': 'https://outside.example.com/home/9' });
+      await page.waitForFunction(([k]) => JSON.parse(localStorage.getItem(k)).liked_houses.some((h) => h.address.includes('9 Found St') && h.thumbnail_url), [STORE_KEY]);
+      assert.equal((await likedState('9 Found St')).thumbnail_url, 'https://thumbs.test/found.svg');
+      assert.ok(calls.some((u) => u.includes('outside.example.com/home/9')));
+      const found = page.locator('#client-profile-dialog .crm-liked', { hasText: '9 Found St' });
+      await page.waitForFunction(() => document.querySelector('#client-profile-dialog .crm-liked img.crm-thumb:not(.is-placeholder)'));
+      assert.equal(await found.locator('img.crm-thumb:not(.is-placeholder)').count(), 1);
+
+      // 2. Preview fails: cozy placeholder, nothing saved, no error shown.
+      await addLiked({ '#lf-address': '3 Broken Ave, Aledo, TX', '#lf-link': 'https://broken.example.com/x' });
+      await page.waitForTimeout(400);
+      assert.equal((await likedState('3 Broken')).thumbnail_url, null);
+      const broken = page.locator('#client-profile-dialog .crm-liked', { hasText: '3 Broken' });
+      assert.equal(await broken.locator('img.crm-thumb.is-placeholder').count(), 1);
+      assert.match(await broken.locator('img.crm-thumb').getAttribute('src'), /crm-house-placeholder\.svg$/);
+
+      // 3. Manual photo link.
+      await addLiked({ '#lf-address': '4 Manual Ct, Aledo, TX', '#lf-photo': 'https://thumbs.test/manual.svg' });
+      assert.equal((await likedState('4 Manual')).thumbnail_url, 'https://thumbs.test/manual.svg');
+      await page.waitForFunction(() => [...document.querySelectorAll('#client-profile-dialog .crm-liked')].some((el) => el.textContent.includes('4 Manual') && el.querySelector('img.crm-thumb:not(.is-placeholder)')));
+      // Changing a link later clears the old photo so the new link is previewed.
+      await page.locator('#client-profile-dialog .crm-liked', { hasText: '4 Manual' }).locator('[data-edit-liked]').click();
+      await page.waitForSelector('#liked-form-dialog[open]');
+      assert.equal(await page.inputValue('#lf-photo'), 'https://thumbs.test/manual.svg');
+      await page.fill('#lf-link', 'https://outside.example.com/home/4');
+      await page.locator('#lf-link').dispatchEvent('change');
+      assert.equal(await page.inputValue('#lf-photo'), '');
+      await page.click('#liked-form-dialog [data-close-dialog="liked-form-dialog"]');
+
+      // 4. Her own listing: her site's photo is used directly (no function call).
+      const callsBefore = calls.length;
+      await page.click('#client-profile-dialog [data-open-liked]');
+      await page.waitForSelector('#liked-form-dialog[open]');
+      await page.selectOption('#lf-listing', await page.$eval('#lf-listing option:nth-child(2)', (o) => o.value));
+      await page.click('#btn-save-liked');
+      await page.waitForFunction(() => [...document.querySelectorAll('#client-profile-dialog .crm-liked')].some((el) => el.querySelector('img.crm-thumb[src*="moxi.onl"]')));
+      assert.equal(calls.length, callsBefore, 'no preview request for her own listing');
+
+      // 5. Bad link text never reaches the function.
+      assert.ok(!calls.some((u) => /javascript:/i.test(u)));
+
+      // 6. Tours: her listing shows her photo; an outside tour link gets a preview; no link shows the placeholder.
+      await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
+      await goTab(page, 'showings');
+      const logTour = async (fill) => {
+        await page.locator('[data-open-new-showing]:visible').first().click();
+        await page.waitForSelector('#showing-form-dialog[open]');
+        await page.selectOption('#sf-client-id', id);
+        await fill();
+        await page.locator('#showing-form-dialog button[type="submit"]').click();
+        await page.waitForFunction(() => !document.querySelector('#showing-form-dialog[open]'));
+      };
+      await logTour(async () => {
+        await page.selectOption('#sf-listing-source', 'custom');
+        await page.fill('#sf-custom-addr', '21 Outside Rd');
+        await page.fill('#sf-custom-link', 'https://outside.example.com/tour/21');
+      });
+      await page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).showings.some((x) => x.property_address === '21 Outside Rd' && x.property_thumb_url), STORE_KEY);
+      const tour = (await readState(page)).showings.find((x) => x.property_address === '21 Outside Rd');
+      assert.equal(tour.property_listing_url, 'https://outside.example.com/tour/21');
+      assert.equal(tour.property_thumb_url, 'https://thumbs.test/found.svg');
+      await logTour(async () => {
+        await page.selectOption('#sf-listing-source', 'custom');
+        await page.fill('#sf-custom-addr', '22 Plain Rd');
+      });
+      const plain = page.locator('.crm-showing', { hasText: '22 Plain Rd' });
+      assert.equal(await plain.locator('img.crm-showing-thumb.is-placeholder').count(), 1);
+      await logTour(async () => {
+        await page.selectOption('#sf-listing-source', await page.$eval('#sf-listing-source option:nth-child(2)', (o) => o.value));
+      });
+      assert.ok((await readState(page)).showings.some((x) => x.is_amberly_listing && /moxi\.onl/.test(x.property_thumb_url || '')), "her listing tour keeps her site's photo");
+      await shot(page, 'showings-thumbs', vp);
+      await layoutChecks(page, 'showings thumbs', '#crm-view-root');
+      await context.close();
+    });
+
+    it('Branding: Homeward name, cottage icon, manifest and service worker cache', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      assert.match(await page.title(), /^Homeward/);
+      const brand = await page.$$eval('.crm-brand-title', (els) => els.map((e) => e.textContent.trim()));
+      assert.ok(brand.length >= 2 && brand.every((b) => b === 'Homeward'), `brand titles: ${brand}`);
+      const mark = page.locator('.crm-brand-mark').first();
+      assert.equal(await mark.getAttribute('src'), '/crm-brand-mark.png');
+      assert.ok(await mark.evaluate((img) => img.complete && img.naturalWidth > 0), 'cottage mark loads');
+      const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'crm-manifest.webmanifest'), 'utf8'));
+      assert.equal(manifest.name, 'Homeward');
+      assert.equal(manifest.short_name, 'Homeward');
+      for (const icon of manifest.icons) assert.ok(fs.existsSync(path.join(ROOT, 'public', icon.src)), `icon ${icon.src} exists`);
+      assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512'));
+      const sw = fs.readFileSync(path.join(ROOT, 'public', 'crm-sw.js'), 'utf8');
+      assert.match(sw, /homeward-crm-v3/);
+      assert.ok(!(await page.locator('body').innerText()).includes('Amberly CRM'), 'old name not shown');
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
+    it('Sign-in screen: short copy, forgot password, owner-list message, local mode still works (screenshots saved)', async () => {
+      // 1. Local mode (no Supabase): the screen renders, nothing breaks, demo mode stays on.
+      const { page, context, errors } = await openCrm(vp);
+      await page.locator('#btn-open-auth-gate').click();
+      await page.waitForSelector('#auth-gate-dialog[open]');
+      const text = await page.locator('#crm-supabase-login-form').innerText();
+      assert.match(text, /Sign in/);
+      assert.match(text, /Forgot password\?/);
+      assert.ok(!/sign.?up|create account|magic/i.test(text), 'no public sign-up or extra options');
+      await shot(page, 'signin', vp);
+      await layoutChecks(page, 'sign-in', '#auth-gate-dialog');
+      await page.fill('#auth-email', 'amberly@example.com');
+      await page.fill('#auth-password', 'whatever1');
+      await page.locator('#crm-supabase-login-form button[type="submit"]').click();
+      await page.waitForFunction(() => /isn.t set up/i.test(document.getElementById('auth-login-error').textContent));
+      await page.click('#btn-auth-forgot');
+      await page.waitForFunction(() => /isn.t set up/i.test(document.getElementById('auth-login-error').textContent));
+      await page.locator('#crm-supabase-login-form [data-close-dialog="auth-gate-dialog"]').click();
+      assert.equal(await page.locator('#auth-gate-dialog[open]').count(), 0);
+      assert.ok((await readState(page)).clients.length > 3, 'demo data intact');
+      assert.deepEqual(errors, []);
+      await context.close();
+
+      // 2. With a (mocked) Supabase: wrong password, not on the owner list, forgot password, owner sign-in.
+      const url = await startAuthServer();
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+      const p = await ctx.newPage();
+      const seen = { recover: [], tokens: 0, owners: 0 };
+      let ownerRows = [];
+      await ctx.route(/crm-test\.supabase\.co/, async (route) => {
+        const u = new URL(route.request().url());
+        const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+        if (route.request().method() === 'OPTIONS') return json(200, {});
+        if (u.pathname.endsWith('/auth/v1/token')) {
+          seen.tokens += 1;
+          const body = route.request().postDataJSON();
+          if (body.password === 'wrong') return json(400, { error: 'invalid_grant', error_description: 'Invalid login credentials' });
+          return json(200, { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: { id: body.email.startsWith('owner') ? 'u-owner' : 'u-other', email: body.email, role: 'authenticated' } });
+        }
+        if (u.pathname.endsWith('/auth/v1/recover')) {
+          seen.recover.push({ email: route.request().postDataJSON().email, redirect: u.searchParams.get('redirect_to') });
+          return json(200, {});
+        }
+        if (u.pathname.endsWith('/rest/v1/owners')) {
+          seen.owners += 1;
+          return json(200, ownerRows);
+        }
+        return json(200, []);
+      });
+      await p.addInitScript(() => { window.__CRM_SUPPRESS_PROTOCOL_NAV__ = true; });
+      await p.goto(`${url}/crm?login=1`);
+      await p.waitForSelector('#auth-gate-dialog[open]');
+      const submit = async (email, password) => {
+        await p.fill('#auth-email', email);
+        await p.fill('#auth-password', password);
+        await p.locator('#crm-supabase-login-form button[type="submit"]').click();
+      };
+      await submit('owner@example.com', 'wrong');
+      await p.waitForFunction(() => /wrong email or password/i.test(document.getElementById('auth-login-error').textContent));
+
+      await submit('guest@example.com', 'right-pass');
+      await p.waitForFunction(() => /isn.t on the owner list/i.test(document.getElementById('auth-login-error').textContent));
+      assert.equal(await p.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '', 'no session kept for a non-owner');
+      await shot(p, 'signin-notowner', vp);
+
+      await p.fill('#auth-email', 'owner@example.com');
+      await p.click('#btn-auth-forgot');
+      await p.waitForFunction(() => /reset link is on its way/i.test(document.getElementById('auth-login-info').textContent));
+      assert.equal(seen.recover.length, 1);
+      assert.equal(seen.recover[0].email, 'owner@example.com');
+      assert.equal(seen.recover[0].redirect, `${url}/crm`);
+
+      ownerRows = [{ user_id: 'u-owner' }];
+      await submit('owner@example.com', 'right-pass');
+      await p.waitForFunction(() => !document.querySelector('#auth-gate-dialog[open]'));
+      await p.waitForFunction(() => /Signed in/.test(document.getElementById('crm-toast').textContent));
+      await ctx.close();
+    });
+
+    it('Invite / reset link: set-password screen, validation, owner sign-in, not-on-the-list, expired link (screenshots saved)', async () => {
+      const url = await startAuthServer();
+      const open = async ({ owner, hash }) => {
+        const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+        const calls = { put: [] };
+        await ctx.route(/crm-test\.supabase\.co/, async (route) => {
+          const u = new URL(route.request().url());
+          const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+          if (route.request().method() === 'OPTIONS') return json(200, {});
+          if (u.pathname.endsWith('/auth/v1/user')) {
+            if (route.request().method() === 'PUT') { calls.put.push(route.request().postDataJSON()); return json(200, {}); }
+            return json(200, { id: owner ? 'u-owner' : 'u-other', email: owner ? 'owner@example.com' : 'guest@example.com', role: 'authenticated' });
+          }
+          if (u.pathname.endsWith('/rest/v1/owners')) return json(200, owner ? [{ user_id: 'u-owner' }] : []);
+          return json(200, []);
+        });
+        const page = await ctx.newPage();
+        await page.addInitScript(() => { window.__CRM_SUPPRESS_PROTOCOL_NAV__ = true; });
+        await page.goto(`${url}/crm${hash}`);
+        return { ctx, page, calls };
+      };
+
+      // Invite for an owner.
+      let { ctx, page, calls } = await open({ owner: true, hash: '#access_token=tok&refresh_token=ref&expires_in=3600&type=invite' });
+      await page.waitForSelector('#set-password-dialog[open]');
+      assert.equal(await page.evaluate(() => window.location.hash), '', 'token removed from the address bar');
+      assert.match(await page.textContent('#set-password-dialog-title'), /Welcome/);
+      assert.match(await page.textContent('#set-password-dialog'), /owner@example\.com/);
+      await shot(page, 'set-password', vp);
+      await layoutChecks(page, 'set password', '#set-password-dialog');
+      await page.fill('#sp-password', 'short');
+      await page.fill('#sp-confirm', 'short');
+      await page.click('#btn-save-password');
+      assert.match(await page.textContent('#sp-error'), /8 characters/);
+      await page.fill('#sp-password', 'long-enough-1');
+      await page.fill('#sp-confirm', 'different-1');
+      await page.click('#btn-save-password');
+      assert.match(await page.textContent('#sp-error'), /don.t match/);
+      assert.equal(calls.put.length, 0, 'nothing saved while invalid');
+      await page.fill('#sp-confirm', 'long-enough-1');
+      await page.click('#btn-save-password');
+      await page.waitForFunction(() => !document.querySelector('#set-password-dialog[open]'));
+      assert.deepEqual(calls.put, [{ password: 'long-enough-1' }]);
+      await page.waitForFunction(() => /signed in/i.test(document.getElementById('crm-toast').textContent));
+      await ctx.close();
+
+      // Reset link for someone who is not on the owner list.
+      ({ ctx, page, calls } = await open({ owner: false, hash: '#access_token=tok&refresh_token=ref&expires_in=3600&type=recovery' }));
+      await page.waitForSelector('#set-password-dialog[open]');
+      assert.match(await page.textContent('#set-password-dialog-title'), /Reset password/);
+      await page.fill('#sp-password', 'long-enough-1');
+      await page.fill('#sp-confirm', 'long-enough-1');
+      await page.click('#btn-save-password');
+      await page.waitForFunction(() => /isn.t on the owner list/i.test(document.getElementById('set-password-dialog').textContent));
+      assert.equal(calls.put.length, 0, 'password is never changed for non-owners');
+      assert.equal(await page.evaluate(() => localStorage.getItem('amberly_crm_supabase_session_v1') || ''), '');
+      await shot(page, 'signin-notowner-link', vp);
+      await ctx.close();
+
+      // Expired link.
+      ({ ctx, page } = await open({ owner: true, hash: '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired' }));
+      await page.waitForSelector('#set-password-dialog[open]');
+      assert.match(await page.textContent('#set-password-dialog'), /link has expired/i);
+      await page.click('[data-open-signin]');
+      await page.waitForSelector('#auth-gate-dialog[open]');
+      await ctx.close();
     });
   });
 }

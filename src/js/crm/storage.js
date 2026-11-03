@@ -60,7 +60,7 @@ function computeLatestOutboundContactIso(clientId, contactLogs) {
  * @returns {object}
  */
 function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
-  const { email_norm, phone_norm, _clear_archive, ...rest } = clientRecord;
+  const { email_norm, phone_norm, _clear_archive, _clear_purchased, ...rest } = clientRecord;
   // The archive columns come from the newer migration. Omit them while empty so clients
   // that were never archived still save against a database that has not had it applied.
   // A restore sends explicit nulls (`_clear_archive`) so the stale archive values are cleared.
@@ -69,11 +69,28 @@ function sanitizeClientForDb(clientRecord, fallbackOwnerId = null) {
       if (rest[key] === null || rest[key] === undefined) delete rest[key];
     }
   }
+  // Purchased-home columns come from the same migration. Same rule: omit while empty,
+  // send explicit nulls only when the home was just removed (`_clear_purchased`).
+  if (!_clear_purchased) {
+    for (const key of PURCHASED_KEYS) {
+      if (rest[key] === null || rest[key] === undefined) delete rest[key];
+    }
+  }
   return {
     ...rest,
     owner_id: rest.owner_id || fallbackOwnerId,
   };
 }
+
+const PURCHASED_KEYS = [
+  'purchased_address',
+  'purchased_city',
+  'purchased_listing_slug',
+  'purchased_listing_url',
+  'purchased_price',
+  'purchased_closing_date',
+  'purchased_thumbnail_url',
+];
 
 /**
  * Merge a remote table array with local records so unsynced local changes are never overwritten.
@@ -272,8 +289,9 @@ export function createCrmStore() {
     );
     // Keep a pending "clear archive columns" marker when a later edit replaces the queued op.
     const prior = state.dirtyOps.find((item) => item.table === table && item.recordId === recordId);
-    if (prior?.payload?._clear_archive && payload && op === 'upsert' && !payload._clear_archive) {
-      payload = { ...payload, _clear_archive: true };
+    if (payload && op === 'upsert') {
+      if (prior?.payload?._clear_archive && !payload._clear_archive) payload = { ...payload, _clear_archive: true };
+      if (prior?.payload?._clear_purchased && !payload._clear_purchased) payload = { ...payload, _clear_purchased: true };
     }
     state.dirtyOps = [
       ...filtered,
@@ -527,6 +545,8 @@ export function createCrmStore() {
         table === 'clients'
           ? sanitizeClientForDb(payload, ownerId)
           : { ...payload, owner_id: payload.owner_id || ownerId };
+      // Optional newer column: leave it out while empty so an unmigrated database still saves tours.
+      if (table === 'showings' && !bodyObj.property_listing_url) delete bodyObj.property_listing_url;
       await crmRestFetch(table, {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -731,14 +751,73 @@ export function createCrmStore() {
     return state;
   }
 
-  async function signInWithSupabase({ email, password, magicLink = false }) {
-    if (!supabaseUrl || !supabaseAnonKey) {
-      throw new Error(
-        'VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not set in .env. Using interactive Demo Mode.',
+  const NOT_OWNER_MESSAGE = "This email isn't on the owner list.";
+
+  function authError(message, code) {
+    const err = new Error(message);
+    err.code = code;
+    return err;
+  }
+
+  /** true / false from crm.owners (RLS lets an owner read only their own row); null when unknown. */
+  async function lookupOwner(accessToken, userId) {
+    try {
+      const res = await fetch(
+        `${supabaseUrl}/rest/v1/owners?select=user_id&user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true`,
+        {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${accessToken}`,
+            'Accept-Profile': CRM_SUPABASE_SCHEMA,
+          },
+        },
       );
+      if (res.status === 401 || res.status === 403) return false;
+      if (!res.ok) return null;
+      const rows = await res.json();
+      return Array.isArray(rows) && rows.length > 0;
+    } catch {
+      return null;
     }
+  }
+
+  /** Turn a Supabase session into the signed-in state, but only for people on the owner list. */
+  async function establishSession(session, fallbackEmail = '') {
+    const user = session.user || {};
+    if (user.id) {
+      const isOwner = await lookupOwner(session.access_token, user.id);
+      if (isOwner === false) throw authError(NOT_OWNER_MESSAGE, 'not_owner');
+    }
+    const expiresAtMs = session.expires_at
+      ? Number(session.expires_at) * 1000
+      : Date.now() + Number(session.expires_in || 3600) * 1000;
+    state.authUser = {
+      id: user.id,
+      email: user.email || fallbackEmail,
+      role: user.role || 'authenticated',
+      access_token: session.access_token,
+      refresh_token: session.refresh_token || null,
+      expires_at: expiresAtMs,
+    };
+    state.mode = 'supabase';
+    state.loading = false;
+    persistSession(state.authUser);
+    scheduleTokenRefresh();
+    await syncFromSupabase();
+    return { signedIn: true, user: state.authUser };
+  }
+
+  function requireSupabase() {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw authError("Sign-in isn't set up on this device. Demo mode is on.", 'not_configured');
+    }
+  }
+
+  async function signInWithSupabase({ email, password, magicLink = false }) {
+    requireSupabase();
     const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail) throw new Error('Please enter your email address.');
+    if (!cleanEmail) throw new Error('Enter your email.');
+    if (!magicLink && !String(password || '')) throw new Error('Enter your password.');
 
     state.loading = true;
     state.error = null;
@@ -777,37 +856,100 @@ export function createCrmStore() {
       });
 
       if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(
-          errJson.error_description || errJson.msg || 'Invalid email or password.',
-        );
+        throw authError('Wrong email or password.', 'bad_credentials');
       }
 
-      const session = await res.json();
-      const expiresAtMs = session.expires_at
-        ? Number(session.expires_at) * 1000
-        : Date.now() + Number(session.expires_in || 3600) * 1000;
-
-      state.authUser = {
-        id: session.user?.id,
-        email: session.user?.email || cleanEmail,
-        role: session.user?.role || 'authenticated',
-        access_token: session.access_token,
-        refresh_token: session.refresh_token || null,
-        expires_at: expiresAtMs,
-      };
-      state.mode = 'supabase';
-      state.loading = false;
-      persistSession(state.authUser);
-      scheduleTokenRefresh();
-      await syncFromSupabase();
-      return { signedIn: true, user: state.authUser };
+      return await establishSession(await res.json(), cleanEmail);
     } catch (err) {
       state.loading = false;
       state.error = err?.message || 'Sign-in failed';
       notify();
       throw err;
     }
+  }
+
+  /** Sends a password reset email (Supabase shows the same answer whether or not the email exists). */
+  async function sendPasswordReset(email) {
+    requireSupabase();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail) throw new Error('Enter your email.');
+    const redirect =
+      typeof window !== 'undefined' ? `?redirect_to=${encodeURIComponent(`${window.location.origin}/crm`)}` : '';
+    const res = await fetch(`${supabaseUrl}/auth/v1/recover${redirect}`, {
+      method: 'POST',
+      headers: { apikey: supabaseAnonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    if (!res.ok) {
+      if (res.status === 429) throw new Error('Too many tries. Wait a minute and try again.');
+      throw new Error("Couldn't send the email. Try again.");
+    }
+    return { sent: true };
+  }
+
+  /* Invite / reset links land on /crm#access_token=...&type=invite|recovery. */
+  let linkSession = null;
+
+  async function beginLinkSession({ access_token, refresh_token, expires_in, type }) {
+    requireSupabase();
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${access_token}` },
+    });
+    if (!res.ok) throw authError('That link has expired. Ask for a new one.', 'link_expired');
+    const user = await res.json();
+    linkSession = {
+      access_token,
+      refresh_token: refresh_token || null,
+      expires_in: Number(expires_in) || 3600,
+      user,
+      type,
+    };
+    return { email: user.email || '', type };
+  }
+
+  /** Save the new password (if given) and sign in. Not-on-the-list accounts are turned away. */
+  async function finishLinkSession({ password = '' } = {}) {
+    requireSupabase();
+    if (!linkSession) throw authError('That link has expired. Ask for a new one.', 'link_expired');
+    const link = linkSession;
+    // Turn people away before touching their password.
+    if (link.user?.id && (await lookupOwner(link.access_token, link.user.id)) === false) {
+      linkSession = null;
+      throw authError(NOT_OWNER_MESSAGE, 'not_owner');
+    }
+    if (password) {
+      const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${link.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        const msg = String(body.msg || body.error_description || '');
+        if (/same|different/i.test(msg)) throw new Error('Pick a different password than the old one.');
+        if (/weak|short|least|characters/i.test(msg)) throw new Error('Use at least 8 characters.');
+        throw new Error("Couldn't save the password. Try again.");
+      }
+    }
+    try {
+      const result = await establishSession(
+        { access_token: link.access_token, refresh_token: link.refresh_token, expires_in: link.expires_in, user: link.user },
+        link.user?.email || '',
+      );
+      linkSession = null;
+      return result;
+    } catch (err) {
+      if (err.code === 'not_owner') linkSession = null;
+      throw err;
+    }
+  }
+
+  function cancelLinkSession() {
+    linkSession = null;
   }
 
   function signOut() {
@@ -860,6 +1002,7 @@ export function createCrmStore() {
 
     const record = {
       id: targetId,
+      ...Object.fromEntries(PURCHASED_KEYS.map((k) => [k, existing?.[k] ?? null])),
       owner_id: existing?.owner_id || state.authUser?.id || null,
       full_name: fullName,
       email: String(clientInput?.email ?? existing?.email ?? '').trim() || null,
@@ -1282,6 +1425,19 @@ export function createCrmStore() {
    * Log a property showing (linked either to `src/data/listings.json` or a custom address).
    * If the client is currently in stage `'lead'`, automatically advances them to `'touring'`.
    */
+  function setShowingThumbnail(showingId, url) {
+    const showing = state.showings.find((x) => x.id === showingId);
+    if (!showing || !url) return null;
+    const next = { ...showing, property_thumb_url: String(url).slice(0, 500) };
+    state.showings = state.showings.map((x) => (x.id === showingId ? next : x));
+    enqueueDirtyOp('showings', 'upsert', showingId, next);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Tour photo' });
+    }
+    return next;
+  }
+
   function addShowing(showingInput) {
     const clientId = showingInput?.client_id;
     const client = state.clients.find((c) => c.id === clientId);
@@ -1307,6 +1463,7 @@ export function createCrmStore() {
           ? Number(showingInput.property_price)
           : null,
       property_thumb_url: showingInput?.property_thumb_url || null,
+      property_listing_url: showingInput?.property_listing_url || null,
       showing_instructions: String(showingInput?.showing_instructions || '').trim(),
       is_amberly_listing: Boolean(showingInput?.is_amberly_listing),
       showing_date: String(showingInput?.showing_date || todayStr).slice(0, 10),
@@ -1406,6 +1563,30 @@ export function createCrmStore() {
     return record;
   }
 
+  function updateKeyDate(keyDateId, patch) {
+    const existing = state.key_dates.find((k) => k.id === keyDateId);
+    if (!existing) throw new Error('That key date no longer exists.');
+    const label = String(patch?.label ?? existing.label).trim();
+    const eventDate = String(patch?.event_date ?? existing.event_date).slice(0, 10);
+    if (!label || !eventDate) throw new Error('Key date label and date are required.');
+    const record = {
+      ...existing,
+      date_type: patch?.date_type || existing.date_type,
+      label,
+      event_date: eventDate,
+      recurring_annual:
+        patch?.recurring_annual !== undefined ? Boolean(patch.recurring_annual) : existing.recurring_annual,
+      reminder_days_before: Math.max(0, Math.min(90, Number(patch?.reminder_days_before ?? existing.reminder_days_before ?? 7))),
+    };
+    state.key_dates = state.key_dates.map((k) => (k.id === keyDateId ? record : k));
+    enqueueDirtyOp('key_dates', 'upsert', record.id, record);
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Save key date' });
+    }
+    return record;
+  }
+
   function deleteKeyDate(keyDateId) {
     state.key_dates = state.key_dates.filter((k) => k.id !== keyDateId);
     enqueueDirtyOp('key_dates', 'delete', keyDateId);
@@ -1414,6 +1595,28 @@ export function createCrmStore() {
     if (state.mode === 'supabase' && state.authUser?.access_token) {
       flushDirtyOps({ contextLabel: 'Delete key date' });
     }
+  }
+
+  /**
+   * Set or clear the home a client bought. Pass null to clear.
+   * @param {string} clientId
+   * @param {object|null} input from normalizePurchasedHomeInput
+   */
+  function setPurchasedHome(clientId, input) {
+    let updated = null;
+    const empty = Object.fromEntries(PURCHASED_KEYS.map((k) => [k, null]));
+    state.clients = state.clients.map((c) => {
+      if (c.id !== clientId) return c;
+      updated = { ...c, ...empty, ...(input || {}), updated_at: new Date().toISOString() };
+      return updated;
+    });
+    if (!updated) throw new Error('Client not found.');
+    enqueueDirtyOp('clients', 'upsert', updated.id, input ? updated : { ...updated, _clear_purchased: true });
+    notify();
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Save purchased home' });
+    }
+    return updated;
   }
 
   function snoozeClientFollowUp(clientId, days = 3) {
@@ -1555,6 +1758,10 @@ export function createCrmStore() {
     },
     init,
     signInWithSupabase,
+    sendPasswordReset,
+    beginLinkSession,
+    finishLinkSession,
+    cancelLinkSession,
     refreshSupabaseSession,
     syncFromSupabase,
     retryPendingWrites,
@@ -1573,8 +1780,11 @@ export function createCrmStore() {
     updateContactOutcome,
     undoContactLog,
     addShowing,
+    setShowingThumbnail,
     deleteShowing,
     addKeyDate,
+    updateKeyDate,
+    setPurchasedHome,
     deleteKeyDate,
     snoozeClientFollowUp,
     markLeadRead,

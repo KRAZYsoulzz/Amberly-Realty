@@ -14,6 +14,7 @@ import {
   STAGE_DEFAULT_INTERVALS,
 } from './models.js';
 import { icon } from './icons.js';
+import { listingHeroUrl } from './liked.js';
 import { brandMark, t } from './ui.js';
 import { ctx } from './ctx.js';
 
@@ -305,6 +306,14 @@ export function openShowingFormModal(preselectedClientId = '', preselectedListin
             <label class="crm-label" for="sf-custom-price">Price ($)</label>
             <input type="number" id="sf-custom-price" class="crm-input">
           </div>
+          <div>
+            <label class="crm-label" for="sf-custom-link">Listing link</label>
+            <input type="text" id="sf-custom-link" class="crm-input" inputmode="url" placeholder="https://" autocomplete="off">
+          </div>
+          <div>
+            <label class="crm-label" for="sf-custom-photo">Photo link (optional)</label>
+            <input type="text" id="sf-custom-photo" class="crm-input" inputmode="url" placeholder="https://" autocomplete="off">
+          </div>
         </div>
         <div class="crm-form-grid-2">
           <div>
@@ -346,46 +355,47 @@ export function openShowingFormModal(preselectedClientId = '', preselectedListin
 
 /* ---------- key date form ---------- */
 
-export function openKeyDateFormModal(preselectedClientId = '') {
+export function openKeyDateFormModal(preselectedClientId = '', { kd = null, date = '' } = {}) {
   const state = ctx.store.getState();
   const todayStr = getTodayDateString();
   const clients = state.clients.filter((c) => c.stage !== 'lost_archived');
   const container = show(
     'keydate-form-dialog',
-    `${header('keydate-form-dialog-title', 'Add key date', 'keydate-form-dialog')}
+    `${header('keydate-form-dialog-title', kd ? 'Edit key date' : 'Add key date', 'keydate-form-dialog')}
     <form id="crm-keydate-modal-form" data-crm-form="keydate-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
+        <input type="hidden" name="kd_id" value="${escapeHtml(kd?.id || '')}">
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="kf-client-id">Client *</label>
             <select id="kf-client-id" name="client_id" class="crm-select" required>
-              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
+              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === (kd?.client_id || preselectedClientId) ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="crm-label" for="kf-type">Type</label>
             <select id="kf-type" name="date_type" class="crm-select">
-              ${KEY_DATE_TYPES.map((k) => `<option value="${escapeHtml(k.key)}">${escapeHtml(k.label)}</option>`).join('')}
+              ${KEY_DATE_TYPES.map((k) => `<option value="${escapeHtml(k.key)}"${k.key === kd?.date_type ? ' selected' : ''}>${escapeHtml(k.label)}</option>`).join('')}
             </select>
           </div>
         </div>
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="kf-label">Label *</label>
-            <input type="text" id="kf-label" name="label" class="crm-input" value="Birthday" required>
+            <input type="text" id="kf-label" name="label" class="crm-input" value="${escapeHtml(kd?.label || 'Birthday')}" required>
           </div>
           <div>
             <label class="crm-label" for="kf-date">Date *</label>
-            <input type="date" id="kf-date" name="event_date" class="crm-input" value="${todayStr}" required>
+            <input type="date" id="kf-date" name="event_date" class="crm-input" value="${escapeHtml(String(kd?.event_date || date || todayStr).slice(0, 10))}" required>
           </div>
         </div>
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="kf-reminder">Remind (days before)</label>
-            <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="7">
+            <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="${kd ? Number(kd.reminder_days_before ?? 7) : 7}">
           </div>
           <label class="crm-check" for="kf-recurring">
-            <input type="checkbox" id="kf-recurring" name="recurring_annual" checked>
+            <input type="checkbox" id="kf-recurring" name="recurring_annual"${!kd || kd.recurring_annual ? ' checked' : ''}>
             <span>Repeats every year</span>
           </label>
         </div>
@@ -443,6 +453,10 @@ export function openLikedFormModal(clientId, houseId = null) {
           <input type="text" id="lf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.listing_url || '')}" placeholder="https://" autocomplete="off">
         </div>
         <div>
+          <label class="crm-label" for="lf-photo">Photo link (optional)</label>
+          <input type="text" id="lf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.thumbnail_url || '')}" placeholder="https://" autocomplete="off">
+        </div>
+        <div>
           <label class="crm-label" for="lf-note">Note</label>
           <textarea id="lf-note" name="note" class="crm-textarea" rows="3" maxlength="280">${escapeHtml(existing?.note || '')}</textarea>
         </div>
@@ -456,12 +470,18 @@ export function openLikedFormModal(clientId, houseId = null) {
   const select = container?.querySelector('#lf-listing');
   const addr = container?.querySelector('#lf-address');
   const link = container?.querySelector('#lf-link');
+  const photo = container?.querySelector('#lf-photo');
+  // A new link means the old preview photo no longer applies.
+  link?.addEventListener('change', () => {
+    if (photo) photo.value = '';
+  });
   if (select && addr) {
     select.addEventListener('change', () => {
       const listing = syncedListings.find((l) => String(l.id) === select.value);
       if (listing) {
         addr.value = `${listing.address}, ${listing.city}, ${listing.state}`;
         if (link) link.value = '';
+        if (photo) photo.value = listingHeroUrl(listing);
       }
     });
   }
@@ -475,6 +495,7 @@ export function readLikedForm(formEl) {
   const input = {
     address: fd.get('address'),
     listing_url: listing ? '' : fd.get('listing_url'),
+    thumbnail_url: listing ? listingHeroUrl(listing) : fd.get('photo_url'),
     note: fd.get('note'),
   };
   if (listing) {
@@ -490,6 +511,107 @@ export function readLikedForm(formEl) {
   return { houseId: fd.get('house_id') || null, clientId: fd.get('client_id'), input };
 }
 
+/* ---------- purchased home ---------- */
+
+/**
+ * "Purchased home" form. `prompt` is true right after a client moves to Closed (Cancel reads Skip).
+ */
+export function openPurchasedHomeModal(clientId, { prompt = false } = {}) {
+  const state = ctx.store.getState();
+  const client = state.clients.find((c) => c.id === clientId);
+  if (!client) return;
+  const liked = state.liked_houses.filter((h) => h.client_id === clientId);
+  const has = Boolean(client.purchased_address);
+  const todayStr = getTodayDateString();
+  const container = show(
+    'purchased-dialog',
+    `${header('purchased-dialog-title', has ? 'Edit purchased home' : 'Purchased home', 'purchased-dialog')}
+    <form id="crm-purchased-form" data-crm-form="purchased" class="crm-dialog-form">
+      <div class="crm-dialog-body crm-form-grid">
+        <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
+        <input type="hidden" name="listing_slug" value="${escapeHtml(client.purchased_listing_slug || '')}">
+        <input type="hidden" name="city" value="${escapeHtml(client.purchased_city || '')}">
+        <div class="crm-form-error" id="pf-error" role="alert" hidden></div>
+        <div>
+          <label class="crm-label" for="pf-pick">Pick a home</label>
+          <select id="pf-pick" class="crm-select">
+            <option value="other">Other address</option>
+            ${
+              liked.length
+                ? `<optgroup label="Liked homes">${liked.map((h) => `<option value="liked:${escapeHtml(h.id)}">${t(h.address)}</option>`).join('')}</optgroup>`
+                : ''
+            }
+            <optgroup label="Amberly listings">${syncedListings.map((l) => `<option value="listing:${escapeHtml(String(l.id))}">${t(l.address)}</option>`).join('')}</optgroup>
+          </select>
+        </div>
+        <div>
+          <label class="crm-label" for="pf-address">Address *</label>
+          <input type="text" id="pf-address" name="address" class="crm-input" value="${escapeHtml(client.purchased_address || '')}" maxlength="240" required autocomplete="off">
+        </div>
+        <div class="crm-form-grid-2">
+          <div>
+            <label class="crm-label" for="pf-date">Closing date</label>
+            <input type="date" id="pf-date" name="closing_date" class="crm-input" value="${escapeHtml(client.purchased_closing_date || (prompt ? todayStr : ''))}">
+          </div>
+          <div>
+            <label class="crm-label" for="pf-price">Price</label>
+            <input type="text" id="pf-price" name="price" class="crm-input" inputmode="numeric" value="${client.purchased_price ? escapeHtml(String(client.purchased_price)) : ''}" placeholder="$" autocomplete="off">
+          </div>
+        </div>
+        <div>
+          <label class="crm-label" for="pf-link">Listing link</label>
+          <input type="text" id="pf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_listing_url || '')}" placeholder="https://" autocomplete="off">
+        </div>
+        <div>
+          <label class="crm-label" for="pf-photo">Photo link (optional)</label>
+          <input type="text" id="pf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_thumbnail_url || '')}" placeholder="https://" autocomplete="off">
+        </div>
+      </div>
+      <div class="crm-dialog-footer">
+        ${has ? `<button type="button" class="crm-btn crm-btn-outline" data-remove-purchased="${escapeHtml(clientId)}"><span>Remove</span></button>` : ''}
+        <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="purchased-dialog"><span>${prompt ? 'Skip' : 'Cancel'}</span></button>
+        <button type="submit" id="btn-save-purchased" class="crm-btn crm-btn-primary"><span>Save</span></button>
+      </div>
+    </form>`,
+  );
+  const pick = container?.querySelector('#pf-pick');
+  const addr = container?.querySelector('#pf-address');
+  const link = container?.querySelector('#pf-link');
+  const price = container?.querySelector('#pf-price');
+  const photo = container?.querySelector('#pf-photo');
+  const slug = container?.querySelector('[name="listing_slug"]');
+  const city = container?.querySelector('[name="city"]');
+  if (!pick || !addr) return;
+  const fillFrom = (h) => {
+    addr.value = h.address;
+    slug.value = h.slug || '';
+    city.value = h.city || '';
+    link.value = h.slug ? '' : h.url || '';
+    photo.value = h.thumb || '';
+    if (h.price) price.value = String(h.price);
+  };
+  link.addEventListener('change', () => {
+    photo.value = '';
+  });
+  pick.addEventListener('change', () => {
+    const [kind, id] = pick.value.split(':');
+    if (kind === 'listing') {
+      const l = syncedListings.find((x) => String(x.id) === id);
+      if (l) fillFrom({ address: `${l.address}, ${l.city}, ${l.state}`, slug: l.slug, city: `${l.city}, ${l.state}`, price: l.price, thumb: listingHeroUrl(l) });
+    } else if (kind === 'liked') {
+      const h = liked.find((x) => x.id === id);
+      if (h) fillFrom({ address: h.address, slug: h.listing_slug, city: h.city, url: h.listing_url, price: h.price, thumb: h.thumbnail_url });
+    }
+  });
+  // Typing a different address makes it a plain address again.
+  addr.addEventListener('input', () => {
+    if (pick.value !== 'other') photo.value = '';
+    pick.value = 'other';
+    slug.value = '';
+    city.value = '';
+  });
+}
+
 /* ---------- auth gate ---------- */
 
 export function openAuthGateModal() {
@@ -500,7 +622,7 @@ export function openAuthGateModal() {
       <div class="crm-dialog-id">
         ${brandMark(36)}
         <div>
-          <h2 id="auth-gate-dialog-title" class="crm-dialog-title">Amberly CRM</h2>
+          <h2 id="auth-gate-dialog-title" class="crm-dialog-title">Homeward</h2>
           <div class="crm-muted crm-small">${
             state.mode === 'supabase' && state.authUser
               ? `Signed in as ${escapeHtml(state.authUser.email)}`
@@ -517,23 +639,22 @@ export function openAuthGateModal() {
               <button type="button" id="btn-auth-sync-now" class="crm-btn crm-btn-primary"><span>Sync</span></button>
               <button type="button" id="btn-auth-signout" class="crm-btn crm-btn-danger"><span>Sign out</span></button>
             </div>`
-          : `<form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel">
+          : `<form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel crm-signin" novalidate>
               <h3 class="crm-h3">Sign in</h3>
-              <div id="auth-login-error" class="crm-form-error" role="alert"></div>
-              <div class="crm-form-grid-2">
-                <div>
-                  <label class="crm-label" for="auth-email">Email</label>
-                  <input type="email" id="auth-email" class="crm-input" placeholder="amberlyplyler@judgefite.com" required>
-                </div>
-                <div>
-                  <label class="crm-label" for="auth-password">Password</label>
-                  <input type="password" id="auth-password" class="crm-input">
-                </div>
+              <div id="auth-login-error" class="crm-form-error" role="alert" aria-live="assertive"></div>
+              <div id="auth-login-info" class="crm-form-info" role="status" aria-live="polite"></div>
+              <div>
+                <label class="crm-label" for="auth-email">Email</label>
+                <input type="email" id="auth-email" class="crm-input" autocomplete="username" inputmode="email" placeholder="you@example.com" required>
               </div>
-              <div class="crm-actions-row crm-gap-top">
-                <button type="submit" class="crm-btn crm-btn-primary"><span>Sign in</span></button>
-                <button type="button" id="btn-auth-magic-link" class="crm-btn crm-btn-soft"><span>Magic link</span></button>
-                <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="auth-gate-dialog"><span>Demo mode</span></button>
+              <div>
+                <label class="crm-label" for="auth-password">Password</label>
+                <input type="password" id="auth-password" class="crm-input" autocomplete="current-password">
+              </div>
+              <button type="submit" class="crm-btn crm-btn-primary crm-btn-block"><span>Sign in</span></button>
+              <div class="crm-signin-links">
+                <button type="button" id="btn-auth-forgot" class="crm-btn crm-btn-ghost"><span>Forgot password?</span></button>
+                <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="auth-gate-dialog"><span>Use demo mode</span></button>
               </div>
             </form>`
       }
@@ -547,5 +668,78 @@ export function openAuthGateModal() {
         </div>
       </div>
     </div>`,
+  );
+}
+
+/** Read the purchased-home form into raw input for normalizePurchasedHomeInput. */
+export function readPurchasedForm(formEl) {
+  const fd = new FormData(formEl);
+  return {
+    clientId: fd.get('client_id'),
+    input: {
+      address: fd.get('address'),
+      city: fd.get('city'),
+      listing_slug: fd.get('listing_slug'),
+      listing_url: fd.get('listing_url'),
+      closing_date: fd.get('closing_date'),
+      price: fd.get('price'),
+      thumbnail_url: fd.get('photo_url'),
+    },
+  };
+}
+
+/* ---------- invite / reset link: set a password ---------- */
+
+/**
+ * Screen shown when someone opens an invite or reset link.
+ * state: 'set' (new password form), 'notowner', 'expired'.
+ */
+export function openSetPasswordModal({ view = 'set', email = '', type = 'recovery', error = '' } = {}) {
+  const invite = type === 'invite';
+  let body;
+  if (view === 'notowner') {
+    body = `<div class="crm-signin">
+      <div class="crm-form-error is-block" role="alert">This email isn't on the owner list.</div>
+      <p class="crm-muted">${email ? `${escapeHtml(email)} can't use this CRM.` : "This account can't use this CRM."} You are signed out.</p>
+      <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-close-dialog="set-password-dialog"><span>OK</span></button>
+    </div>`;
+  } else if (view === 'expired') {
+    body = `<div class="crm-signin">
+      <div class="crm-form-error is-block" role="alert">${escapeHtml(error || 'That link has expired. Ask for a new one.')}</div>
+      <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-open-signin="1"><span>Back to sign in</span></button>
+    </div>`;
+  } else {
+    body = `<form id="crm-set-password-form" data-crm-form="set-password" class="crm-signin" novalidate>
+      <div id="sp-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
+      ${email ? `<p class="crm-muted crm-small">For ${escapeHtml(email)}</p>` : ''}
+      <div>
+        <label class="crm-label" for="sp-password">New password</label>
+        <input type="password" id="sp-password" class="crm-input" autocomplete="new-password" minlength="8" required>
+        <p class="crm-hint">At least 8 characters.</p>
+      </div>
+      <div>
+        <label class="crm-label" for="sp-confirm">Type it again</label>
+        <input type="password" id="sp-confirm" class="crm-input" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button type="submit" id="btn-save-password" class="crm-btn crm-btn-primary crm-btn-block"><span>Save and sign in</span></button>
+      <div class="crm-signin-links">
+        <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="set-password-dialog"><span>Not now</span></button>
+      </div>
+    </form>`;
+  }
+  show(
+    'set-password-dialog',
+    `<div class="crm-dialog-header">
+      <div class="crm-dialog-id">
+        ${brandMark(36)}
+        <div>
+          <h2 id="set-password-dialog-title" class="crm-dialog-title">${
+            view === 'set' ? (invite ? 'Welcome to Homeward' : 'Reset password') : view === 'notowner' ? 'Not allowed' : 'Link problem'
+          }</h2>
+          <div class="crm-muted crm-small">${view === 'set' ? (invite ? 'Pick a password to finish.' : 'Pick a new password.') : 'Homeward'}</div>
+        </div>
+      </div>
+    </div>
+    <div class="crm-dialog-body">${body}</div>`,
   );
 }
