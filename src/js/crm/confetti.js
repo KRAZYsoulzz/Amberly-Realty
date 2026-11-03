@@ -5,12 +5,12 @@
  */
 
 const PORCHLIGHT_CONFETTI_COLORS = [
-  '#234233', // Brazos Sage-Pine
-  '#B84320', // Wildflower Terracotta-Coral
-  '#D49B2A', // Texas Honey Gold
-  '#2E4A7D', // Bluebonnet Slate
-  '#6E2B4B', // Wild Plum
-  '#F6CE71', // Sunlit Marigold
+  '#0F5E5C', // teal
+  '#B04A28', // terracotta
+  '#F0B13E', // honey
+  '#3F8F8B', // light teal
+  '#F6CE71', // sunlit gold
+  '#16302F', // ink
 ];
 
 export function triggerClosingConfetti() {
