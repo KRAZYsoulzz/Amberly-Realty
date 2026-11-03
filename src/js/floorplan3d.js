@@ -547,7 +547,7 @@ class FloorplanViewer {
     fill.position.y = 0.036;
     fill.renderOrder = 3;
     // Outline: one thin flat quad per edge, joined at the corners.
-    const w = 0.3;
+    const w = 0.5;
     const v = [];
     const P = r.poly.map(([x, y]) => this.px(x, y));
     for (let i = 0; i < P.length; i++) {
@@ -560,9 +560,9 @@ class FloorplanViewer {
     }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    const line = new THREE.Mesh(lg, mat({ polygonOffsetUnits: -44, color: COLORS.accent }));
+    const line = new THREE.Mesh(lg, mat({ polygonOffsetUnits: -44, color: COLORS.accent, depthTest: false, side: THREE.DoubleSide }));
     line.position.y = 0.042;
-    line.renderOrder = 4;
+    line.renderOrder = 6;
     group.add(fill, line);
     this.floorGroups[r.floorId].add(group);
     r.hl = { group, fill, line, on: false, k: 0, t0: 0 };
@@ -570,7 +570,7 @@ class FloorplanViewer {
   }
 
   applyHighlight(hl, k) {
-    hl.fill.material.opacity = 0.36 * k;
+    hl.fill.material.opacity = 0.42 * k;
     hl.line.material.opacity = 0.9 * k;
   }
 
@@ -583,7 +583,7 @@ class FloorplanViewer {
       const t = this.reduced ? 1 : Math.min(1, (now - hl.t0) / 220);
       hl.k = 1 - Math.pow(1 - t, 3);
       this.applyHighlight(hl, hl.k);
-      if (t < 1) busy = true;
+      busy = true; // render this frame, including the final one at full opacity
     }
     return busy;
   }
@@ -844,7 +844,8 @@ class FloorplanViewer {
       if (!this.visible || this.mode !== '3d' || document.hidden) return;
       const moved = this.controls.update();
       const now = performance.now();
-      const anim = (this._furniture ? this._furniture.update(now) : false) || this.stepFade(now);
+      const fa = this._furniture ? this._furniture.update(now) : false;
+      const anim = this.stepFade(now) || fa;
       if (moved || anim || this.dirty || this.autoRotate) this.renderNow();
     };
     tick();
