@@ -43,6 +43,7 @@ import {
   setSignedAvatarUrls,
 } from './avatars.js';
 import { buildDemoSeedState } from './seed-data.js';
+import { DEFAULT_NOTIFICATION_PREFS, normalizeNotificationPrefs } from './notifications.js';
 
 export const SESSION_STORAGE_KEY = 'amberly_crm_supabase_session_v1';
 const LOCAL_OWNER_KEY = 'homeward_local_owner_v1';
@@ -225,11 +226,7 @@ export function createCrmStore() {
     key_dates: [],
     showings: [],
     liked_houses: [],
-    notification_prefs: {
-      daily_email_digest_enabled: true,
-      daily_sms_digest_enabled: false,
-      digest_time_local: '08:00',
-    },
+    notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS },
     reminder_queue: [],
   };
 
@@ -403,7 +400,7 @@ export function createCrmStore() {
           key_dates: [...(parsed.key_dates || []), ...seed.key_dates],
           showings: [...(parsed.showings || []), ...seed.showings],
           liked_houses: [...(parsed.liked_houses || []), ...seed.liked_houses],
-          notification_prefs: parsed.notification_prefs || seed.notification_prefs,
+          notification_prefs: normalizeNotificationPrefs(parsed.notification_prefs || seed.notification_prefs),
           reminder_queue: parsed.reminder_queue || [],
         };
         persistLocal();
@@ -424,7 +421,7 @@ export function createCrmStore() {
         key_dates: Array.isArray(parsed.key_dates) ? parsed.key_dates : [],
         showings: Array.isArray(parsed.showings) ? parsed.showings : [],
         liked_houses: Array.isArray(parsed.liked_houses) ? parsed.liked_houses : [],
-        notification_prefs: parsed.notification_prefs || seed.notification_prefs,
+        notification_prefs: normalizeNotificationPrefs(parsed.notification_prefs || seed.notification_prefs),
         reminder_queue: Array.isArray(parsed.reminder_queue) ? parsed.reminder_queue : [],
       };
     } catch {
@@ -684,6 +681,7 @@ export function createCrmStore() {
       const likedPromise = crmRestFetch('liked_houses?select=*&order=created_at.desc').catch(
         () => null,
       );
+      const prefsPromise = crmRestFetch('notification_prefs?select=*&limit=1').catch(() => null);
       // The agent's synced listings (crm.listings). Missing table or no rows: getListings() falls back.
       const listingsPromise = crmRestFetch(OWN_LISTINGS_PATH).catch(() => null);
       const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
@@ -713,6 +711,10 @@ export function createCrmStore() {
         }
       }
       const remoteLiked = await likedPromise;
+      const remotePrefsRows = await prefsPromise;
+      const remotePrefs = Array.isArray(remotePrefsRows) && remotePrefsRows[0]
+        ? normalizeNotificationPrefs({ ...state.notification_prefs, ...remotePrefsRows[0] })
+        : state.notification_prefs;
       const mergedLiked = Array.isArray(remoteLiked)
         ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
         : state.liked_houses;
@@ -773,6 +775,7 @@ export function createCrmStore() {
         key_dates: mergedDates,
         showings: mergedShowings,
         liked_houses: mergedLiked,
+        notification_prefs: remotePrefs,
       };
       persistLocal();
       // Photos need the avatars migration: its column shows up in the rows once it is applied.
@@ -2189,6 +2192,76 @@ export function createCrmStore() {
     notify();
   }
 
+  function updateNotificationPrefs(patch = {}) {
+    const next = normalizeNotificationPrefs({
+      ...state.notification_prefs,
+      ...patch,
+      timezone: patch.timezone || profileTimeZone(getProfile()) || state.notification_prefs?.timezone,
+    });
+    state = { ...state, notification_prefs: next };
+    persistLocal();
+    notify();
+
+    if (state.mode === 'supabase' && state.authUser?.access_token && state.authUser?.id) {
+      const fullPayload = {
+        owner_id: state.authUser.id,
+        push_enabled: next.push_enabled,
+        push_followups_enabled: next.push_followups_enabled,
+        push_leads_enabled: next.push_leads_enabled,
+        push_key_dates_enabled: next.push_key_dates_enabled,
+        push_listings_enabled: next.push_listings_enabled,
+        digest_time_local: next.digest_time_local,
+        daily_email_digest_enabled: next.daily_email_digest_enabled,
+        daily_sms_digest_enabled: next.daily_sms_digest_enabled,
+        timezone: next.timezone,
+      };
+      crmRestFetch('notification_prefs?on_conflict=owner_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(fullPayload),
+      }).catch(() => {
+        // Fallback if push migration columns haven't been applied to the remote DB yet
+        crmRestFetch('notification_prefs?on_conflict=owner_id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({
+            owner_id: state.authUser.id,
+            digest_time_local: next.digest_time_local,
+            daily_email_digest_enabled: next.daily_email_digest_enabled,
+            daily_sms_digest_enabled: next.daily_sms_digest_enabled,
+          }),
+        }).catch(() => {});
+      });
+    }
+    return next;
+  }
+
+  async function registerPushToken(token, platform = 'android', deviceLabel = '') {
+    const clean = String(token || '').trim();
+    if (!clean || clean.length < 20) return { ok: false };
+    if (state.mode !== 'supabase' || !state.authUser?.access_token || !state.authUser?.id) {
+      return { ok: false, reason: 'not_signed_in' };
+    }
+    try {
+      await crmRestFetch('push_tokens?on_conflict=owner_id,token', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          owner_id: state.authUser.id,
+          token: clean,
+          platform: ['android', 'ios', 'web'].includes(platform) ? platform : 'android',
+          device_label: String(deviceLabel || '').slice(0, 120),
+          is_active: true,
+          last_seen_at: new Date().toISOString(),
+        }),
+      });
+      return { ok: true };
+    } catch {
+      // Table may not be migrated yet; local notifications continue unaffected
+      return { ok: false, reason: 'remote_unavailable' };
+    }
+  }
+
   function setClientSafeView(enabled) {
     state.client_safe_view = Boolean(enabled);
     persistLocal();
@@ -2272,6 +2345,8 @@ export function createCrmStore() {
     wipeDemoData,
     resetDemoData,
     setDemoBannerDismissed,
+    updateNotificationPrefs,
+    registerPushToken,
     setClientSafeView,
     exportBackupJson,
   };

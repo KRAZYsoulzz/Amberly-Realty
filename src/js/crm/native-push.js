@@ -1,0 +1,389 @@
+/**
+ * Homeward — Android Capacitor bridge for native push (FCM), scheduled local notifications,
+ * Android notification channels, status bar styling, and hardware Back button handling.
+ *
+ * Completely safe no-op in regular browsers (`!isNativeApp()`), so web & Playwright tests never break.
+ */
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { App as CapApp } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import {
+  buildLocalSchedulePlan,
+  buildTestNotificationSample,
+  NOTIFICATION_CHANNELS,
+  normalizeNotificationPrefs,
+} from './notifications.js';
+
+let initialized = false;
+let channelsReady = false;
+let fcmToken = null;
+let fcmError = null;
+let permissionState = 'unknown'; // 'granted' | 'denied' | 'prompt' | 'unknown'
+let lastScheduledCount = 0;
+let rescheduleTimer = null;
+let lastPlanFingerprint = '';
+
+export function isNativeApp() {
+  try {
+    return Boolean(Capacitor?.isNativePlatform?.());
+  } catch {
+    return false;
+  }
+}
+
+export function getNativePlatform() {
+  try {
+    return Capacitor?.getPlatform?.() || 'web';
+  } catch {
+    return 'web';
+  }
+}
+
+export function getPushStatus() {
+  return {
+    native: isNativeApp(),
+    platform: getNativePlatform(),
+    permission: permissionState,
+    fcmRegistered: Boolean(fcmToken),
+    fcmToken,
+    fcmError,
+    scheduledCount: lastScheduledCount,
+  };
+}
+
+async function ensureChannels() {
+  if (!isNativeApp() || channelsReady) return;
+  try {
+    for (const ch of Object.values(NOTIFICATION_CHANNELS)) {
+      await LocalNotifications.createChannel({
+        id: ch.id,
+        name: ch.name,
+        description: ch.description,
+        importance: ch.importance,
+        visibility: 1, // PUBLIC on lock screen
+        vibration: true,
+      });
+    }
+    channelsReady = true;
+  } catch {
+    // Non-Android or channel creation unsupported
+  }
+}
+
+/** Check current notification permission without prompting. */
+export async function checkNotificationPermission() {
+  if (!isNativeApp()) {
+    if (typeof Notification !== 'undefined') {
+      permissionState = Notification.permission === 'default' ? 'prompt' : Notification.permission;
+    }
+    return permissionState;
+  }
+  try {
+    const res = await LocalNotifications.checkPermissions();
+    permissionState = res?.display || 'prompt';
+  } catch {
+    permissionState = 'unknown';
+  }
+  return permissionState;
+}
+
+/** Request Android 13+ POST_NOTIFICATIONS runtime permission (and register FCM if available). */
+export async function requestNotificationPermission({ onToken } = {}) {
+  if (!isNativeApp()) {
+    if (typeof Notification !== 'undefined' && Notification.requestPermission) {
+      try {
+        const res = await Notification.requestPermission();
+        permissionState = res === 'default' ? 'prompt' : res;
+      } catch {
+        permissionState = 'denied';
+      }
+    }
+    return permissionState;
+  }
+
+  await ensureChannels();
+
+  try {
+    const res = await LocalNotifications.requestPermissions();
+    permissionState = res?.display || 'denied';
+  } catch {
+    permissionState = 'denied';
+  }
+
+  if (permissionState === 'granted') {
+    await tryRegisterFcm({ onToken });
+  }
+  return permissionState;
+}
+
+/**
+ * Attempt FCM remote push registration.
+ * Safely catches failures when `google-services.json` is not bundled yet so local notifications still work.
+ */
+async function tryRegisterFcm({ onToken } = {}) {
+  if (!isNativeApp()) return false;
+  try {
+    const perm = await PushNotifications.checkPermissions();
+    let receive = perm?.receive;
+    if (receive !== 'granted') {
+      const req = await PushNotifications.requestPermissions();
+      receive = req?.receive;
+    }
+    if (receive !== 'granted') return false;
+    await PushNotifications.register();
+    if (fcmToken && typeof onToken === 'function') onToken(fcmToken);
+    fcmError = null;
+    return true;
+  } catch (err) {
+    // Expected when APK is built before dropping google-services.json into android/app/
+    fcmError = err?.message || 'Firebase config not bundled yet';
+    return false;
+  }
+}
+
+/**
+ * Cancel stale scheduled reminders and schedule the latest 14-day plan on Android.
+ * Debounced so rapid edits don't churn AlarmManager.
+ */
+export function scheduleSyncFromState(state, { immediate = false } = {}) {
+  if (!isNativeApp()) return;
+  if (rescheduleTimer) clearTimeout(rescheduleTimer);
+  const run = async () => {
+    rescheduleTimer = null;
+    try {
+      const prefs = normalizeNotificationPrefs(state?.notification_prefs);
+      const perm = await checkNotificationPermission();
+      if (perm !== 'granted' || !prefs.push_enabled) {
+        await cancelAllScheduled();
+        lastScheduledCount = 0;
+        lastPlanFingerprint = '';
+        return;
+      }
+
+      const plan = buildLocalSchedulePlan(state, { now: new Date(), horizonDays: 14 });
+      const fingerprint = JSON.stringify(
+        plan.map((n) => [n.id, n.title, n.body, n.schedule.at.getTime(), n.channelId]),
+      );
+      if (fingerprint === lastPlanFingerprint) return;
+
+      await ensureChannels();
+      await cancelAllScheduled();
+      if (plan.length > 0) {
+        await LocalNotifications.schedule({
+          notifications: plan.map((n) => ({
+            id: n.id,
+            title: n.title,
+            body: n.body,
+            channelId: n.channelId,
+            smallIcon: 'ic_stat_homeward',
+            iconColor: '#0F5E5C',
+            schedule: n.schedule,
+            extra: n.extra,
+          })),
+        });
+      }
+      lastScheduledCount = plan.length;
+      lastPlanFingerprint = fingerprint;
+    } catch {
+      // Keep UI resilient if OS alarm scheduling fails
+    }
+  };
+
+  if (immediate) {
+    run();
+  } else {
+    rescheduleTimer = setTimeout(run, 650);
+  }
+}
+
+async function cancelAllScheduled() {
+  if (!isNativeApp()) return;
+  try {
+    const pending = await LocalNotifications.getPending();
+    const list = pending?.notifications || [];
+    if (list.length > 0) {
+      await LocalNotifications.cancel({ notifications: list.map((n) => ({ id: n.id })) });
+    }
+  } catch {
+    // Ignore cancel errors
+  }
+}
+
+/**
+ * Fire an immediate test reminder notification (2 seconds from now on Android, or Web Notification / preview).
+ * @param {object} state
+ * @returns {Promise<{ ok: boolean, sample: object, message: string }>}
+ */
+export async function sendTestNotification(state) {
+  const sample = buildTestNotificationSample(state);
+  if (!isNativeApp()) {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(sample.title, { body: sample.body, icon: '/crm-icon-192.png' });
+        return { ok: true, sample, message: `Sent: "${sample.title}"` };
+      } catch {
+        // Fall through to toast preview
+      }
+    }
+    return {
+      ok: true,
+      sample,
+      message: `Preview — ${sample.title}: ${sample.body}`,
+    };
+  }
+
+  let perm = await checkNotificationPermission();
+  if (perm !== 'granted') {
+    perm = await requestNotificationPermission();
+  }
+  if (perm !== 'granted') {
+    return {
+      ok: false,
+      sample,
+      message: 'Notifications are blocked in Android Settings. Enable them for Homeward to receive reminders.',
+    };
+  }
+
+  await ensureChannels();
+  const fireAt = new Date(Date.now() + 2000);
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: 999901,
+        title: sample.title,
+        body: sample.body,
+        channelId: sample.channelId,
+        smallIcon: 'ic_stat_homeward',
+        iconColor: '#0F5E5C',
+        schedule: { at: fireAt, allowWhileIdle: true },
+        extra: { clientId: sample.clientId, tab: sample.tab, kind: sample.kind },
+      },
+    ],
+  });
+  return {
+    ok: true,
+    sample,
+    message: 'Test reminder sent — check your notification shade in 2 seconds.',
+  };
+}
+
+/**
+ * Initialize native Android listeners once during CRM boot.
+ * @param {{
+ *   store: object,
+ *   onOpenTarget?: (target: { clientId?: string|null, tab?: string }) => void,
+ *   onForegroundMessage?: (msg: { title: string, body: string, clientId?: string|null, tab?: string }) => void,
+ *   onBackButton?: () => boolean,
+ * }} opts
+ */
+export async function initNativeBridge({ store, onOpenTarget, onForegroundMessage, onBackButton } = {}) {
+  if (initialized) return;
+  initialized = true;
+
+  await checkNotificationPermission();
+
+  if (!isNativeApp()) return;
+
+  // Match Homeward's deep teal status bar
+  try {
+    await StatusBar.setStyle({ style: Style.Dark });
+    await StatusBar.setBackgroundColor({ color: '#0F5E5C' });
+  } catch {
+    // Ignore on unsupported webviews
+  }
+
+  await ensureChannels();
+
+  // Tapping a scheduled local notification opens the exact client profile or tab
+  try {
+    await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      const extra = event?.notification?.extra || {};
+      if (typeof onOpenTarget === 'function') {
+        onOpenTarget({ clientId: extra.clientId || null, tab: extra.tab || 'today' });
+      }
+    });
+  } catch {
+    // Ignore listener error
+  }
+
+  // FCM remote push listeners
+  try {
+    await PushNotifications.addListener('registration', (token) => {
+      if (token?.value) {
+        fcmToken = token.value;
+        fcmError = null;
+        store?.registerPushToken?.(token.value, getNativePlatform());
+      }
+    });
+
+    await PushNotifications.addListener('registrationError', (err) => {
+      fcmError = err?.error || 'Push registration unavailable';
+    });
+
+    await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+      const title = notification?.title || 'Homeward';
+      const body = notification?.body || '';
+      const data = notification?.data || {};
+      if (typeof onForegroundMessage === 'function') {
+        onForegroundMessage({
+          title,
+          body,
+          clientId: data.clientId || null,
+          tab: data.tab || 'today',
+        });
+      }
+    });
+
+    await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+      const data = action?.notification?.data || {};
+      if (typeof onOpenTarget === 'function') {
+        onOpenTarget({ clientId: data.clientId || null, tab: data.tab || 'today' });
+      }
+    });
+  } catch {
+    // Safe fallback if FCM plugin isn't configured yet
+  }
+
+  // Hardware Android Back button: close dialogs / return to Today instead of quitting immediately
+  try {
+    await CapApp.addListener('backButton', () => {
+      const handled = typeof onBackButton === 'function' ? onBackButton() : false;
+      if (!handled) {
+        CapApp.minimizeApp().catch(() => {});
+      }
+    });
+
+    // Re-check reminders when returning to foreground
+    await CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && store) {
+        scheduleSyncFromState(store.getState());
+      }
+    });
+  } catch {
+    // Ignore
+  }
+
+  // If user already granted permission (or wants push on first launch), register & schedule
+  const prefs = normalizeNotificationPrefs(store?.getState?.()?.notification_prefs);
+  if (prefs.push_enabled) {
+    if (permissionState === 'prompt') {
+      await requestNotificationPermission({
+        onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
+      });
+    } else if (permissionState === 'granted') {
+      await tryRegisterFcm({
+        onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
+      });
+    }
+    if (store) scheduleSyncFromState(store.getState(), { immediate: true });
+  }
+}
+
+/** Sync any already-captured FCM token after a user signs into Supabase. */
+export function syncRegisteredTokenWithStore(store) {
+  if (fcmToken && store?.registerPushToken) {
+    store.registerPushToken(fcmToken, getNativePlatform());
+  }
+}

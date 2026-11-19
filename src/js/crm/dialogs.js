@@ -20,6 +20,8 @@ import { listingHeroUrl } from './liked.js';
 import { AVATAR_SIZE, canvasToWebp, loadImageFromFile, renderAvatarCanvas } from './avatars.js';
 import { brandMark, t } from './ui.js';
 import { ctx } from './ctx.js';
+import { normalizeNotificationPrefs } from './notifications.js';
+import { getPushStatus } from './native-push.js';
 
 function show(dialogId, html) {
   const dialog = document.getElementById(dialogId);
@@ -668,6 +670,25 @@ export function openPurchasedHomeModal(clientId, { prompt = false } = {}) {
 
 export function openAuthGateModal() {
   const state = ctx.store.getState();
+  const prefs = normalizeNotificationPrefs(state.notification_prefs);
+  const push = getPushStatus();
+  const statusText = !push.native
+    ? 'Reminders run natively in the Android app.'
+    : push.permission === 'denied'
+      ? 'Notifications are blocked in Android Settings.'
+      : !prefs.push_enabled
+        ? 'Reminders are paused.'
+        : push.fcmRegistered
+          ? `Push + device reminders on · ${push.scheduledCount} upcoming`
+          : `Device reminders on · ${push.scheduledCount} upcoming`;
+  const row = (id, key, label, hint, checked, disabled = false) => `
+    <label class="crm-notif-row${disabled ? ' is-muted' : ''}" for="${id}">
+      <span class="crm-notif-text">
+        <span class="crm-notif-label">${label}</span>
+        ${hint ? `<span class="crm-notif-hint">${hint}</span>` : ''}
+      </span>
+      <input type="checkbox" id="${id}" class="crm-notif-toggle" data-notif-key="${key}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}>
+    </label>`;
   show(
     'auth-gate-dialog',
     `<div class="crm-dialog-header">
@@ -714,6 +735,33 @@ export function openAuthGateModal() {
               </div>
             </form>`
       }
+      <div class="crm-panel crm-notif-panel" id="crm-notif-panel">
+        <div class="crm-notif-head">
+          <h3 class="crm-h3">Notifications</h3>
+          <span id="notif-status-line" class="crm-muted crm-small">${escapeHtml(statusText)}</span>
+        </div>
+        <div class="crm-notif-list">
+          ${row('notif-push-enabled', 'push_enabled', 'Push notifications', 'Turn all phone reminders on or off', prefs.push_enabled)}
+          ${row('notif-push-followups', 'push_followups_enabled', 'Follow-up reminders', 'Who is due and how long since last contact', prefs.push_followups_enabled, !prefs.push_enabled)}
+          ${row('notif-push-leads', 'push_leads_enabled', 'New leads', 'Website inquiries', prefs.push_leads_enabled, !prefs.push_enabled)}
+          ${row('notif-push-keydates', 'push_key_dates_enabled', 'Key dates', 'Birthdays and anniversaries', prefs.push_key_dates_enabled, !prefs.push_enabled)}
+          ${row('notif-push-listings', 'push_listings_enabled', 'Listing alerts', 'Status changes from listing sync', prefs.push_listings_enabled, !prefs.push_enabled)}
+        </div>
+        <div class="crm-notif-foot">
+          <div class="crm-notif-time-wrap">
+            <label class="crm-label" for="notif-digest-time">Daily reminder time</label>
+            <input type="time" id="notif-digest-time" class="crm-input" data-notif-time="1" value="${escapeHtml(prefs.digest_time_local)}"${!prefs.push_enabled ? ' disabled' : ''}>
+          </div>
+          <div class="crm-actions-row">
+            ${
+              push.native && push.permission !== 'granted'
+                ? `<button type="button" id="btn-notif-enable" class="crm-btn crm-btn-primary"><span>Allow</span></button>`
+                : ''
+            }
+            <button type="button" id="btn-notif-test" class="crm-btn crm-btn-outline"><span>Test</span></button>
+          </div>
+        </div>
+      </div>
       <div class="crm-panel">
         <h3 class="crm-h3">Data</h3>
         <div class="crm-actions-row">

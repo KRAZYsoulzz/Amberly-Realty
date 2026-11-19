@@ -66,6 +66,14 @@ import {
 } from './dialogs.js';
 import { cleanHttpUrl, cleanImageUrl, normalizePurchasedHomeInput } from './liked.js';
 import { fetchListingPreview } from './preview.js';
+import {
+  initNativeBridge,
+  isNativeApp,
+  requestNotificationPermission,
+  scheduleSyncFromState,
+  sendTestNotification,
+  syncRegisteredTokenWithStore,
+} from './native-push.js';
 
 const store = createCrmStore();
 
@@ -1135,6 +1143,24 @@ function bindEvents() {
       return;
     }
 
+    if (e.target.closest('#btn-notif-enable')) {
+      requestNotificationPermission({
+        onToken: (tok) => store.registerPushToken(tok, 'android'),
+      }).then((perm) => {
+        scheduleSyncFromState(store.getState(), { immediate: true });
+        openAuthGateModal();
+        showCrmToast(perm === 'granted' ? 'Notifications allowed.' : 'Enable notifications in Android Settings.');
+      });
+      return;
+    }
+
+    if (e.target.closest('#btn-notif-test')) {
+      sendTestNotification(store.getState()).then((res) => {
+        showCrmToast(res.message, { isError: !res.ok, duration: 5000 });
+      });
+      return;
+    }
+
     if (e.target.closest('#btn-export-json')) {
       const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -1177,6 +1203,36 @@ function bindEvents() {
   );
 
   document.addEventListener('change', (e) => {
+    const notifToggle = e.target.closest?.('[data-notif-key]');
+    if (notifToggle) {
+      const key = notifToggle.getAttribute('data-notif-key');
+      const checked = Boolean(notifToggle.checked);
+      store.updateNotificationPrefs({ [key]: checked });
+      if (key === 'push_enabled' && checked && isNativeApp()) {
+        requestNotificationPermission({
+          onToken: (tok) => store.registerPushToken(tok, 'android'),
+        }).then(() => {
+          scheduleSyncFromState(store.getState(), { immediate: true });
+          if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+        });
+      } else {
+        scheduleSyncFromState(store.getState(), { immediate: true });
+        if (key === 'push_enabled' && document.getElementById('auth-gate-dialog')?.open) {
+          openAuthGateModal();
+        }
+      }
+      showCrmToast('Notification settings saved.');
+      return;
+    }
+
+    const notifTime = e.target.closest?.('[data-notif-time]');
+    if (notifTime && notifTime.value) {
+      store.updateNotificationPrefs({ digest_time_local: notifTime.value });
+      scheduleSyncFromState(store.getState(), { immediate: true });
+      showCrmToast(`Daily reminder time set to ${notifTime.value}.`);
+      return;
+    }
+
     const avatarInput = e.target.closest?.('#avatar-file-input');
     if (avatarInput) {
       const file = avatarInput.files?.[0];
@@ -1614,7 +1670,15 @@ function bindEvents() {
 /* ---------- boot ---------- */
 
 function bootstrapCrm() {
-  store.subscribe(renderApp);
+  let lastSyncedUid = null;
+  store.subscribe((nextState) => {
+    renderApp(nextState);
+    scheduleSyncFromState(nextState);
+    if (nextState.authUser?.id && nextState.authUser.id !== lastSyncedUid) {
+      lastSyncedUid = nextState.authUser.id;
+      syncRegisteredTokenWithStore(store);
+    }
+  });
   store.onWriteError(({ contextLabel, retry }) => {
     showCrmToast(`${contextLabel} didn't reach Supabase. Saved on this device.`, {
       isError: true,
@@ -1629,6 +1693,53 @@ function bootstrapCrm() {
   bindEvents();
   handleAuthLink();
 
+  initNativeBridge({
+    store,
+    onOpenTarget: ({ clientId, tab }) => {
+      if (tab && TABS.includes(tab)) {
+        uiState.activeTab = tab;
+        renderApp(store.getState());
+      }
+      if (clientId && store.getState().clients.some((c) => c.id === clientId)) {
+        openProfile(clientId);
+      }
+    },
+    onForegroundMessage: ({ title, body, clientId, tab }) => {
+      showCrmToast(body ? `${title} · ${body}` : title, {
+        duration: 6500,
+        actionLabel: clientId ? 'Open' : '',
+        onAction: clientId
+          ? () => {
+              if (tab && TABS.includes(tab)) {
+                uiState.activeTab = tab;
+                renderApp(store.getState());
+              }
+              openProfile(clientId);
+            }
+          : null,
+      });
+    },
+    onBackButton: () => {
+      const openDialog = [...document.querySelectorAll('dialog[open]')].pop();
+      if (openDialog) {
+        if (openDialog.id === 'client-profile-dialog') uiState.activeProfileClientId = null;
+        openDialog.close();
+        return true;
+      }
+      if (uiState.activeTab !== 'today') {
+        uiState.activeTab = 'today';
+        renderApp(store.getState());
+        return true;
+      }
+      return false;
+    },
+  });
+
+  if (isNativeApp()) {
+    const backLink = document.querySelector('.crm-sidebar-foot a[href="/"]');
+    if (backLink) backLink.hidden = true;
+  }
+
   try {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
@@ -1642,7 +1753,7 @@ function bootstrapCrm() {
     // ignore URL parse errors
   }
 
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !isNativeApp()) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/crm-sw.js').catch(() => {});
     });
