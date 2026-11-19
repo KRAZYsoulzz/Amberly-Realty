@@ -1,7 +1,7 @@
 {
   "appId": "com.amberlyplyler.crm",
   "appName": "Homeward",
-  "webDir": "dist",
+  "webDir": "dist-app",
   "server": {
     "androidScheme": "https",
     "iosScheme": "capacitor",
@@ -11,20 +11,27 @@
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false,
-    "backgroundColor": "#FAF6F0"
+    "backgroundColor": "#E9E4DC"
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1600,
+      "launchShowDuration": 1400,
       "launchAutoHide": true,
-      "backgroundColor": "#FAF6F0",
+      "backgroundColor": "#E9E4DC",
       "androidSplashResourceName": "splash",
       "androidScaleType": "CENTER_CROP",
       "showSpinner": false
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#234233"
+      "backgroundColor": "#0F5E5C"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_homeward",
+      "iconColor": "#0F5E5C"
+    },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
     }
   }
 }
