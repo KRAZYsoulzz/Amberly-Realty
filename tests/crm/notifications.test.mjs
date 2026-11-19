@@ -12,6 +12,7 @@ import {
   DEFAULT_NOTIFICATION_PREFS,
   formatFollowUpNotification,
   formatLastContactPhrase,
+  getLastTouchSummary,
   MAX_SCHEDULED_LOCAL_NOTIFICATIONS,
   normalizeDetailLevel,
   normalizeNotificationPrefs,
@@ -586,4 +587,340 @@ test('FCM HTTP v1 client + reminder cron + real-time push webhook (mocked fetch,
   assert.equal(webhookJson.sent, 1);
   assert.equal(webhookSent[0].title, 'New lead: Marcus Vance');
   assert.equal(webhookSent[0].channelId, 'homeward_leads');
+});
+
+test('getLastTouchSummary: formats latest contact_logs entry and falls back to latest note', () => {
+  const state = {
+    contact_logs: [
+      {
+        client_id: 'c1',
+        channel: 'email',
+        outcome: 'Sent Listings',
+        note: 'Older email',
+        contacted_at: '2026-10-10T10:00:00Z',
+      },
+      {
+        client_id: 'c1',
+        channel: 'call',
+        outcome: 'Talked',
+        note: 'Asked about fenced backyard',
+        contacted_at: '2026-10-20T15:00:00Z',
+      },
+      {
+        client_id: 'c2',
+        channel: 'text',
+        outcome: '',
+        note: 'Sent disclosures',
+        contacted_at: '2026-10-18T12:00:00Z',
+      },
+      {
+        client_id: 'c3',
+        channel: 'call',
+        outcome: 'Left voicemail',
+        note: '',
+        contacted_at: '2026-10-19T09:00:00Z',
+      },
+      {
+        client_id: 'c4',
+        channel: 'inquiry',
+        outcome: '',
+        note: '',
+        contacted_at: '2026-10-21T09:00:00Z',
+      },
+    ],
+    notes: [
+      { client_id: 'c5', body: '  Older note  ', created_at: '2026-10-01T10:00:00Z' },
+      { client_id: 'c5', body: '  Prefers 1+ acre in Aledo  ', created_at: '2026-10-19T10:00:00Z' },
+    ],
+  };
+
+  assert.equal(getLastTouchSummary(state, 'c1'), 'Call (Talked) — Asked about fenced backyard');
+  assert.equal(getLastTouchSummary(state, 'c2'), 'Text — Sent disclosures');
+  assert.equal(getLastTouchSummary(state, 'c3'), 'Call · Left voicemail');
+  assert.equal(getLastTouchSummary(state, 'c4'), 'Inquiry');
+  assert.equal(getLastTouchSummary(state, 'c5'), 'Prefers 1+ acre in Aledo');
+  assert.equal(getLastTouchSummary(state, 'unknown'), '');
+});
+
+test('Standard & Detailed follow-ups + multi-client digests include Next touch and Last touch without duplicate Note', () => {
+  const sarah = makeClient({
+    id: 'c-sarah',
+    full_name: 'Sarah Jenkins',
+    client_role: 'Buyer',
+    stage: 'touring',
+    preferred_areas: ['Aledo'],
+    budget_min: 450000,
+    budget_max: 550000,
+    phone: '8175550192',
+    next_followup_label: 'Check pre-approval',
+    last_contacted_at: '2026-10-20T15:00:00Z', // 14d before 2026-11-03
+    check_in_interval_days: 14,
+  });
+  const follow = computeFollowUpStatus(sarah, '2026-11-03');
+
+  // Standard includes Next: front-and-center
+  const std = formatFollowUpNotification(sarah, follow, { detailLevel: 'standard' });
+  assert.equal(std.body, 'Next: Check pre-approval · 14 days since you last reached out · Due today');
+  assert.equal(std.largeBody, undefined);
+
+  // Detailed includes Next: + Last: in collapsed body and Next touch: + Last touch: in largeBody
+  // and skips duplicate Note: line when latestNote is already included in lastTouch
+  const detFromLog = formatFollowUpNotification(sarah, follow, {
+    detailLevel: 'detailed',
+    lastTouch: 'Call (Talked) — Asked about fenced backyard',
+    latestNote: 'Asked about fenced backyard',
+  });
+  assert.match(detFromLog.body, /^Next: Check pre-approval · Last: Call \(Talked\) — Asked about fenced/);
+  assert.match(detFromLog.body, /14 days since you last reached out · Due today$/);
+  assert.match(detFromLog.largeBody, /^Next touch: Check pre-approval\nLast touch: Call \(Talked\) — Asked about fenced backyard\n14 days since you last reached out · Due today/);
+  assert.ok(!detFromLog.largeBody.includes('Note: Asked about fenced backyard'), 'should skip duplicate Note: line');
+
+  // When a distinct note exists outside lastTouch, Note: line is still shown
+  const detDistinctNote = formatFollowUpNotification(sarah, follow, {
+    detailLevel: 'detailed',
+    lastTouch: 'Call · Left voicemail',
+    latestNote: 'Wants 3-car garage',
+  });
+  assert.match(detDistinctNote.largeBody, /Last touch: Call · Left voicemail/);
+  assert.match(detDistinctNote.largeBody, /Note: Wants 3-car garage/);
+
+  // buildTodayNotifications and buildLocalSchedulePlan wire contact_logs into Detailed mode
+  const stateWithLogs = {
+    notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed', digest_time_local: '08:00' },
+    clients: [
+      sarah,
+      makeClient({
+        id: 'c-future',
+        full_name: 'Upcoming Uma',
+        next_followup_label: 'Send neighborhood comps',
+        last_contacted_at: '2026-10-25T15:00:00Z',
+        check_in_interval_days: 14, // due 2026-11-08
+      }),
+    ],
+    contact_logs: [
+      {
+        client_id: 'c-sarah',
+        channel: 'call',
+        outcome: 'Talked',
+        note: 'Asked about fenced backyard',
+        contacted_at: '2026-10-20T15:00:00Z',
+      },
+      {
+        client_id: 'c-future',
+        channel: 'text',
+        outcome: '',
+        note: 'Sent disclosures',
+        contacted_at: '2026-10-25T15:00:00Z',
+      },
+    ],
+    notes: [],
+    key_dates: [],
+  };
+
+  const todayNotifs = buildTodayNotifications(stateWithLogs, '2026-11-03');
+  assert.equal(todayNotifs.length, 1);
+  assert.match(todayNotifs[0].largeBody, /Next touch: Check pre-approval/);
+  assert.match(todayNotifs[0].largeBody, /Last touch: Call \(Talked\) — Asked about fenced backyard/);
+  assert.ok(!todayNotifs[0].largeBody.includes('Note: Asked about fenced backyard'));
+
+  const plan = buildLocalSchedulePlan(stateWithLogs, {
+    now: new Date(2026, 10, 3, 14, 0, 0),
+    horizonDays: 14,
+    todayStr: '2026-11-03',
+  });
+  const umaPlan = plan.find((n) => n.extra.clientId === 'c-future');
+  assert.ok(umaPlan);
+  assert.match(umaPlan.largeBody, /Next touch: Send neighborhood comps/);
+  assert.match(umaPlan.largeBody, /Last touch: Text — Sent disclosures/);
+
+  // Multi-client summary digest includes next-touch topic concisely in Standard & Detailed
+  const digestClients = [1, 2, 3, 4, 5].map((n) =>
+    makeClient({
+      id: `d-${n}`,
+      full_name: `Client ${n}`,
+      last_contacted_at: `2026-10-${String(10 + n).padStart(2, '0')}T15:00:00Z`,
+      check_in_interval_days: 7,
+      next_followup_label: n === 3 ? 'Review offers' : '',
+    }),
+  );
+  const stdDigest = buildTodayNotifications(
+    { notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'standard' }, clients: digestClients, key_dates: [] },
+    '2026-11-03',
+  )[2];
+  assert.equal(stdDigest.kind, 'daily_digest');
+  assert.match(stdDigest.body, /Client 3 \(Review offers · \d+d ago\)/);
+  assert.match(stdDigest.body, /Client 4 \(\d+d ago\)/);
+
+  const detDigest = buildTodayNotifications(
+    { notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed' }, clients: digestClients, key_dates: [] },
+    '2026-11-03',
+  )[2];
+  assert.match(detDigest.largeBody, /Client 3 — Next: Review offers · \d+d ago/);
+});
+
+test('buildTestNotificationSample: demonstrates Minimal / Standard / Detailed while keeping buildTodayNotifications free of fake topics', () => {
+  const demoClient = makeClient({
+    id: 'c-demo',
+    full_name: 'Sarah Jenkins',
+    client_role: 'Buyer',
+    stage: 'touring',
+    last_contacted_at: '2026-10-17T15:00:00Z',
+    check_in_interval_days: 14,
+    next_followup_label: '',
+    followup_label: '',
+  });
+  const baseDemoState = {
+    clients: [demoClient],
+    contact_logs: [],
+    notes: [],
+    key_dates: [],
+  };
+
+  // Real buildTodayNotifications MUST NOT fabricate a Next: topic or Last touch
+  const realStd = buildTodayNotifications(
+    { ...baseDemoState, notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'standard' } },
+    '2026-11-03',
+  );
+  assert.ok(!realStd[0].body.includes('Next:'), 'real Standard notification must not fabricate Next:');
+  const realDet = buildTodayNotifications(
+    { ...baseDemoState, notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed' } },
+    '2026-11-03',
+  );
+  assert.ok(!realDet[0].largeBody.includes('Next touch:'), 'real Detailed notification must not fabricate Next touch:');
+  assert.ok(!realDet[0].largeBody.includes('Last touch:'), 'real Detailed notification must not fabricate Last touch:');
+
+  // Settings preview supplies realistic sample topic + lastTouch across Minimal / Standard / Detailed
+  const sampleMin = buildTestNotificationSample(
+    { ...baseDemoState, notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'minimal' } },
+    '2026-11-03',
+  );
+  assert.equal(sampleMin.title, 'Reach out to Sarah Jenkins');
+  assert.match(sampleMin.body, /17d since last contact/);
+  assert.ok(!sampleMin.body.includes('Next:'));
+  assert.equal(sampleMin.largeBody, undefined);
+
+  const sampleStd = buildTestNotificationSample(
+    { ...baseDemoState, notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'standard' } },
+    '2026-11-03',
+  );
+  assert.match(sampleStd.body, /^Next: Check pre-approval letter · 17 days since you last reached out/);
+  assert.equal(sampleStd.largeBody, undefined);
+
+  const sampleDet = buildTestNotificationSample(
+    { ...baseDemoState, notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed' } },
+    '2026-11-03',
+  );
+  assert.match(sampleDet.body, /^Next: Check pre-approval letter · Last: Call \(Connected\)/);
+  assert.match(sampleDet.largeBody, /Next touch: Check pre-approval letter/);
+  assert.match(sampleDet.largeBody, /Last touch: Call \(Connected\)/);
+
+  // When real client HAS next_followup_label and contact_logs, preview preserves real data
+  const richState = {
+    notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed' },
+    clients: [makeClient({ ...demoClient, next_followup_label: 'Confirm inspection window' })],
+    contact_logs: [
+      {
+        client_id: 'c-demo',
+        channel: 'email',
+        outcome: 'Answered Questions',
+        note: 'Sent HOA rules PDF',
+        contacted_at: '2026-10-17T15:00:00Z',
+      },
+    ],
+    notes: [],
+    key_dates: [],
+  };
+  const richSample = buildTestNotificationSample(richState, '2026-11-03');
+  assert.match(richSample.largeBody, /Next touch: Confirm inspection window/);
+  assert.match(richSample.largeBody, /Last touch: Email \(Answered Questions\) — Sent HOA rules PDF/);
+  assert.ok(!richSample.largeBody.includes('Check pre-approval letter'));
+});
+
+test('push-reminders-cron forwards contact_logs to buildTodayNotifications for Detailed FCM pushes', async () => {
+  const sentPayloads = [];
+  const requestedUrls = [];
+
+  const mockFetch = async (url) => {
+    const u = String(url);
+    requestedUrls.push(u);
+    if (u.includes('/rest/v1/push_tokens')) {
+      return new Response(
+        JSON.stringify([{ id: 't1', owner_id: 'owner-1', token: 'live-token-123456789012345', platform: 'android' }]),
+        { status: 200 },
+      );
+    }
+    if (u.includes('/rest/v1/notification_prefs')) {
+      return new Response(
+        JSON.stringify([
+          {
+            ...DEFAULT_NOTIFICATION_PREFS,
+            push_detail_level: 'detailed',
+            digest_time_local: '08:00:00',
+            timezone: 'America/Chicago',
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (u.includes('/rest/v1/clients')) {
+      return new Response(
+        JSON.stringify([
+          makeClient({
+            id: 'c-sarah',
+            full_name: 'Sarah Jenkins',
+            next_followup_label: 'Check pre-approval letter',
+            last_contacted_at: '2026-10-20T15:00:00Z',
+            check_in_interval_days: 14,
+          }),
+        ]),
+        { status: 200 },
+      );
+    }
+    if (u.includes('/rest/v1/contact_logs')) {
+      return new Response(
+        JSON.stringify([
+          {
+            client_id: 'c-sarah',
+            channel: 'call',
+            outcome: 'Talked',
+            note: 'Asked about fenced backyard',
+            contacted_at: '2026-10-20T15:00:00Z',
+          },
+        ]),
+        { status: 200 },
+      );
+    }
+    if (u.includes('/rest/v1/reminder_queue') && u.includes('on_conflict')) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+
+  const res = await runReminderCron({
+    env: {
+      SUPABASE_URL: 'https://mock.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'svc-key',
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ project_id: 'p', client_email: 'e', private_key: 'k' }),
+    },
+    now: new Date('2026-11-03T14:05:00Z'), // 08:05 CST
+    fetchImpl: mockFetch,
+    sendPush: async (args) => {
+      sentPayloads.push(args);
+      return { ok: true, unregistered: false };
+    },
+    log: { log() {}, error() {} },
+  });
+
+  assert.equal(res.sent, 1);
+  assert.ok(
+    requestedUrls.some((u) =>
+      u.includes(
+        'contact_logs?select=client_id,channel,outcome,note,contacted_at&owner_id=eq.owner-1&order=contacted_at.desc&limit=200',
+      ),
+    ),
+    'cron should query owner contact_logs with expected select/order/limit',
+  );
+  assert.equal(sentPayloads.length, 1);
+  assert.match(sentPayloads[0].body, /Next touch: Check pre-approval letter/);
+  assert.match(sentPayloads[0].body, /Last touch: Call \(Talked\) — Asked about fenced backyard/);
 });

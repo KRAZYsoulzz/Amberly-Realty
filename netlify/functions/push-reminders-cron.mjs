@@ -77,6 +77,10 @@ function createCrmServiceClient({ url, serviceKey, fetchImpl = fetch }) {
       req(`clients?select=*&owner_id=eq.${encodeURIComponent(ownerId)}&stage=neq.lost_archived`),
     getOwnerKeyDates: (ownerId) =>
       req(`key_dates?select=*&owner_id=eq.${encodeURIComponent(ownerId)}`),
+    getOwnerContactLogs: (ownerId) =>
+      req(
+        `contact_logs?select=client_id,channel,outcome,note,contacted_at&owner_id=eq.${encodeURIComponent(ownerId)}&order=contacted_at.desc&limit=200`,
+      ),
     getSentDedupeKeys: (ownerId, dateStr) =>
       req(
         `reminder_queue?select=dedupe_key&owner_id=eq.${encodeURIComponent(ownerId)}&scheduled_for=eq.${encodeURIComponent(dateStr)}&delivery_status=eq.sent`,
@@ -141,15 +145,21 @@ export async function runReminderCron({
     const targetHour = Number(prefs.digest_time_local.split(':')[0]);
     if (!forceHourMatch && clock.hour !== targetHour) continue;
 
-    const [clients, keyDates, alreadySentRows] = await Promise.all([
+    const [clients, keyDates, contactLogs, alreadySentRows] = await Promise.all([
       store.getOwnerClients(ownerId),
       store.getOwnerKeyDates(ownerId),
+      store.getOwnerContactLogs ? store.getOwnerContactLogs(ownerId) : [],
       store.getSentDedupeKeys(ownerId, clock.dateStr),
     ]);
 
     const sentKeys = new Set((alreadySentRows || []).map((r) => r.dedupe_key).filter(Boolean));
     const notifications = buildTodayNotifications(
-      { clients: clients || [], key_dates: keyDates || [], notification_prefs: prefs },
+      {
+        clients: clients || [],
+        key_dates: keyDates || [],
+        contact_logs: contactLogs || [],
+        notification_prefs: prefs,
+      },
       clock.dateStr,
     );
 

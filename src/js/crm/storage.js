@@ -1366,6 +1366,16 @@ export function createCrmStore(opts = {}) {
       return [];
     };
 
+    const rawInterval = clientInput?.check_in_interval_days;
+    const parsedInterval =
+      rawInterval !== undefined && rawInterval !== null && String(rawInterval).trim() !== ''
+        ? Number(rawInterval)
+        : NaN;
+    const resolvedInterval =
+      Number.isFinite(parsedInterval) && parsedInterval >= 1
+        ? Math.max(1, Math.min(365, Math.round(parsedInterval)))
+        : existing?.check_in_interval_days || defaultInterval;
+
     const record = {
       id: targetId,
       ...Object.fromEntries(PURCHASED_KEYS.map((k) => [k, existing?.[k] ?? null])),
@@ -1420,17 +1430,7 @@ export function createCrmStore(opts = {}) {
           : (existing?.must_haves ?? []),
       tags:
         clientInput?.tags !== undefined ? parseArray(clientInput.tags) : (existing?.tags ?? []),
-      check_in_interval_days: Math.max(
-        1,
-        Math.min(
-          365,
-          Number(
-            clientInput?.check_in_interval_days ??
-              existing?.check_in_interval_days ??
-              defaultInterval,
-          ) || defaultInterval,
-        ),
-      ),
+      check_in_interval_days: resolvedInterval,
       snoozed_until: clientInput?.snoozed_until ?? existing?.snoozed_until ?? null,
       last_contacted_at:
         clientInput?.last_contacted_at !== undefined
@@ -1447,14 +1447,33 @@ export function createCrmStore(opts = {}) {
       updated_at: nowIso,
     };
 
-    // The seller's listing link: only touched when the form sends it; an explicit null clears it.
-    const clearListingCols = [];
+    // Optional columns: only touched when the caller sends them; an explicit blank/null clears them.
+    const clearCols = [];
     for (const key of SELLER_LISTING_KEYS) {
       if (clientInput && key in clientInput) {
         const next = clientInput[key] === '' || clientInput[key] === undefined ? null : clientInput[key];
-        if (next === null && existing?.[key] != null) clearListingCols.push(key);
+        if (next === null && existing?.[key] != null) clearCols.push(key);
         record[key] = next;
       }
+    }
+    if (clientInput && 'next_followup_on' in clientInput) {
+      const d = String(clientInput.next_followup_on ?? '').slice(0, 10);
+      const nextDate = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+      if (nextDate === null && existing?.next_followup_on != null) clearCols.push('next_followup_on');
+      record.next_followup_on = nextDate;
+      if (nextDate && nextDate !== existing?.next_followup_on && record.snoozed_until) {
+        record.snoozed_until = null;
+        clearCols.push('snoozed_until');
+      }
+    }
+    if (clientInput && 'next_followup_label' in clientInput) {
+      const nextLabel =
+        String(clientInput.next_followup_label ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60) || null;
+      if (nextLabel === null && existing?.next_followup_label != null) clearCols.push('next_followup_label');
+      record.next_followup_label = nextLabel;
     }
 
     if (existing) {
@@ -1463,7 +1482,7 @@ export function createCrmStore(opts = {}) {
       state.clients = [record, ...state.clients];
     }
 
-    enqueueDirtyOp('clients', 'upsert', record.id, clearListingCols.length ? { ...record, _clear_cols: clearListingCols } : record);
+    enqueueDirtyOp('clients', 'upsert', record.id, clearCols.length ? { ...record, _clear_cols: clearCols } : record);
     notify();
 
     if (state.mode === 'supabase' && state.authUser?.access_token) {
@@ -2078,9 +2097,17 @@ export function createCrmStore(opts = {}) {
       if (input.next_followup_on !== undefined) {
         const d = String(input.next_followup_on || '').slice(0, 10);
         next.next_followup_on = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+        if (next.next_followup_on) {
+          next.snoozed_until = null;
+          if (c.snoozed_until) clear.push('snoozed_until');
+        }
       }
       if (input.check_in_interval_days !== undefined) {
-        next.check_in_interval_days = Math.max(1, Math.min(365, Number(input.check_in_interval_days) || c.check_in_interval_days || 14));
+        const raw = input.check_in_interval_days;
+        const parsed = raw !== null && String(raw).trim() !== '' ? Number(raw) : NaN;
+        if (Number.isFinite(parsed) && parsed >= 1) {
+          next.check_in_interval_days = Math.max(1, Math.min(365, Math.round(parsed)));
+        }
       }
       for (const key of ['followup_label', 'next_followup_on', 'next_followup_label']) {
         if (next[key] === null && c[key]) clear.push(key);

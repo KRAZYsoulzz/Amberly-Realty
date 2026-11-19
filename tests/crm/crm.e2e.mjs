@@ -806,6 +806,8 @@ for (const vp of VIEWPORTS) {
       await layoutChecks(page, 'profile overview collapsed', '#client-profile-dialog');
       await shot(page, 'profile-overview', vp);
       await expandDisclosure(page, '#followup-panel');
+      assert.equal(await page.locator('#fu-repeat-panel[open]').count(), 0, 'repeating schedule starts collapsed');
+      await expandDisclosure(page, '#fu-repeat-panel');
       await expandDisclosure(page, '#photo-panel');
       await layoutChecks(page, 'profile overview expanded', '#client-profile-dialog');
       for (const tab of ['notes', 'logs', 'showings', 'liked', 'keydates']) {
@@ -979,11 +981,15 @@ for (const vp of VIEWPORTS) {
       assert.equal(await page.locator('.crm-pk-spotlight').count(), 1, 'Pocket spotlight restored');
       assert.equal(await page.locator('#crm-filter-section').isHidden(), true, 'filter bar hidden on Pocket Today');
 
-      // Settings still has no Safe View control, preserves scroll on Notifications toggles, and export downloads a backup.
+      // Settings still has no Safe View control, updates Notifications preview (Standard -> Next:, Detailed -> Next touch: + Last touch:), preserves scroll on toggles, and export downloads a backup.
       await page.locator('#btn-open-auth-gate').click();
       await page.waitForSelector('#auth-gate-dialog[open]');
       assert.equal(await page.locator('#btn-auth-safe-view').count(), 0, 'no Safe View in Settings');
       await page.locator('#crm-notif-panel [data-notif-detail="detailed"]').scrollIntoViewIfNeeded();
+      assert.equal(await page.locator('#crm-notif-panel [data-notif-detail="standard"]:checked').count(), 1, 'Standard detail is default');
+      const standardInitialPreview = await page.textContent('#notif-detail-preview');
+      assert.match(standardInitialPreview, /Next:/, `Standard preview should show Next: (got: ${standardInitialPreview})`);
+      assert.doesNotMatch(standardInitialPreview, /Last touch:/, 'Standard preview should not show Last touch:');
       const readSettingsScroll = () =>
         page.evaluate(() => {
           const d = document.getElementById('auth-gate-dialog');
@@ -999,6 +1005,18 @@ for (const vp of VIEWPORTS) {
       const afterScroll = await readSettingsScroll();
       assert.ok(afterScroll > 50, `toggling notification detail must not jump scrollTop to 0 (before ${beforeScroll}px, after ${afterScroll}px)`);
       assert.ok(Math.abs(afterScroll - beforeScroll) < 40, `scrollTop shifted too much (before ${beforeScroll}px, after ${afterScroll}px)`);
+      const detailedPreview = await page.textContent('#notif-detail-preview');
+      assert.match(detailedPreview, /Next touch:/, `Detailed preview should show Next touch: (got: ${detailedPreview})`);
+      assert.match(detailedPreview, /Last touch:/, `Detailed preview should show Last touch: (got: ${detailedPreview})`);
+      await page.locator('#crm-notif-panel label.crm-seg-opt', { has: page.locator('[data-notif-detail="standard"]') }).click();
+      await page.waitForSelector('#crm-notif-panel [data-notif-detail="standard"]:checked');
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const afterStandardScroll = await readSettingsScroll();
+      assert.ok(afterStandardScroll > 50, `toggling back to Standard must not jump scrollTop to 0 (before ${afterScroll}px, after ${afterStandardScroll}px)`);
+      assert.ok(Math.abs(afterStandardScroll - afterScroll) < 40, `scrollTop shifted too much toggling back to Standard (before ${afterScroll}px, after ${afterStandardScroll}px)`);
+      const standardBackPreview = await page.textContent('#notif-detail-preview');
+      assert.match(standardBackPreview, /Next:/, `Standard preview should show Next: (got: ${standardBackPreview})`);
+      assert.doesNotMatch(standardBackPreview, /Last touch:/, 'Standard preview should omit Last touch:');
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
       assert.match(download.suggestedFilename(), /^homeward-backup-\d{4}-\d{2}-\d{2}\.json$/);
       await context.close();
@@ -1063,6 +1081,8 @@ for (const vp of VIEWPORTS) {
       assert.equal(await page.locator('#followup-panel[open], #photo-panel[open]').count(), 0, 'Bento disclosures start collapsed');
       await layoutChecks(page, 'bento profile overview collapsed', '#client-profile-dialog');
       await expandDisclosure(page, '#followup-panel');
+      assert.equal(await page.locator('#fu-repeat-panel[open]').count(), 0, 'Bento repeating schedule starts collapsed');
+      await expandDisclosure(page, '#fu-repeat-panel');
       await expandDisclosure(page, '#photo-panel');
       await layoutChecks(page, 'bento profile overview expanded', '#client-profile-dialog');
       for (const ptab of ['notes', 'logs', 'showings', 'liked', 'keydates']) {
@@ -1305,23 +1325,54 @@ for (const vp of VIEWPORTS) {
     it('Custom follow-up: edit what a reminder is for and when (per reminder and per client); overdue line uses it; logging contact clears the one-off', async () => {
       const { page, context, errors } = await openCrm(vp);
       const id = 'demo-client-sarah-jenkins';
+      const origInterval = (await clientById(page, id)).check_in_interval_days;
       await openProfile(page, id);
       const panel = page.locator('#followup-panel');
       assert.equal(await panel.count(), 1);
       assert.equal(await panel.getAttribute('open'), null, 'follow-up disclosure starts collapsed');
       await expandDisclosure(page, '#followup-panel');
       assert.match(await panel.textContent(), /Next check-in/);
-      assert.match(await panel.textContent(), /Regular schedule/);
+      assert.match(await panel.textContent(), /Repeating schedule \(optional\)/);
+      assert.equal(await page.locator('#fu-repeat-panel').getAttribute('open'), null, 'repeating schedule starts collapsed');
       await shot(page, 'followup-panel', vp);
       await layoutChecks(page, 'follow-up panel', '#followup-panel');
 
+      // Schedule a one-time follow-up date + note WITHOUT opening #fu-repeat-panel or touching #profile-interval-input.
+      const futureDay = chicagoDay(5);
+      const [fy, fm, fd] = futureDay.split('-').map(Number);
+      const futureShort = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(
+        new Date(Date.UTC(fy, fm - 1, fd, 12, 0, 0)),
+      );
+      await page.fill('#fu-next-label', 'Call about appraisal');
+      await page.fill('#fu-next-date', futureDay);
+      await page.locator('#followup-panel [data-save-interval]').first().click();
+      await page.waitForFunction(() => /Saved/.test(document.getElementById('crm-toast').textContent));
+      let c = await clientById(page, id);
+      assert.equal(c.next_followup_label, 'Call about appraisal');
+      assert.equal(c.next_followup_on, futureDay);
+      assert.equal(c.check_in_interval_days, origInterval, 'one-time save keeps existing interval');
+      assert.equal(c._clear_cols, undefined, 'markers never stay on the saved client');
+      assert.equal(await page.locator('#fu-repeat-panel').getAttribute('open'), null, 'repeating schedule stays collapsed');
+      await page.locator('#followup-panel > summary').click();
+      await page.waitForFunction(() => !document.querySelector('#followup-panel')?.open);
+      const collapsedSummary = (await page.locator('#followup-panel .crm-disclosure-sub').textContent()).trim();
+      assert.ok(
+        collapsedSummary.includes(futureShort) && collapsedSummary.includes('Call about appraisal'),
+        `collapsed summary should surface scheduled date (${futureShort}) and note, got: ${collapsedSummary}`,
+      );
+      await closeToast(page);
+
+      // Expand repeating schedule to customize both the next reminder and the repeating cadence/default label.
+      await expandDisclosure(page, '#followup-panel');
+      await expandDisclosure(page, '#fu-repeat-panel');
+      await layoutChecks(page, 'follow-up repeat panel', '#followup-panel');
       await page.fill('#fu-next-label', 'Send closing gift');
       await page.fill('#fu-next-date', chicagoDay(-2));
       await page.fill('#fu-default-label', 'Monthly check-in');
       await page.fill('#profile-interval-input', '30');
-      await page.click('[data-save-interval]');
+      await page.locator('#fu-repeat-panel [data-save-interval]').click();
       await page.waitForFunction(() => /Saved/.test(document.getElementById('crm-toast').textContent));
-      let c = await clientById(page, id);
+      c = await clientById(page, id);
       assert.equal(c.next_followup_label, 'Send closing gift');
       assert.equal(c.next_followup_on, chicagoDay(-2));
       assert.equal(c.followup_label, 'Monthly check-in');
@@ -1335,22 +1386,23 @@ for (const vp of VIEWPORTS) {
       // Clear the one-off: the client default label takes over.
       await openProfile(page, id);
       await expandDisclosure(page, '#followup-panel');
+      await expandDisclosure(page, '#fu-repeat-panel');
       await page.fill('#fu-next-label', '');
       await page.fill('#fu-next-date', '');
       await page.fill('#profile-interval-input', '7');
-      await page.click('[data-save-interval]');
+      await page.locator('#fu-repeat-panel [data-save-interval]').click();
       await page.waitForFunction((cid) => { const c = JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid); return !c.next_followup_on && !c.next_followup_label; }, id);
       await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
       await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));
       const text = (await page.locator('[data-client-card-id="demo-client-sarah-jenkins"] .crm-reason-text').first().textContent()).trim();
       assert.match(text, /^Monthly check-in \u00B7 (\d+d late|due today)$/);
 
-      // Set a one-off again, then log a call: the reminder is done.
+      // Set a one-off again (without opening repeating schedule), then log a call: the reminder is done.
       await openProfile(page, id);
       await expandDisclosure(page, '#followup-panel');
       await page.fill('#fu-next-label', 'Send closing gift');
       await page.fill('#fu-next-date', chicagoDay(-1));
-      await page.click('[data-save-interval]');
+      await page.locator('#followup-panel [data-save-interval]').first().click();
       await page.waitForFunction((cid) => JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid).next_followup_label === 'Send closing gift', id);
       await page.locator('#client-profile-dialog [data-close-dialog="client-profile-dialog"]').first().click();
       await page.waitForFunction(() => !document.querySelector('#client-profile-dialog[open]'));

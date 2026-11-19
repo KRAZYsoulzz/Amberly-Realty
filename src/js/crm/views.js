@@ -2054,15 +2054,27 @@ function profileFollowUpSummary(client, follow) {
   const nextLabel = plain1(client.next_followup_label || '');
   const defaultLabel = plain1(client.followup_label || '');
   if (client.stage === 'lost_archived') return `Archived \u00B7 ${every}`;
-  if (follow.status === 'overdue' || follow.status === 'due_today') {
-    return `${follow.urgencyLabel} \u00B7 ${nextLabel || every}`;
-  }
   const customDue = String(client.next_followup_on || '').slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(customDue)) {
-    return `Due ${shortMonthDay(customDue)} \u00B7 ${nextLabel || every}`;
+    const dateLabel = shortMonthDay(customDue);
+    if (follow.status === 'overdue') {
+      return nextLabel
+        ? `${dateLabel} \u00B7 ${nextLabel} (${follow.urgencyLabel})`
+        : `${follow.urgencyLabel} \u00B7 ${dateLabel}`;
+    }
+    if (follow.status === 'due_today') {
+      return nextLabel ? `Today \u00B7 ${nextLabel}` : `Due today (${dateLabel})`;
+    }
+    if (client.snoozed_until && follow.urgencyLabel?.startsWith('Snoozed')) {
+      return nextLabel ? `${follow.urgencyLabel} \u00B7 ${nextLabel}` : `${follow.urgencyLabel} \u00B7 ${dateLabel}`;
+    }
+    return nextLabel ? `${dateLabel} \u00B7 ${nextLabel}` : `Due ${dateLabel}`;
+  }
+  if (follow.status === 'overdue' || follow.status === 'due_today') {
+    return `${follow.urgencyLabel} \u00B7 ${nextLabel || defaultLabel || every}`;
   }
   if (client.snoozed_until && follow.urgencyLabel) {
-    return `${follow.urgencyLabel} \u00B7 ${every}`;
+    return `${follow.urgencyLabel} \u00B7 ${nextLabel || every}`;
   }
   const extra = nextLabel || defaultLabel || follow.urgencyLabel || '';
   return extra ? `${every} \u00B7 ${extra}` : every;
@@ -2148,6 +2160,8 @@ function profileSummaryCardHtml(client, state, cardCls) {
 function profileFollowUpDisclosureHtml(client, follow, cardCls) {
   const canEditLabels = ctx.store.canEditFollowUpLabels?.() !== false;
   const archived = client.stage === 'lost_archived';
+  const interval = Math.max(1, Number(client.check_in_interval_days) || 14);
+  const repeatOpen = archived || !canEditLabels;
   return `<details class="crm-panel crm-disclosure crm-followup-panel${cardCls}" id="followup-panel">
     <summary class="crm-disclosure-summary">
       <div class="crm-disclosure-summary-main">
@@ -2182,29 +2196,41 @@ function profileFollowUpDisclosureHtml(client, follow, cardCls) {
             <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7">1 week</button>
           </div>
         </div>
-      </div>`
-      }
-      <div class="crm-fu-group">
-        <div class="crm-fu-group-head">Regular schedule</div>
-        <div class="crm-fu-field">
-          <label for="profile-interval-input" class="crm-label">Check in every</label>
-          <div class="crm-fu-interval-row">
-            <input type="number" id="profile-interval-input" class="crm-input" min="1" max="365" value="${client.check_in_interval_days}">
-            <span class="crm-fu-unit">days</span>
-          </div>
-        </div>
         ${
           canEditLabels
-            ? `<div class="crm-fu-field">
-          <label for="fu-default-label" class="crm-label">Default reminder note (optional)</label>
-          <input type="text" id="fu-default-label" class="crm-input" maxlength="60" placeholder="e.g. Monthly check-in" value="${escapeHtml(client.followup_label || '')}">
+            ? `<div class="crm-fu-save-row">
+          ${btn('Save follow-up', `data-save-interval="${escapeHtml(client.id)}"`, { variant: 'primary', cls: 'crm-fu-save-btn' })}
         </div>`
             : ''
         }
-      </div>
-      <div class="crm-fu-save-row">
-        ${btn('Save follow-up', `data-save-interval="${escapeHtml(client.id)}"`, { variant: 'primary', cls: 'crm-fu-save-btn' })}
-      </div>
+      </div>`
+      }
+      <details class="crm-fu-repeat" id="fu-repeat-panel"${repeatOpen ? ' open' : ''}>
+        <summary class="crm-fu-repeat-summary">
+          <span class="crm-fu-repeat-summary-text">Repeating schedule (optional) \u00B7 Every ${interval}d</span>
+          ${DISCLOSURE_CHEV_SVG}
+        </summary>
+        <div class="crm-fu-repeat-body">
+          <div class="crm-fu-field">
+            <label for="profile-interval-input" class="crm-label">Check in every</label>
+            <div class="crm-fu-interval-row">
+              <input type="number" id="profile-interval-input" class="crm-input" min="1" max="365" placeholder="14" value="${interval}">
+              <span class="crm-fu-unit">days</span>
+            </div>
+          </div>
+          ${
+            canEditLabels
+              ? `<div class="crm-fu-field">
+            <label for="fu-default-label" class="crm-label">Default reminder note (optional)</label>
+            <input type="text" id="fu-default-label" class="crm-input" maxlength="60" placeholder="e.g. Monthly check-in" value="${escapeHtml(client.followup_label || '')}">
+          </div>`
+              : ''
+          }
+          <div class="crm-fu-save-row">
+            ${btn('Save schedule', `data-save-interval="${escapeHtml(client.id)}"`, { variant: repeatOpen ? 'primary' : 'soft', cls: 'crm-fu-save-btn' })}
+          </div>
+        </div>
+      </details>
     </div>
   </details>`;
 }

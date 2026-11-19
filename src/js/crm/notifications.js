@@ -171,6 +171,85 @@ function clientExtraDetailLines(client, { latestNote = '' } = {}) {
   return lines;
 }
 
+const CHANNEL_LABELS = Object.freeze({
+  call: 'Call',
+  text: 'Text',
+  sms: 'Text',
+  email: 'Email',
+  meeting: 'Meeting',
+  in_person: 'Meeting',
+  inquiry: 'Inquiry',
+});
+
+const SAMPLE_NEXT_TOUCH = 'Check pre-approval letter';
+const SAMPLE_LAST_TOUCH = 'Call (Connected) \u2014 Loved the backyard on Oak Creek Ln';
+
+function parseTimestampMs(ts) {
+  const s = String(ts || '').trim();
+  if (!s) return -Infinity;
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? ms : -Infinity;
+}
+
+function formatChannelLabel(raw) {
+  const key = String(raw || '').trim().toLowerCase();
+  if (!key) return '';
+  if (CHANNEL_LABELS[key]) return CHANNEL_LABELS[key];
+  const cleaned = key.replace(/[_-]+/g, ' ');
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+/**
+ * Pure helper: summarize a client's most recent touch from `contact_logs`
+ * (channel + outcome + note), falling back to their most recent `notes` body.
+ */
+export function getLastTouchSummary(state, clientId) {
+  if (!state || !clientId) return '';
+
+  let bestLog = null;
+  let bestLogMs = -Infinity;
+  let bestLogStr = '';
+  for (const log of state.contact_logs || []) {
+    if (!log || log.client_id !== clientId) continue;
+    const tsStr = String(log.contacted_at || '');
+    const ms = parseTimestampMs(tsStr);
+    if (!bestLog || ms > bestLogMs || (ms === bestLogMs && tsStr > bestLogStr)) {
+      bestLog = log;
+      bestLogMs = ms;
+      bestLogStr = tsStr;
+    }
+  }
+
+  if (bestLog) {
+    const channel = formatChannelLabel(bestLog.channel);
+    const outcome = cleanLabel(bestLog.outcome || '', 40);
+    const note = cleanLabel(bestLog.note || '', 100);
+    if (channel && outcome && note) return `${channel} (${outcome}) \u2014 ${note}`;
+    if (channel && note) return `${channel} \u2014 ${note}`;
+    if (channel && outcome) return `${channel} \u00B7 ${outcome}`;
+    if (outcome && note) return `${outcome} \u2014 ${note}`;
+    const single = note || outcome || channel;
+    if (single) return single;
+  }
+
+  let bestNote = '';
+  let bestNoteMs = -Infinity;
+  let bestNoteStr = '';
+  for (const n of state.notes || []) {
+    if (!n || n.client_id !== clientId) continue;
+    const body = String(n.body || '').replace(/\s+/g, ' ').trim();
+    if (!body) continue;
+    const tsStr = String(n.created_at || '');
+    const ms = parseTimestampMs(tsStr);
+    if (!bestNote || ms > bestNoteMs || (ms === bestNoteMs && tsStr > bestNoteStr)) {
+      bestNote = body;
+      bestNoteMs = ms;
+      bestNoteStr = tsStr;
+    }
+  }
+  return bestNote;
+}
+
 function getLatestNoteForClient(state, clientId) {
   if (!state || !clientId) return '';
   let bestText = '';
@@ -194,17 +273,30 @@ function getLatestNoteForClient(state, clientId) {
   return bestText;
 }
 
+function isNoteAlreadyInLastTouch(lastTouch, latestNote) {
+  const normLast = String(lastTouch || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normNote = cleanLabel(latestNote, 90).toLowerCase();
+  if (!normLast || !normNote) return false;
+  const noteNeedle = normNote.replace(/\u2026$/, '').trim();
+  const lastClean = normLast.replace(/\u2026$/, '').trim();
+  if (!noteNeedle) return false;
+  return normLast.includes(noteNeedle) || (lastClean.length >= 16 && noteNeedle.startsWith(lastClean));
+}
+
 /**
  * Build title, body, and optional Android BigText (`largeBody`/`summaryText`) for a single client's
  * follow-up reminder, explicitly stating how long it has been since the agent last reached out.
  */
-export function formatFollowUpNotification(client, follow, { detailLevel = 'standard', latestNote = '' } = {}) {
+export function formatFollowUpNotification(
+  client,
+  follow,
+  { detailLevel = 'standard', lastTouch = '', latestNote = '' } = {},
+) {
   const level = normalizeDetailLevel(detailLevel);
   const name = String(client?.full_name || 'Client').trim() || 'Client';
-  const customLabel = cleanLabel(
-    client?.next_followup_label || client?.followup_label || '',
-    level === 'detailed' ? 64 : 44,
-  );
+  const rawNextTouch = client?.next_followup_label || client?.followup_label || '';
+  const nextTouchShort = cleanLabel(rawNextTouch, 44);
+  const nextTouchFull = cleanLabel(rawNextTouch, 64);
 
   const duePart =
     follow?.status === 'overdue'
@@ -221,28 +313,36 @@ export function formatFollowUpNotification(client, follow, { detailLevel = 'stan
   }
 
   const lastPhrase = formatLastContactPhrase(follow);
-  const bodyParts = [];
-  if (customLabel) bodyParts.push(`Next: ${customLabel}`);
-  bodyParts.push(lastPhrase, duePart);
-  const baseBody = bodyParts.join(' \u00B7 ');
 
   if (level === 'detailed') {
+    const fullLastTouch = cleanLabel(lastTouch, 110);
+    const shortLastTouch = cleanLabel(lastTouch, 44);
+    const collapsedParts = [];
+    if (nextTouchShort) collapsedParts.push(`Next: ${nextTouchShort}`);
+    if (shortLastTouch) collapsedParts.push(`Last: ${shortLastTouch}`);
+    collapsedParts.push(lastPhrase, duePart);
+
     const lines = [];
-    if (customLabel) lines.push(`Next touch: ${customLabel}`);
+    if (nextTouchFull) lines.push(`Next touch: ${nextTouchFull}`);
+    if (fullLastTouch) lines.push(`Last touch: ${fullLastTouch}`);
     lines.push(`${lastPhrase} \u00B7 ${duePart}`);
-    lines.push(...clientExtraDetailLines(client, { latestNote }));
+    const extraNote = isNoteAlreadyInLastTouch(fullLastTouch, latestNote) ? '' : latestNote;
+    lines.push(...clientExtraDetailLines(client, { latestNote: extraNote }));
     const summaryText = stageAndRoleSummary(client) || duePart;
     return {
       title: `Reach out to ${name}`,
-      body: baseBody,
+      body: collapsedParts.join(' \u00B7 '),
       largeBody: lines.join('\n'),
       summaryText,
     };
   }
 
+  const bodyParts = [];
+  if (nextTouchShort) bodyParts.push(`Next: ${nextTouchShort}`);
+  bodyParts.push(lastPhrase, duePart);
   return {
     title: `Reach out to ${name}`,
-    body: baseBody,
+    body: bodyParts.join(' \u00B7 '),
   };
 }
 
@@ -355,16 +455,23 @@ function formatSummaryDigestNotification(list, { title, detailLevel = 'standard'
   }
   const preview = list
     .slice(0, 3)
-    .map(({ client, follow }) => `${client.full_name} (${shortAgo(follow)})`)
+    .map(({ client, follow }) => {
+      const topic = cleanLabel(client?.next_followup_label || client?.followup_label || '', 28);
+      return topic
+        ? `${client.full_name} (${topic} \u00B7 ${shortAgo(follow)})`
+        : `${client.full_name} (${shortAgo(follow)})`;
+    })
     .join(', ');
   const extraCount = list.length > 3 ? ` + ${list.length - 3} more` : '';
   const body = `${preview}${extraCount}`;
 
   if (level === 'detailed') {
     const lines = list.slice(0, 6).map(({ client, follow }) => {
+      const topic = cleanLabel(client?.next_followup_label || client?.followup_label || '', 36);
       const stage = STAGE_MAP[client?.stage]?.shortLabel || '';
       const due = follow?.status === 'overdue' ? `${follow.overdueDays}d overdue` : 'Due today';
-      return `${client.full_name} \u2014 ${shortAgo(follow)} \u00B7 ${due}${stage ? ` \u00B7 ${stage}` : ''}`;
+      const parts = [topic ? `Next: ${topic}` : '', shortAgo(follow), due, stage].filter(Boolean);
+      return `${client.full_name} \u2014 ${parts.join(' \u00B7 ')}`;
     });
     if (list.length > 6) lines.push(`+ ${list.length - 6} more in Homeward`);
     return {
@@ -448,8 +555,9 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
 
     if (dueList.length > 0 && dueList.length <= 3) {
       for (const { client, follow } of dueList) {
+        const lastTouch = detailLevel === 'detailed' ? getLastTouchSummary(state, client.id) : '';
         const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
-        const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
+        const msg = formatFollowUpNotification(client, follow, { detailLevel, lastTouch, latestNote });
         notifiedFollowupClients.add(client.id);
         items.push({
           dedupeKey: `followup:${client.id}:${todayStr}`,
@@ -464,8 +572,9 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
     } else if (dueList.length >= 4) {
       // Top 2 urgent individual reminders + 1 compact summary of the rest
       for (const { client, follow } of dueList.slice(0, 2)) {
+        const lastTouch = detailLevel === 'detailed' ? getLastTouchSummary(state, client.id) : '';
         const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
-        const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
+        const msg = formatFollowUpNotification(client, follow, { detailLevel, lastTouch, latestNote });
         notifiedFollowupClients.add(client.id);
         items.push({
           dedupeKey: `followup:${client.id}:${todayStr}`,
@@ -599,8 +708,9 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
       if (newlyDue.length > 0 && newlyDue.length <= 3) {
         for (const { client, follow } of newlyDue) {
           if (scheduled.length >= MAX_SCHEDULED_LOCAL_NOTIFICATIONS) break;
+          const lastTouch = detailLevel === 'detailed' ? getLastTouchSummary(state, client.id) : '';
           const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
-          const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
+          const msg = formatFollowUpNotification(client, follow, { detailLevel, lastTouch, latestNote });
           const dedupeKey = `followup:${client.id}:${dateStr}`;
           scheduled.push({
             id: stableNotificationId(dedupeKey),
@@ -659,22 +769,41 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
 export function buildTestNotificationSample(state, todayStr = getTodayDateString()) {
   const prefs = normalizeNotificationPrefs(state?.notification_prefs);
   const detailLevel = prefs.push_detail_level;
+  const formatPreviewForClient = (client, follow) => {
+    const hasNext = Boolean(String(client?.next_followup_label || client?.followup_label || '').trim());
+    const previewClient = hasNext ? client : { ...client, next_followup_label: SAMPLE_NEXT_TOUCH };
+    const realLastTouch = detailLevel === 'detailed' ? getLastTouchSummary(state, client.id) : '';
+    const lastTouch = detailLevel === 'detailed' ? realLastTouch || SAMPLE_LAST_TOUCH : '';
+    const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
+    return formatFollowUpNotification(previewClient, follow, { detailLevel, lastTouch, latestNote });
+  };
+
   const todayItems = buildTodayNotifications(
     { ...state, notification_prefs: { ...prefs, push_enabled: true, push_followups_enabled: true } },
     todayStr,
   );
   if (todayItems.length > 0) {
-    return todayItems[0];
+    const first = todayItems[0];
+    if ((first.kind === 'followup_overdue' || first.kind === 'followup_due') && first.clientId) {
+      const matched = (state?.clients || []).find((c) => c && c.id === first.clientId);
+      if (matched) {
+        const follow = computeFollowUpStatus(matched, todayStr);
+        const msg = formatPreviewForClient(matched, follow);
+        return {
+          ...first,
+          ...spreadRich(msg),
+        };
+      }
+    }
+    return first;
   }
   const active = (state?.clients || []).find((c) => c && c.stage !== 'lost_archived');
   if (active) {
     const follow = computeFollowUpStatus(active, todayStr);
-    const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, active.id) : '';
-    const msg = formatFollowUpNotification(
-      active,
-      { ...follow, status: follow.status === 'overdue' ? 'overdue' : 'due_today' },
-      { detailLevel, latestNote },
-    );
+    const msg = formatPreviewForClient(active, {
+      ...follow,
+      status: follow.status === 'overdue' ? 'overdue' : 'due_today',
+    });
     return {
       dedupeKey: `test:${active.id}`,
       kind: 'followup_due',
@@ -694,10 +823,14 @@ export function buildTestNotificationSample(state, todayStr = getTodayDateString
       budget_min: 450000,
       budget_max: 550000,
       phone: '8175550192',
-      followup_label: 'Check pre-approval letter',
+      followup_label: SAMPLE_NEXT_TOUCH,
     },
     { status: 'due_today', daysAgo: 14, overdueDays: 0 },
-    { detailLevel, latestNote: 'Loved the backyard on Oak Creek Ln' },
+    {
+      detailLevel,
+      lastTouch: detailLevel === 'detailed' ? SAMPLE_LAST_TOUCH : '',
+      latestNote: 'Loved the backyard on Oak Creek Ln',
+    },
   );
   return {
     dedupeKey: 'test:sample',

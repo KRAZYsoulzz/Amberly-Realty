@@ -24,6 +24,7 @@ import {
   roleKind,
   stageMenuLabel,
   stagesForPipeline,
+  STAGE_DEFAULT_INTERVALS,
   STAGE_MAP,
 } from './models.js';
 import { readSellerListingInput, resolveSellerListing, NO_SELLER_LISTING } from './seller-listing.js';
@@ -271,7 +272,7 @@ function renderClientProfileModal(state, todayStr) {
     dialog.dataset.renderedTab === uiState.activeProfileTab;
   const openDetailsIds =
     sameView && uiState.activeProfileTab === 'overview'
-      ? ['followup-panel', 'photo-panel'].filter((id) => {
+      ? ['followup-panel', 'fu-repeat-panel', 'photo-panel'].filter((id) => {
           const el = container.querySelector(`#${id}`);
           return el?.tagName === 'DETAILS' && el.open;
         })
@@ -966,12 +967,21 @@ function bindEvents() {
       const clientId = saveIntervalBtn.getAttribute('data-save-interval');
       const input = document.getElementById('profile-interval-input');
       const client = store.getState().clients.find((c) => c.id === clientId);
-      if (client && input) {
+      if (client) {
         const val = (id) => document.getElementById(id)?.value;
-        const patch = { check_in_interval_days: Number(input.value) || 14 };
+        const patch = {};
+        if (input) {
+          const rawInterval = String(input.value ?? '').trim();
+          const parsedInterval = rawInterval !== '' ? Number(rawInterval) : NaN;
+          if (Number.isFinite(parsedInterval) && parsedInterval >= 1) {
+            patch.check_in_interval_days = Math.max(1, Math.min(365, Math.round(parsedInterval)));
+          }
+        }
         if (document.getElementById('fu-default-label')) patch.followup_label = val('fu-default-label') || '';
         if (document.getElementById('fu-next-date')) {
           patch.next_followup_on = val('fu-next-date') || '';
+          patch.next_followup_label = val('fu-next-label') || '';
+        } else if (document.getElementById('fu-next-label')) {
           patch.next_followup_label = val('fu-next-label') || '';
         }
         store.setClientFollowUp(clientId, patch);
@@ -1699,16 +1709,29 @@ function bindEvents() {
               { pick: fd.get('seller_listing_pick'), address: fd.get('seller_listing_address'), url: fd.get('seller_listing_url') },
               getListings(),
             );
+        const existingId = fd.get('client_id') || null;
+        const existingClient = existingId ? store.getState().clients.find((c) => c.id === existingId) : null;
+        const formStageVal = fd.get('stage');
+        const rawInterval = String(fd.get('check_in_interval_days') ?? '').trim();
+        const parsedInterval = rawInterval !== '' ? Number(rawInterval) : NaN;
+        const resolvedInterval =
+          Number.isFinite(parsedInterval) && parsedInterval >= 1
+            ? Math.max(1, Math.min(365, Math.round(parsedInterval)))
+            : existingClient?.check_in_interval_days || STAGE_DEFAULT_INTERVALS[formStageVal] || 14;
+        const cfNextTouch = String(fd.get('next_followup_label') || '').trim();
+        const cfNextDate = String(fd.get('next_followup_on') || '').trim();
         const { client, deduplicated } = store.upsertClient({
           ...listingFields,
-          id: fd.get('client_id') || null,
+          id: existingId,
           full_name: fd.get('full_name'),
-          stage: fd.get('stage'),
+          stage: formStageVal,
           phone: fd.get('phone'),
           email: fd.get('email'),
           client_role: fd.get('client_role'),
           preferred_contact: fd.get('preferred_contact') || 'Text',
-          check_in_interval_days: fd.get('check_in_interval_days'),
+          check_in_interval_days: resolvedInterval,
+          next_followup_on: cfNextDate,
+          next_followup_label: cfNextTouch,
           min_price: fd.get('min_price'),
           max_price: fd.get('max_price'),
           min_beds: fd.get('min_beds'),
@@ -1718,10 +1741,6 @@ function bindEvents() {
           must_haves: fd.get('must_haves'),
           tags: fd.get('tags'),
         });
-        const cfNextTouch = String(fd.get('next_followup_label') || '').trim();
-        if (cfNextTouch || (fd.get('client_id') && client.next_followup_label)) {
-          store.setClientFollowUp(client.id, { next_followup_label: cfNextTouch });
-        }
         document.getElementById('client-form-dialog')?.close();
         showCrmToast(deduplicated ? `Merged with ${client.full_name}.` : `Saved ${client.full_name}.`);
         if (client.seller_listing_url && !client.seller_listing_thumbnail_url && !client.seller_listing_id) {

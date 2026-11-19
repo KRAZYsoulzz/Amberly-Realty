@@ -256,18 +256,21 @@ export function openClientFormModal(clientId = null) {
   const knownAreas = Array.from(
     new Set([...getServiceAreas(), ...state.clients.flatMap((c) => (Array.isArray(c.areas) ? c.areas : [])), ...selectedAreas]),
   );
-  const defaultInterval =
-    existing?.check_in_interval_days || STAGE_DEFAULT_INTERVALS[existing?.stage || 'lead'] || 14;
-  const archived = existing?.stage === 'lost_archived';
   const formRole = existing?.client_role || 'Buyer';
   const formStage = existing?.stage || stageForRole('lead', formRole);
+  const stageDefaultInterval = STAGE_DEFAULT_INTERVALS[formStage] || 14;
+  const defaultInterval = existing?.check_in_interval_days || stageDefaultInterval;
+  const hasCustomInterval = Boolean(
+    existing?.check_in_interval_days && Number(existing.check_in_interval_days) !== stageDefaultInterval,
+  );
+  const archived = existing?.stage === 'lost_archived';
   const sellerListings = getListings();
 
   const container = show(
     'client-form-dialog',
     `${header('client-form-dialog-title', existing ? `Edit ${t(existing.full_name)}` : 'Add client', 'client-form-dialog', {
       kicker: existing ? 'Edit client' : 'New client',
-      subtitle: existing ? 'Update details, home criteria, or follow-up cadence.' : 'Add a buyer, seller, or lead to your workspace.',
+      subtitle: existing ? 'Update details, home criteria, or follow-up reminder.' : 'Add a buyer, seller, or lead to your workspace.',
     })}
     <form id="crm-client-modal-form" data-crm-form="client-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
@@ -331,17 +334,11 @@ export function openClientFormModal(clientId = null) {
         </div>
         <div class="crm-form-section">
           <span class="crm-form-section-title">Home search</span>
-          <div class="crm-form-grid-2">
-            <div>
-              <label class="crm-label" for="cf-interval">Check in every (days)</label>
-              <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
-            </div>
-            <div>
-              <label class="crm-label" for="cf-home-type">Home type</label>
-              <select id="cf-home-type" name="home_type" class="crm-select">
-                ${HOME_TYPES.map((ht) => `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`).join('')}
-              </select>
-            </div>
+          <div>
+            <label class="crm-label" for="cf-home-type">Home type</label>
+            <select id="cf-home-type" name="home_type" class="crm-select">
+              ${HOME_TYPES.map((ht) => `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`).join('')}
+            </select>
           </div>
           <div class="crm-form-grid-2">
             <div>
@@ -378,13 +375,25 @@ export function openClientFormModal(clientId = null) {
         </div>
         <div class="crm-form-section">
           <span class="crm-form-section-title">Follow-up &amp; tags</span>
-          <div>
-            <label class="crm-label" for="cf-next-touch">Next touch about (optional)</label>
-            <input type="text" id="cf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(existing?.next_followup_label || '')}" placeholder="Check pre-approval, Send comps, Ask about tour" autocomplete="off">
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-next-touch">Next touch about (optional)</label>
+              <input type="text" id="cf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(existing?.next_followup_label || '')}" placeholder="Check pre-approval, Send comps" autocomplete="off">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-next-date">Remind me on (optional)</label>
+              <input type="date" id="cf-next-date" name="next_followup_on" class="crm-input" value="${escapeHtml(existing?.next_followup_on?.slice(0, 10) || '')}">
+            </div>
           </div>
-          <div>
-            <label class="crm-label" for="cf-tags">Tags (comma separated)</label>
-            <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-approved, Dog lover">
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-interval">Repeat every (days, optional)</label>
+              <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${hasCustomInterval ? existing.check_in_interval_days : ''}" placeholder="Auto (${defaultInterval}d)">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-tags">Tags (comma separated)</label>
+              <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-approved, Dog lover">
+            </div>
           </div>
         </div>
       </div>
@@ -405,6 +414,11 @@ export function openClientFormModal(clientId = null) {
     const syncCustom = () => {
       if (slCustom && slPick) slCustom.hidden = slPick.value !== 'custom';
     };
+    const syncIntervalPlaceholder = () => {
+      if (!cfInterval || !cfStage) return;
+      const nextDefault = STAGE_DEFAULT_INTERVALS[cfStage.value] || 14;
+      cfInterval.placeholder = `Auto (${nextDefault}d)`;
+    };
     syncCustom();
     slPick?.addEventListener('change', syncCustom);
 
@@ -415,14 +429,12 @@ export function openClientFormModal(clientId = null) {
         const next = stageForRole(cfStage.value, cfRole.value);
         cfStage.innerHTML = stageOptionsHtmlForRole(cfRole.value, next);
         cfStage.value = next;
-        if (!existing && cfInterval) cfInterval.value = String(STAGE_DEFAULT_INTERVALS[next] || 14);
+        if (!existing) syncIntervalPlaceholder();
       }
     });
 
     if (!existing && cfStage && cfInterval) {
-      cfStage.addEventListener('change', () => {
-        cfInterval.value = String(STAGE_DEFAULT_INTERVALS[cfStage.value] || 14);
-      });
+      cfStage.addEventListener('change', syncIntervalPlaceholder);
     }
   }
 }
