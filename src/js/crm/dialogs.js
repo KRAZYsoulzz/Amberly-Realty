@@ -36,8 +36,24 @@ function show(dialogId, html) {
   const dialog = document.getElementById(dialogId);
   const container = document.getElementById(`${dialogId}-content`);
   if (!dialog || !container) return null;
+  const wasOpen = dialog.open;
+  const prevDialogScroll = wasOpen ? dialog.scrollTop : 0;
+  const prevContainerScroll = wasOpen ? container.scrollTop : 0;
+  const prevBodyScroll = wasOpen ? container.querySelector('.crm-dialog-body')?.scrollTop || 0 : 0;
   container.innerHTML = html;
-  if (!dialog.open) dialog.showModal();
+  if (!wasOpen) {
+    dialog.showModal();
+  } else {
+    const restoreScroll = () => {
+      if (!dialog.open) return;
+      dialog.scrollTop = prevDialogScroll;
+      container.scrollTop = prevContainerScroll;
+      const body = container.querySelector('.crm-dialog-body');
+      if (body) body.scrollTop = prevBodyScroll;
+    };
+    restoreScroll();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreScroll);
+  }
   return container;
 }
 

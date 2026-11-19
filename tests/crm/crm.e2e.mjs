@@ -179,10 +179,31 @@ async function openFilters(page) {
   }
 }
 
+async function selectProfileTab(page, tabKey) {
+  const select = page.locator('#client-profile-dialog #profile-section-select');
+  if (await select.count()) {
+    await select.selectOption(tabKey);
+    await page.waitForFunction(
+      (k) => document.querySelector('#client-profile-dialog #profile-section-select')?.value === k,
+      tabKey,
+    );
+    return;
+  }
+  await page.locator(`#client-profile-dialog [data-profile-tab="${tabKey}"]`).click();
+}
+
+async function expandDisclosure(page, selector) {
+  const details = page.locator(selector);
+  if ((await details.count()) && (await details.evaluate((el) => el.tagName === 'DETAILS' && !el.open))) {
+    await details.locator('> summary').click();
+    await page.waitForFunction((sel) => Boolean(document.querySelector(sel)?.open), selector);
+  }
+}
+
 async function openProfile(page, id, tab = 'overview') {
   await page.locator(`[data-client-card-id="${id}"] [data-open-profile]`).first().click();
   await page.waitForSelector('#client-profile-dialog[open]');
-  if (tab !== 'overview') await page.locator(`#client-profile-dialog [data-profile-tab="${tab}"]`).click();
+  if (tab !== 'overview') await selectProfileTab(page, tab);
 }
 
 async function closeToast(page) {
@@ -595,9 +616,10 @@ for (const vp of VIEWPORTS) {
       await goTab(page, 'archived');
       await page.locator(`[data-archived-client-id="${id}"] [data-open-profile]`).first().click();
       await page.waitForSelector('#client-profile-dialog[open]');
-      assert.equal(await page.locator('#client-profile-dialog .crm-profile-bar [data-restore-client]').count(), 1);
+      const metaRow = page.locator('#client-profile-dialog .crm-profile-meta-row');
+      assert.equal(await metaRow.locator('.crm-profile-restore-btn[data-restore-client]').count(), 1);
       assert.equal(await page.locator('#client-profile-dialog #profile-stage-select').count(), 0);
-      assert.match(await page.locator('#client-profile-dialog .crm-profile-bar').textContent(), /Lost/);
+      assert.match(await metaRow.textContent(), /Lost/);
       await page.click('#client-profile-dialog [data-close-dialog="client-profile-dialog"]');
 
       // Off the clients list and the board.
@@ -779,12 +801,18 @@ for (const vp of VIEWPORTS) {
       // Dialogs.
       await goTab(page, 'clients');
       await openProfile(page, 'demo-client-mason-sterling');
-      for (const tab of ['overview', 'notes', 'logs', 'showings', 'liked', 'keydates']) {
-        await page.locator(`#client-profile-dialog [data-profile-tab="${tab}"]`).click();
+      assert.equal(await page.locator('#client-profile-dialog #profile-section-select').count(), 1, 'Pocket profile uses section dropdown');
+      assert.equal(await page.locator('#followup-panel[open], #photo-panel[open]').count(), 0, 'disclosures start collapsed');
+      await layoutChecks(page, 'profile overview collapsed', '#client-profile-dialog');
+      await shot(page, 'profile-overview', vp);
+      await expandDisclosure(page, '#followup-panel');
+      await expandDisclosure(page, '#photo-panel');
+      await layoutChecks(page, 'profile overview expanded', '#client-profile-dialog');
+      for (const tab of ['notes', 'logs', 'showings', 'liked', 'keydates']) {
+        await selectProfileTab(page, tab);
         await layoutChecks(page, `profile ${tab}`, '#client-profile-dialog');
-        if (tab === 'overview') await shot(page, 'profile-overview', vp);
       }
-      await page.locator('#client-profile-dialog [data-profile-tab="liked"]').click();
+      await selectProfileTab(page, 'liked');
       await shot(page, 'profile-liked', vp);
       await page.click('#client-profile-dialog [data-close-dialog="client-profile-dialog"]');
       await page.locator('[data-open-more]').first().click();
@@ -847,7 +875,7 @@ for (const vp of VIEWPORTS) {
       await page.locator('#client-profile-dialog .crm-card', { hasText: 'Wants a bigger pantry' }).locator('[data-delete-note]').click();
       await page.waitForFunction(() => !/Wants a bigger pantry/.test(document.querySelector('#client-profile-dialog').textContent));
       // Manual log from the profile.
-      await page.locator('#client-profile-dialog [data-profile-tab="logs"]').click();
+      await selectProfileTab(page, 'logs');
       await page.selectOption('#log-channel-select', 'email');
       await page.fill('#log-note-input', 'Sent comps');
       await page.locator('#profile-log-form button[type="submit"]').click();
@@ -951,10 +979,26 @@ for (const vp of VIEWPORTS) {
       assert.equal(await page.locator('.crm-pk-spotlight').count(), 1, 'Pocket spotlight restored');
       assert.equal(await page.locator('#crm-filter-section').isHidden(), true, 'filter bar hidden on Pocket Today');
 
-      // Settings still has no Safe View control, and export downloads a backup.
+      // Settings still has no Safe View control, preserves scroll on Notifications toggles, and export downloads a backup.
       await page.locator('#btn-open-auth-gate').click();
       await page.waitForSelector('#auth-gate-dialog[open]');
       assert.equal(await page.locator('#btn-auth-safe-view').count(), 0, 'no Safe View in Settings');
+      await page.locator('#crm-notif-panel [data-notif-detail="detailed"]').scrollIntoViewIfNeeded();
+      const readSettingsScroll = () =>
+        page.evaluate(() => {
+          const d = document.getElementById('auth-gate-dialog');
+          const c = document.getElementById('auth-gate-dialog-content');
+          const b = c?.querySelector('.crm-dialog-body');
+          return Math.max(d?.scrollTop || 0, c?.scrollTop || 0, b?.scrollTop || 0);
+        });
+      const beforeScroll = await readSettingsScroll();
+      assert.ok(beforeScroll > 50, `expected Settings dialog to scroll down to Notifications (got ${beforeScroll}px)`);
+      await page.locator('#crm-notif-panel label.crm-seg-opt', { has: page.locator('[data-notif-detail="detailed"]') }).click();
+      await page.waitForSelector('#crm-notif-panel [data-notif-detail="detailed"]:checked');
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const afterScroll = await readSettingsScroll();
+      assert.ok(afterScroll > 50, `toggling notification detail must not jump scrollTop to 0 (before ${beforeScroll}px, after ${afterScroll}px)`);
+      assert.ok(Math.abs(afterScroll - beforeScroll) < 40, `scrollTop shifted too much (before ${beforeScroll}px, after ${afterScroll}px)`);
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
       assert.match(download.suggestedFilename(), /^homeward-backup-\d{4}-\d{2}-\d{2}\.json$/);
       await context.close();
@@ -1015,8 +1059,14 @@ for (const vp of VIEWPORTS) {
       await goTab(page, 'clients');
       await openProfile(page, 'demo-client-mason-sterling');
       assert.equal(await page.locator('#client-profile-dialog .crm-bn-profile-head').count(), 1, 'Bento profile header');
-      for (const ptab of ['overview', 'notes', 'logs', 'showings', 'liked', 'keydates']) {
-        await page.locator(`#client-profile-dialog [data-profile-tab="${ptab}"]`).click();
+      assert.equal(await page.locator('#client-profile-dialog #profile-section-select').count(), 1, 'Bento profile uses section dropdown');
+      assert.equal(await page.locator('#followup-panel[open], #photo-panel[open]').count(), 0, 'Bento disclosures start collapsed');
+      await layoutChecks(page, 'bento profile overview collapsed', '#client-profile-dialog');
+      await expandDisclosure(page, '#followup-panel');
+      await expandDisclosure(page, '#photo-panel');
+      await layoutChecks(page, 'bento profile overview expanded', '#client-profile-dialog');
+      for (const ptab of ['notes', 'logs', 'showings', 'liked', 'keydates']) {
+        await selectProfileTab(page, ptab);
         await layoutChecks(page, `bento profile ${ptab}`, '#client-profile-dialog');
       }
       await page.click('#client-profile-dialog [data-close-dialog="client-profile-dialog"]');
@@ -1258,7 +1308,10 @@ for (const vp of VIEWPORTS) {
       await openProfile(page, id);
       const panel = page.locator('#followup-panel');
       assert.equal(await panel.count(), 1);
-      assert.match(await panel.textContent(), /This reminder/);
+      assert.equal(await panel.getAttribute('open'), null, 'follow-up disclosure starts collapsed');
+      await expandDisclosure(page, '#followup-panel');
+      assert.match(await panel.textContent(), /Next check-in/);
+      assert.match(await panel.textContent(), /Regular schedule/);
       await shot(page, 'followup-panel', vp);
       await layoutChecks(page, 'follow-up panel', '#followup-panel');
 
@@ -1281,6 +1334,7 @@ for (const vp of VIEWPORTS) {
 
       // Clear the one-off: the client default label takes over.
       await openProfile(page, id);
+      await expandDisclosure(page, '#followup-panel');
       await page.fill('#fu-next-label', '');
       await page.fill('#fu-next-date', '');
       await page.fill('#profile-interval-input', '7');
@@ -1293,6 +1347,7 @@ for (const vp of VIEWPORTS) {
 
       // Set a one-off again, then log a call: the reminder is done.
       await openProfile(page, id);
+      await expandDisclosure(page, '#followup-panel');
       await page.fill('#fu-next-label', 'Send closing gift');
       await page.fill('#fu-next-date', chicagoDay(-1));
       await page.click('[data-save-interval]');
@@ -1323,6 +1378,8 @@ for (const vp of VIEWPORTS) {
       });
       await openProfile(page, id);
       assert.equal(await page.locator('#photo-panel').count(), 1, 'local mode always offers photos');
+      assert.equal(await page.locator('#photo-panel').getAttribute('open'), null, 'photo disclosure starts collapsed');
+      await expandDisclosure(page, '#photo-panel');
       assert.equal(await page.locator('#photo-panel [data-remove-avatar]').count(), 0, 'nothing to remove yet');
       await page.setInputFiles('#avatar-file-input', { name: 'pic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
       await page.waitForSelector('#avatar-crop-dialog[open]');
@@ -1353,6 +1410,7 @@ for (const vp of VIEWPORTS) {
       // Remove: back to initials.
       await goTab(page, 'clients');
       await openProfile(page, id);
+      await expandDisclosure(page, '#photo-panel');
       await page.click('[data-remove-avatar]');
       await page.waitForFunction((cid) => !JSON.parse(localStorage.getItem('amberly_crm_v1')).clients.find((x) => x.id === cid).avatar_data_url, id);
       assert.equal(await page.locator('#client-profile-dialog .crm-avatar-img').count(), 0);
@@ -1980,6 +2038,7 @@ for (const vp of VIEWPORTS) {
       let { ctx, page, sent } = await run(false);
       assert.equal(await page.locator('#photo-panel').count(), 0, 'no photo upload before the migration');
       assert.equal(await page.locator('#fu-next-label, #fu-default-label').count(), 0, 'no custom label fields before the migration');
+      await expandDisclosure(page, '#followup-panel');
       assert.equal(await page.locator('#profile-interval-input').count(), 1, 'cadence still editable');
       await page.fill('#profile-interval-input', '21');
       await page.click('[data-save-interval]');

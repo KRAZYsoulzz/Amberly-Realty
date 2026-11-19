@@ -264,8 +264,45 @@ function renderClientProfileModal(state, todayStr) {
     if (dialog.open) dialog.close();
     return;
   }
+  const wasOpen = dialog.open;
+  const sameView =
+    wasOpen &&
+    dialog.dataset.renderedClientId === client.id &&
+    dialog.dataset.renderedTab === uiState.activeProfileTab;
+  const openDetailsIds =
+    sameView && uiState.activeProfileTab === 'overview'
+      ? ['followup-panel', 'photo-panel'].filter((id) => {
+          const el = container.querySelector(`#${id}`);
+          return el?.tagName === 'DETAILS' && el.open;
+        })
+      : [];
+  const prevDialogScroll = sameView ? dialog.scrollTop : 0;
+  const prevBodyScroll = sameView ? container.querySelector('.crm-dialog-body')?.scrollTop || 0 : 0;
+
   container.innerHTML = renderProfileHtml(state, todayStr);
-  if (!dialog.open) dialog.showModal();
+  dialog.dataset.renderedClientId = client.id;
+  dialog.dataset.renderedTab = uiState.activeProfileTab;
+  refreshMenuSelects(container);
+
+  for (const id of openDetailsIds) {
+    const el = container.querySelector(`#${id}`);
+    if (el?.tagName === 'DETAILS') el.open = true;
+  }
+
+  if (!wasOpen) {
+    dialog.showModal();
+  } else if (sameView) {
+    const restoreScroll = () => {
+      if (!dialog.open) return;
+      dialog.scrollTop = prevDialogScroll;
+      const body = container.querySelector('.crm-dialog-body');
+      if (body) body.scrollTop = prevBodyScroll;
+    };
+    restoreScroll();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreScroll);
+  } else {
+    dialog.scrollTop = 0;
+  }
 }
 
 /** Put the signed-in agent's name and area in the header, sidebar and tab title (nothing is hardcoded). */
@@ -909,7 +946,9 @@ function bindEvents() {
     if (openProfileBtn) {
       openProfile(openProfileBtn.getAttribute('data-open-profile'), openProfileBtn.getAttribute('data-profile-tab') || 'overview');
       if (openProfileBtn.hasAttribute('data-scroll-followup')) {
-        document.getElementById('followup-panel')?.scrollIntoView({ block: 'center' });
+        const followupPanel = document.getElementById('followup-panel');
+        if (followupPanel?.tagName === 'DETAILS') followupPanel.open = true;
+        followupPanel?.scrollIntoView({ block: 'center' });
         document.getElementById('fu-next-label')?.focus({ preventScroll: true });
       }
       return;
@@ -1318,6 +1357,7 @@ function bindEvents() {
       }).then((perm) => {
         scheduleSyncFromState(store.getState(), { immediate: true });
         openAuthGateModal();
+        (document.getElementById('btn-notif-enable') || document.getElementById('btn-notif-test'))?.focus({ preventScroll: true });
         showCrmToast(perm === 'granted' ? 'Notifications allowed.' : 'Enable notifications in Android Settings.');
       });
       return;
@@ -1333,7 +1373,10 @@ function bindEvents() {
     if (e.target.closest('#btn-ota-check')) {
       showCrmToast('Checking for updates…');
       checkForOtaUpdate({ force: true }).then((res) => {
-        if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+        if (document.getElementById('auth-gate-dialog')?.open) {
+          openAuthGateModal();
+          (document.getElementById('btn-ota-apply') || document.getElementById('btn-ota-check'))?.focus({ preventScroll: true });
+        }
         showCrmToast(res.message, {
           duration: 6000,
           actionLabel: res.updated ? 'Restart' : '',
@@ -1388,23 +1431,34 @@ function bindEvents() {
   );
 
   document.addEventListener('change', (e) => {
+    const profSectionSelect = e.target.closest?.('[data-profile-section-select]');
+    if (profSectionSelect && profSectionSelect.value) {
+      uiState.activeProfileTab = profSectionSelect.value;
+      renderClientProfileModal(store.getState(), getTodayDateString());
+      return;
+    }
+
     const notifToggle = e.target.closest?.('[data-notif-key]');
     if (notifToggle) {
       const key = notifToggle.getAttribute('data-notif-key');
       const checked = Boolean(notifToggle.checked);
       store.updateNotificationPrefs({ [key]: checked });
+      const reopenAuth = () => {
+        if (document.getElementById('auth-gate-dialog')?.open) {
+          openAuthGateModal();
+          document.querySelector(`#auth-gate-dialog [data-notif-key="${key}"]`)?.focus({ preventScroll: true });
+        }
+      };
       if (key === 'push_enabled' && checked && isNativeApp()) {
         requestNotificationPermission({
           onToken: (tok) => store.registerPushToken(tok, 'android'),
         }).then(() => {
           scheduleSyncFromState(store.getState(), { immediate: true });
-          if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+          reopenAuth();
         });
       } else {
         scheduleSyncFromState(store.getState(), { immediate: true });
-        if (key === 'push_enabled' && document.getElementById('auth-gate-dialog')?.open) {
-          openAuthGateModal();
-        }
+        if (key === 'push_enabled') reopenAuth();
       }
       showCrmToast('Notification settings saved.');
       return;
@@ -1427,6 +1481,7 @@ function bindEvents() {
       scheduleSyncFromState(store.getState(), { immediate: true });
       if (document.getElementById('auth-gate-dialog')?.open) {
         openAuthGateModal();
+        document.querySelector('#auth-gate-dialog input[name="notif_detail_level"]:checked')?.focus({ preventScroll: true });
       }
       showCrmToast(`Notification detail set to ${notifDetail.value}.`);
       return;

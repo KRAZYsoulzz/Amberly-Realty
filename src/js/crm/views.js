@@ -2022,11 +2022,245 @@ export function renderQuickOutcomeHtml(info) {
 
 /* ---------- Profile ---------- */
 
-function profileOverview(client, state) {
+const PROFILE_CLOSE_SVG =
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+const DISCLOSURE_CHEV_SVG =
+  '<svg class="crm-disclosure-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+const CONTACT_PHONE_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+const CONTACT_MAIL_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>';
+
+function shortMonthDay(dateStr) {
+  const [y, m, d] = String(dateStr || '').slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return formatDateReadable(dateStr);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(dt);
+}
+
+function profileCompactStatus(client, follow) {
+  const age = pocketAgeText(follow, !client.last_contacted_at ? 'new' : '');
+  if (client.stage === 'lost_archived') return age;
+  const parts = [age];
+  if (follow.urgencyLabel && follow.urgencyLabel.toLowerCase() !== age.toLowerCase()) {
+    parts.push(follow.urgencyLabel);
+  }
+  return parts.join(' \u00B7 ');
+}
+
+function profileFollowUpSummary(client, follow) {
+  const interval = Math.max(1, Number(client.check_in_interval_days) || 14);
+  const every = `Every ${interval}d`;
+  const nextLabel = plain1(client.next_followup_label || '');
+  const defaultLabel = plain1(client.followup_label || '');
+  if (client.stage === 'lost_archived') return `Archived \u00B7 ${every}`;
+  if (follow.status === 'overdue' || follow.status === 'due_today') {
+    return `${follow.urgencyLabel} \u00B7 ${nextLabel || every}`;
+  }
+  const customDue = String(client.next_followup_on || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(customDue)) {
+    return `Due ${shortMonthDay(customDue)} \u00B7 ${nextLabel || every}`;
+  }
+  if (client.snoozed_until && follow.urgencyLabel) {
+    return `${follow.urgencyLabel} \u00B7 ${every}`;
+  }
+  const extra = nextLabel || defaultLabel || follow.urgencyLabel || '';
+  return extra ? `${every} \u00B7 ${extra}` : every;
+}
+
+function profileSummaryCardHtml(client, state, cardCls) {
+  const rawPhone = String(client.phone || '').trim();
+  const telHref = rawPhone ? `tel:${rawPhone.replace(/[^\d+]/g, '')}` : '';
+  const rawEmail = String(client.email || '').trim();
+  const pref = plain1(client.preferred_contact || '');
+  const prefLower = pref.toLowerCase();
+  const prefPill = pref ? `<span class="crm-profile-pref-pill">Prefers ${t(pref)}</span>` : '';
+  const prefOnPhone = prefLower === 'call' || prefLower === 'text';
+  const prefOnEmail = prefLower === 'email';
+
+  const phoneRow = rawPhone
+    ? `<div class="crm-profile-contact-row"><a class="crm-profile-contact-link" href="${escapeHtml(telHref)}"><span class="crm-profile-contact-ico" aria-hidden="true">${CONTACT_PHONE_SVG}</span><span class="crm-profile-contact-val">${t(formatPhoneDisplay(rawPhone))}</span></a>${prefOnPhone ? prefPill : ''}</div>`
+    : `<div class="crm-profile-contact-row is-empty"><span class="crm-profile-contact-ico" aria-hidden="true">${CONTACT_PHONE_SVG}</span><span class="crm-profile-contact-val crm-muted">No phone set</span>${prefOnPhone ? prefPill : ''}</div>`;
+
+  const emailRow = rawEmail
+    ? `<div class="crm-profile-contact-row"><a class="crm-profile-contact-link" href="mailto:${escapeHtml(rawEmail)}"><span class="crm-profile-contact-ico" aria-hidden="true">${CONTACT_MAIL_SVG}</span><span class="crm-profile-contact-val">${t(rawEmail)}</span></a>${prefOnEmail ? prefPill : ''}</div>`
+    : `<div class="crm-profile-contact-row is-empty"><span class="crm-profile-contact-ico" aria-hidden="true">${CONTACT_MAIL_SVG}</span><span class="crm-profile-contact-val crm-muted">No email set</span>${prefOnEmail ? prefPill : ''}</div>`;
+
+  const extraPrefRow = pref && !prefOnPhone && !prefOnEmail ? `<div class="crm-profile-contact-row">${prefPill}</div>` : '';
+
+  const searchChips = [];
+  if (client.min_price || client.max_price) {
+    searchChips.push(t(formatPriceRange(client.min_price, client.max_price)));
+  }
+  const bedsBaths = [
+    client.min_beds ? `${client.min_beds}+ bd` : '',
+    client.min_baths ? `${client.min_baths}+ ba` : '',
+  ]
+    .filter(Boolean)
+    .join(' / ');
+  const homeType = plain1(client.home_type || '');
+  const showHomeType =
+    homeType && (roleKind(client.client_role) !== 'seller' || bedsBaths || client.min_price || client.max_price || client.areas?.length);
+  const homeParts = [bedsBaths ? escapeHtml(bedsBaths) : '', showHomeType ? t(homeType) : ''].filter(Boolean);
+  if (homeParts.length) searchChips.push(homeParts.join(' \u00B7 '));
+  const areas = (Array.isArray(client.areas) ? client.areas : []).map((a) => plain1(a)).filter(Boolean);
+  for (const a of areas) searchChips.push(t(a));
+
+  const metaRows = [];
+  const mustHaves = (Array.isArray(client.must_haves) ? client.must_haves : []).map((m) => plain1(m)).filter(Boolean);
+  if (mustHaves.length) {
+    metaRows.push(
+      `<div class="crm-profile-meta-item"><span class="crm-profile-meta-k">Must-haves</span><span class="crm-profile-meta-v">${t(mustHaves.join(' \u00B7 '))}</span></div>`,
+    );
+  }
+  const sourceLabel = plain1(client.source_label || '');
+  const sourcePage = plain1(client.source_page || '');
+  if (sourceLabel || sourcePage) {
+    const sourceText = `${sourceLabel ? t(sourceLabel) : ''}${sourcePage ? `${sourceLabel ? ' ' : ''}(${t(sourcePage)})` : ''}`;
+    metaRows.push(
+      `<div class="crm-profile-meta-item"><span class="crm-profile-meta-k">Source</span><span class="crm-profile-meta-v">${sourceText}</span></div>`,
+    );
+  }
+  const tags = !state.client_safe_view && Array.isArray(client.tags) ? client.tags.map((x) => plain1(x)).filter(Boolean) : [];
+  if (tags.length) {
+    metaRows.push(
+      `<div class="crm-profile-meta-item"><span class="crm-profile-meta-k">Tags</span><span class="crm-profile-meta-v crm-profile-tags">${tags.map((x) => `<span class="crm-chip">#${t(x)}</span>`).join('')}</span></div>`,
+    );
+  }
+  if (client.stage === 'lost_archived') {
+    const archText = `${t((client.archive_reason === 'lost' ? 'Lost' : 'Archived') + (client.archive_note ? `: ${client.archive_note}` : ''))} \u00B7 ${client.archived_at ? escapeHtml(formatIsoDate(client.archived_at)) : 'Date unknown'}`;
+    metaRows.push(
+      `<div class="crm-profile-meta-item"><span class="crm-profile-meta-k">Archived</span><span class="crm-profile-meta-v">${archText}</span></div>`,
+    );
+  }
+
+  return `<div class="crm-panel crm-profile-summary-card${cardCls}">
+    <div class="crm-profile-contact-rows">
+      ${phoneRow}
+      ${emailRow}
+      ${extraPrefRow}
+    </div>
+    ${searchChips.length ? `<div class="crm-profile-search-row"><div class="crm-profile-search-chips">${searchChips.map((c) => `<span class="crm-profile-summary-chip">${c}</span>`).join('')}</div></div>` : ''}
+    ${metaRows.length ? `<div class="crm-profile-meta-list">${metaRows.join('')}</div>` : ''}
+  </div>`;
+}
+
+function profileFollowUpDisclosureHtml(client, follow, cardCls) {
+  const canEditLabels = ctx.store.canEditFollowUpLabels?.() !== false;
+  const archived = client.stage === 'lost_archived';
+  return `<details class="crm-panel crm-disclosure crm-followup-panel${cardCls}" id="followup-panel">
+    <summary class="crm-disclosure-summary">
+      <div class="crm-disclosure-summary-main">
+        <span class="crm-disclosure-title">Next follow-up</span>
+        <span class="crm-disclosure-sub${follow.status === 'overdue' ? ' is-late' : ''}">${t(profileFollowUpSummary(client, follow))}</span>
+      </div>
+      ${DISCLOSURE_CHEV_SVG}
+    </summary>
+    <div class="crm-disclosure-body">
+      ${
+        archived
+          ? ''
+          : `<div class="crm-fu-group">
+        <div class="crm-fu-group-head">Next check-in</div>
+        ${
+          canEditLabels
+            ? `<div class="crm-fu-field">
+          <label for="fu-next-label" class="crm-label">What's the next check-in about?</label>
+          <input type="text" id="fu-next-label" class="crm-input" maxlength="60" placeholder="e.g. Send comps, Check lender, Closing gift" value="${escapeHtml(client.next_followup_label || '')}">
+        </div>
+        <div class="crm-fu-field">
+          <label for="fu-next-date" class="crm-label">Remind me on</label>
+          <input type="date" id="fu-next-date" class="crm-input" value="${escapeHtml(String(client.next_followup_on || '').slice(0, 10))}">
+        </div>`
+            : ''
+        }
+        <div class="crm-fu-snooze-row">
+          <span class="crm-fu-snooze-label">Push back:</span>
+          <div class="crm-snooze-chips" role="group" aria-label="Snooze follow-up">
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="1">Tomorrow</button>
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="3">3 days</button>
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7">1 week</button>
+          </div>
+        </div>
+      </div>`
+      }
+      <div class="crm-fu-group">
+        <div class="crm-fu-group-head">Regular schedule</div>
+        <div class="crm-fu-field">
+          <label for="profile-interval-input" class="crm-label">Check in every</label>
+          <div class="crm-fu-interval-row">
+            <input type="number" id="profile-interval-input" class="crm-input" min="1" max="365" value="${client.check_in_interval_days}">
+            <span class="crm-fu-unit">days</span>
+          </div>
+        </div>
+        ${
+          canEditLabels
+            ? `<div class="crm-fu-field">
+          <label for="fu-default-label" class="crm-label">Default reminder note (optional)</label>
+          <input type="text" id="fu-default-label" class="crm-input" maxlength="60" placeholder="e.g. Monthly check-in" value="${escapeHtml(client.followup_label || '')}">
+        </div>`
+            : ''
+        }
+      </div>
+      <div class="crm-fu-save-row">
+        ${btn('Save follow-up', `data-save-interval="${escapeHtml(client.id)}"`, { variant: 'primary', cls: 'crm-fu-save-btn' })}
+      </div>
+    </div>
+  </details>`;
+}
+
+function profilePhotoDisclosureHtml(client, cardCls) {
+  if (!ctx.store.canUploadAvatar?.()) return '';
+  const hasPhoto = hasAvatar(client);
+  return `<details class="crm-panel crm-disclosure crm-photo-panel${cardCls}" id="photo-panel">
+    <summary class="crm-disclosure-summary">
+      <div class="crm-disclosure-summary-left">
+        <span class="crm-photo-summary-avatar">${avatar(client.full_name, avatarSrc(client))}</span>
+        <div class="crm-disclosure-summary-main">
+          <span class="crm-disclosure-title">Client photo</span>
+          <span class="crm-disclosure-sub">${hasPhoto ? 'Change photo' : 'Add a photo'}</span>
+        </div>
+      </div>
+      ${DISCLOSURE_CHEV_SVG}
+    </summary>
+    <div class="crm-disclosure-body crm-photo-disclosure-body">
+      <div class="crm-inline">
+        ${avatar(client.full_name, avatarSrc(client))}
+        ${btn(hasPhoto ? 'Change photo' : 'Add photo', `data-pick-avatar="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+        ${hasPhoto ? btn('Remove photo', `data-remove-avatar="${escapeHtml(client.id)}"`, { variant: 'outline' }) : ''}
+        <input type="file" id="avatar-file-input" accept="image/*" hidden data-avatar-client="${escapeHtml(client.id)}">
+      </div>
+    </div>
+  </details>`;
+}
+
+function profileOverview(client, state, follow) {
   const pocket = isPocket();
   const bento = isBento();
-  const nextTouch = pocket || bento ? pocketNextTouchText(client) : '';
   const cardCls = pocket ? ' crm-pk-profile-card' : bento ? ' crm-bn-profile-card' : '';
+
+  if (pocket || bento) {
+    const nextTouch = pocketNextTouchText(client);
+    return `
+    <div class="crm-stack">
+      ${nextTouch ? `<div class="${bento ? 'crm-bn-inset' : 'crm-pk-inset'}" data-next-touch-note="1"><strong>Next touch:</strong> ${t(nextTouch)}</div>` : ''}
+      ${sellerListingPanel(client)}
+      ${purchasedPanel(client)}
+      ${profileSummaryCardHtml(client, state, cardCls)}
+      ${profileFollowUpDisclosureHtml(client, follow, cardCls)}
+      ${profilePhotoDisclosureHtml(client, cardCls)}
+      <div class="crm-actions-row">
+        ${btn('Save to phone', `data-export-vcard="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'contact' })}
+        ${
+          client.stage === 'lost_archived'
+            ? btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })
+            : btn('Archive', `data-archive-client="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'archived' })
+        }
+        ${btn('Delete', `data-delete-client="${escapeHtml(client.id)}"`, { variant: 'danger', ico: 'trash' })}
+      </div>
+    </div>`;
+  }
+
   const dlHtml = `<dl class="crm-dl crm-dl-wide">
         <div><dt>Phone</dt><dd>${t(formatPhoneDisplay(client.phone))}</dd></div>
         <div><dt>Email</dt><dd>${t(client.email || 'Not set')}</dd></div>
@@ -2042,12 +2276,11 @@ function profileOverview(client, state) {
 
   return `
     <div class="crm-stack">
-      ${nextTouch ? `<div class="${bento ? 'crm-bn-inset' : 'crm-pk-inset'}" data-next-touch-note="1"><strong>Next touch:</strong> ${t(nextTouch)}</div>` : ''}
       ${sellerListingPanel(client)}
       ${purchasedPanel(client)}
-      ${pocket || bento ? `<div class="crm-panel${cardCls}">${dlHtml}</div>` : dlHtml}
+      ${dlHtml}
 
-      <div class="crm-panel crm-followup-panel${cardCls}" id="followup-panel">
+      <div class="crm-panel crm-followup-panel" id="followup-panel">
         <h3 class="crm-h3">Follow-up</h3>
         ${
           client.stage === 'lost_archived' || ctx.store.canEditFollowUpLabels?.() === false
@@ -2093,7 +2326,7 @@ function profileOverview(client, state) {
 
       ${
         ctx.store.canUploadAvatar?.()
-          ? `<div class="crm-panel crm-photo-panel${cardCls}" id="photo-panel">
+          ? `<div class="crm-panel crm-photo-panel" id="photo-panel">
         <h3 class="crm-h3">Photo</h3>
         <div class="crm-inline">
           ${avatar(client.full_name, avatarSrc(client))}
@@ -2106,7 +2339,7 @@ function profileOverview(client, state) {
       }
 
       <div class="crm-actions-row">
-        ${pocket || bento ? '' : btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+        ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
         ${btn('Save to phone', `data-export-vcard="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'contact' })}
         ${
           client.stage === 'lost_archived'
@@ -2269,7 +2502,7 @@ export function renderProfileHtml(state, todayStr) {
   const tab = ui.activeProfileTab;
 
   let body = '';
-  if (tab === 'overview') body = profileOverview(client, state);
+  if (tab === 'overview') body = profileOverview(client, state, follow);
   else if (tab === 'notes') body = profileNotes(client, notes, state, ui);
   else if (tab === 'logs') body = profileLogs(client, logs);
   else if (tab === 'liked') body = profileLiked(client, liked);
@@ -2299,86 +2532,54 @@ export function renderProfileHtml(state, todayStr) {
           : '<p class="crm-muted">No dates yet.</p>'
       }</div>`;
 
+  if (pocket || bento) {
+    const p = pocket ? 'crm-pk' : 'crm-bn';
+    const compactStatus = profileCompactStatus(client, follow);
+    const stageControl =
+      client.stage === 'lost_archived'
+        ? `${badge(client.archive_reason === 'lost' ? 'Lost' : 'Archived', 'neutral')}${btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore', cls: 'crm-profile-restore-btn' })}`
+        : `<span class="crm-profile-stage-wrap">${stageSelect(client, 'profile-stage-select')}</span>`;
+    const moreBtn = pocket
+      ? `<button type="button" class="crm-pk-circle-btn crm-profile-more-btn" data-open-more="${escapeHtml(client.id)}" aria-label="More options for ${escapeHtml(plainText(client.full_name))}" title="More">···</button>`
+      : `<button type="button" class="crm-bn-btn is-cream crm-bn-btn-sq crm-profile-more-btn" data-open-more="${escapeHtml(client.id)}" aria-label="More options for ${escapeHtml(plainText(client.full_name))}" title="More"><span>···</span></button>`;
+
+    return `
+      <div class="crm-dialog-header ${p}-profile-head">
+        <div class="crm-dialog-id">
+          ${avatar(client.full_name, avatarSrc(client))}
+          <div class="${p}-profile-id-text">
+            <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? demoMark() : ''}</h2>
+            <div class="crm-profile-meta-row">
+              <span class="${p}-role-pill">${t(client.client_role || 'Buyer')}</span>
+              ${stageControl}
+              <span class="crm-profile-status-line${follow.status === 'overdue' ? ' is-late' : ''}">${escapeHtml(compactStatus)}</span>
+            </div>
+            ${client.purchased_address && client.stage !== 'lost_archived' ? `<div class="crm-small crm-bought-line">Bought ${purchasedLink(client)}</div>` : ''}
+          </div>
+        </div>
+        <button type="button" class="crm-profile-close-x" data-close-dialog="client-profile-dialog" aria-label="Close profile">${PROFILE_CLOSE_SVG}</button>
+      </div>
+      <div class="crm-profile-bar ${p}-profile-bar">
+        ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact', cls: 'crm-profile-contact-btn' })}
+        <div class="crm-profile-section-wrap">
+          <label class="crm-sr-only" for="profile-section-select">Profile section</label>
+          <select id="profile-section-select" class="crm-select crm-profile-section-select" data-profile-section-select="1" aria-label="Profile section">
+            <option value="overview"${tab === 'overview' ? ' selected' : ''}>Overview</option>
+            <option value="notes"${tab === 'notes' ? ' selected' : ''}>Notes (${notes.length})</option>
+            <option value="logs"${tab === 'logs' ? ' selected' : ''}>Log (${logs.length})</option>
+            <option value="showings"${tab === 'showings' ? ' selected' : ''}>Showings (${shows.length})</option>
+            <option value="liked"${tab === 'liked' ? ' selected' : ''}>Liked (${liked.length})</option>
+            <option value="keydates"${tab === 'keydates' ? ' selected' : ''}>Dates (${dates.length})</option>
+          </select>
+        </div>
+        ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft', cls: 'crm-profile-edit-btn' })}
+        ${moreBtn}
+      </div>
+      <div class="crm-dialog-body ${p}-profile-body">${body}</div>`;
+  }
+
   const tabBtn = (key, label, count) =>
     `<button type="button" role="tab" aria-selected="${tab === key}" class="crm-tab ${tab === key ? 'is-active' : ''}" data-profile-tab="${key}">${label}${count !== undefined ? `<span class="crm-count">${count}</span>` : ''}</button>`;
-
-  if (pocket) {
-    return `
-      <div class="crm-dialog-header crm-pk-profile-head">
-        <div class="crm-dialog-id">
-          ${avatar(client.full_name, avatarSrc(client))}
-          <div class="crm-pk-profile-id-text">
-            <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? demoMark() : ''}</h2>
-            <div class="crm-pk-profile-sub">
-              <span class="crm-pk-role-pill">${t(client.client_role || 'Buyer')}</span>
-              <span class="crm-muted crm-small">${escapeHtml(follow.lastContactedLabel)}${client.stage === 'lost_archived' ? '' : ` · ${escapeHtml(follow.urgencyLabel)}`}</span>
-            </div>
-            ${client.purchased_address && client.stage !== 'lost_archived' ? `<div class="crm-small crm-bought-line">Bought ${purchasedLink(client)}</div>` : ''}
-          </div>
-        </div>
-        <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="client-profile-dialog" aria-label="Close profile"><span>Close</span></button>
-      </div>
-      <div class="crm-profile-bar crm-pk-profile-bar">
-        ${
-          client.stage === 'lost_archived'
-            ? `${badge(client.archive_reason === 'lost' ? 'Lost' : 'Archived', 'neutral')}${btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })}`
-            : stageSelect(client, 'profile-stage-select')
-        }
-        <div class="crm-pk-profile-actions">
-          ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
-          ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
-          <button type="button" class="crm-pk-circle-btn" data-open-more="${escapeHtml(client.id)}" aria-label="More options for ${escapeHtml(plainText(client.full_name))}" title="More">···</button>
-        </div>
-      </div>
-      <div class="crm-tabs crm-pk-tabs" role="tablist" aria-label="Client sections">
-        ${tabBtn('overview', 'Overview')}
-        ${tabBtn('notes', 'Notes', notes.length)}
-        ${tabBtn('logs', 'Log', logs.length)}
-        ${tabBtn('showings', 'Showings', shows.length)}
-        ${tabBtn('liked', 'Liked', liked.length)}
-        ${tabBtn('keydates', 'Dates', dates.length)}
-      </div>
-      <div class="crm-dialog-body crm-pk-profile-body">${body}</div>`;
-  }
-
-  if (bento) {
-    return `
-      <div class="crm-dialog-header crm-bn-profile-head">
-        <div class="crm-dialog-id">
-          ${avatar(client.full_name, avatarSrc(client))}
-          <div class="crm-bn-profile-id-text">
-            <h2 id="profile-dialog-title" class="crm-dialog-title">${t(client.full_name)} ${client.is_demo ? demoMark() : ''}</h2>
-            <div class="crm-bn-profile-sub">
-              <span class="crm-bn-role-pill">${t(client.client_role || 'Buyer')}</span>
-              <span class="crm-muted crm-small">${escapeHtml(follow.lastContactedLabel)}${client.stage === 'lost_archived' ? '' : ` · ${escapeHtml(follow.urgencyLabel)}`}</span>
-            </div>
-            ${client.purchased_address && client.stage !== 'lost_archived' ? `<div class="crm-small crm-bought-line">Bought ${purchasedLink(client)}</div>` : ''}
-          </div>
-        </div>
-        <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="client-profile-dialog" aria-label="Close profile"><span>Close</span></button>
-      </div>
-      <div class="crm-profile-bar crm-bn-profile-bar">
-        ${
-          client.stage === 'lost_archived'
-            ? `${badge(client.archive_reason === 'lost' ? 'Lost' : 'Archived', 'neutral')}${btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })}`
-            : stageSelect(client, 'profile-stage-select')
-        }
-        <div class="crm-bn-profile-actions">
-          ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
-          ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
-          <button type="button" class="crm-bn-btn is-cream crm-bn-btn-sq" data-open-more="${escapeHtml(client.id)}" aria-label="More options for ${escapeHtml(plainText(client.full_name))}" title="More"><span>···</span></button>
-        </div>
-      </div>
-      <div class="crm-tabs crm-bn-tabs" role="tablist" aria-label="Client sections">
-        ${tabBtn('overview', 'Overview')}
-        ${tabBtn('notes', 'Notes', notes.length)}
-        ${tabBtn('logs', 'Log', logs.length)}
-        ${tabBtn('showings', 'Showings', shows.length)}
-        ${tabBtn('liked', 'Liked', liked.length)}
-        ${tabBtn('keydates', 'Dates', dates.length)}
-      </div>
-      <div class="crm-dialog-body crm-bn-profile-body">${body}</div>`;
-  }
 
   return `
     <div class="crm-dialog-header">
