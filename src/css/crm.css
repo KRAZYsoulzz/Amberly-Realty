@@ -2859,3 +2859,100 @@
 .crm-notif-time-wrap .crm-input {
   min-height: var(--tap);
 }
+
+/* ---------- enrichment touches (sync trigger, SMS templates, flexible snooze, matches) ---------- */
+
+.crm-sync-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 8px;
+  margin: -12px -8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.crm-sync-trigger:hover,
+.crm-sync-trigger:active {
+  background: var(--teal-tint);
+  color: var(--teal-ink);
+}
+
+.crm-sms-templates {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.crm-sms-chips {
+  display: grid;
+  gap: 8px;
+}
+.crm-sms-chip {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink) !important;
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.crm-sms-chip:hover {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+}
+.crm-sms-chip strong {
+  font-size: 14px;
+  color: var(--teal-ink);
+}
+.crm-sms-chip span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.crm-snooze-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.crm-more-snooze {
+  align-items: flex-start;
+  cursor: default;
+}
+.crm-more-snooze:hover {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.crm-more-snooze-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.crm-more-snooze-body strong {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.crm-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+}
+.crm-match-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}

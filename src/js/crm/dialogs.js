@@ -4,8 +4,9 @@
  */
 import { findListing, findListingByRowId, getListings, listingCredit } from './listings.js';
 import { sellerListingPickHtml, stageOptionsHtmlForRole } from './seller-listing.js';
-import { areaLabel, defaultArea, getProfile, getServiceAreas, slugify } from './profile.js';
+import { areaLabel, defaultArea, getProfile, getServiceAreas, listingPageUrl, slugify } from './profile.js';
 import {
+  addCalendarDays,
   escapeHtml,
   getFriendlyFirstName,
   getTodayDateString,
@@ -23,6 +24,12 @@ import { ctx } from './ctx.js';
 import { buildTestNotificationSample, normalizeNotificationPrefs } from './notifications.js';
 import { getPushStatus } from './native-push.js';
 import { getOtaStatus } from './ota-updater.js';
+import {
+  buildListingShareSmsBody,
+  buildSmsHref,
+  buildSmsTemplates,
+  matchBuyersForListing,
+} from './enrichments.js';
 
 function show(dialogId, html) {
   const dialog = document.getElementById(dialogId);
@@ -104,7 +111,8 @@ export function contactHref(client, channel) {
 }
 
 export function openContactDialog(clientId) {
-  const client = ctx.store.getState().clients.find((c) => c.id === clientId);
+  const state = ctx.store.getState();
+  const client = state.clients.find((c) => c.id === clientId);
   if (!client) return;
   const row = (channel, label, value, missing) => {
     const href = contactHref(client, channel);
@@ -113,6 +121,23 @@ export function openContactDialog(clientId) {
     }
     return `<a class="crm-contact-row" href="${escapeHtml(href)}" data-one-tap-contact="${channel}" data-client-id="${escapeHtml(client.id)}" data-contact-row="${channel}">${icon(channel, 32)}<span class="crm-contact-text"><strong>${label}</strong><span>${escapeHtml(value)}</span></span></a>`;
   };
+  const hasPhone = Boolean(contactHref(client, 'text'));
+  const templates = hasPhone ? buildSmsTemplates(client, state, getTodayDateString()) : [];
+  const templateHtml = templates.length
+    ? `<div class="crm-sms-templates">
+        <span class="crm-label">Quick text templates</span>
+        <div class="crm-sms-chips">
+          ${templates
+            .map(
+              (tpl) => `<a class="crm-sms-chip" href="${escapeHtml(buildSmsHref(client.phone, tpl.body))}" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}" data-contact-note="${escapeHtml(`Quick text: ${tpl.label}`)}" title="${escapeHtml(tpl.body)}">
+                <strong>${escapeHtml(tpl.label)}</strong>
+                <span>${escapeHtml(tpl.body)}</span>
+              </a>`,
+            )
+            .join('')}
+        </div>
+      </div>`
+    : '';
   show(
     'crm-contact-dialog',
     `${header('crm-contact-dialog-title', `Contact ${t(getFriendlyFirstName(client.full_name))}`, 'crm-contact-dialog')}
@@ -120,6 +145,7 @@ export function openContactDialog(clientId) {
       ${row('call', 'Call', client.phone || '', 'No phone')}
       ${row('text', 'Text', client.phone || '', 'No phone')}
       ${row('email', 'Email', client.email || '', 'No email')}
+      ${templateHtml}
     </div>`,
   );
 }
@@ -139,7 +165,17 @@ export function openMoreSheet(clientId) {
       ${item('showings', 'Log tour', `data-open-new-showing="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
       ${item('liked', 'Liked homes', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="liked" data-close-dialog="crm-more-dialog"`)}
       ${item('note', 'Follow-up', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="overview" data-scroll-followup="1" data-close-dialog="crm-more-dialog"`)}
-      ${item('snooze', 'Snooze 3 days', `data-snooze-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
+      <div class="crm-contact-row crm-more-snooze">
+        ${icon('snooze', 32)}
+        <div class="crm-more-snooze-body">
+          <strong>Snooze</strong>
+          <div class="crm-snooze-chips" role="group" aria-label="Snooze duration">
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="1" data-close-dialog="crm-more-dialog">Tomorrow</button>
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="3" data-close-dialog="crm-more-dialog">3 days</button>
+            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7" data-close-dialog="crm-more-dialog">1 week</button>
+          </div>
+        </div>
+      </div>
       ${item('archived', 'Archive', `data-archive-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
     </div>`,
   );
@@ -311,81 +347,111 @@ export function openClientFormModal(clientId = null) {
 
 /* ---------- showing form ---------- */
 
-export function openShowingFormModal(preselectedClientId = '', preselectedListingId = '') {
+export function openShowingFormModal(
+  preselectedClientId = '',
+  preselectedListingId = '',
+  { showing = null, sharedUrl = '', sharedAddress = '' } = {},
+) {
   const state = ctx.store.getState();
   const todayStr = getTodayDateString();
-  const defaultListing =
-    getListings().find((l) => String(l.id) === String(preselectedListingId)) || getListings()[0];
-  const clients = state.clients.filter((c) => c.stage !== 'lost_archived');
+  const listings = getListings();
+  const matchedExistingListing = showing
+    ? listings.find(
+        (l) =>
+          (showing.listing_id && String(l.id) === String(showing.listing_id)) ||
+          (showing.listing_slug && l.slug === showing.listing_slug),
+      )
+    : null;
+  const useCustom = Boolean(sharedUrl || sharedAddress || (showing && !matchedExistingListing));
+  const defaultListing = useCustom
+    ? null
+    : matchedExistingListing ||
+      listings.find((l) => String(l.id) === String(preselectedListingId)) ||
+      listings[0] ||
+      null;
+  const clients = state.clients.filter(
+    (c) => c.stage !== 'lost_archived' || (showing && c.id === showing.client_id),
+  );
+  const pickedClientId = showing?.client_id || preselectedClientId;
+  const ratingVal = Number(showing?.rating || 5);
+  const interestVal = showing?.interest_level || 'Loved it';
 
   const container = show(
     'showing-form-dialog',
-    `${header('showing-form-dialog-title', 'Log tour', 'showing-form-dialog')}
+    `${header('showing-form-dialog-title', showing ? 'Edit tour' : 'Log tour', 'showing-form-dialog')}
     <form id="crm-showing-modal-form" data-crm-form="showing-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
+        <input type="hidden" name="showing_id" value="${escapeHtml(showing?.id || '')}">
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="sf-client-id">Client *</label>
             <select id="sf-client-id" name="client_id" class="crm-select" required>
-              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === preselectedClientId ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
+              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === pickedClientId ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="crm-label" for="sf-date">Date *</label>
-            <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${todayStr}" required>
+            <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${escapeHtml(String(showing?.showing_date || todayStr).slice(0, 10))}" required>
           </div>
         </div>
         <div>
           <label class="crm-label" for="sf-listing-source">Home</label>
           <select id="sf-listing-source" name="listing_source" class="crm-select">
-            ${getListings().map((l) => `<option value="${escapeHtml(String(l.id))}"${String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
-            <option value="custom"${defaultListing ? '' : ' selected'}>Other address</option>
+            ${listings.map((l) => `<option value="${escapeHtml(String(l.id))}"${!useCustom && String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
+            <option value="custom"${useCustom || !defaultListing ? ' selected' : ''}>Other address</option>
           </select>
           <p class="crm-hint crm-credit" id="sf-listing-credit">${t(listingCredit(defaultListing))}</p>
         </div>
-        <div id="sf-custom-address-fields" class="crm-form-grid-2"${defaultListing ? ' hidden' : ''}>
+        <div id="sf-custom-address-fields" class="crm-form-grid-2"${!useCustom && defaultListing ? ' hidden' : ''}>
           <div>
             <label class="crm-label" for="sf-custom-addr">Street address *</label>
-            <input type="text" id="sf-custom-addr" class="crm-input" placeholder="412 Oak Ridge Rd">
+            <input type="text" id="sf-custom-addr" class="crm-input" value="${escapeHtml(showing?.property_address || sharedAddress || '')}" placeholder="412 Oak Ridge Rd">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-city">City</label>
-            <input type="text" id="sf-custom-city" class="crm-input" value="" placeholder="City, ST">
+            <input type="text" id="sf-custom-city" class="crm-input" value="${escapeHtml(showing?.property_city || '')}" placeholder="City, ST">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-price">Price ($)</label>
-            <input type="number" id="sf-custom-price" class="crm-input">
+            <input type="number" id="sf-custom-price" class="crm-input" value="${showing?.property_price ?? ''}">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-link">Listing link</label>
-            <input type="text" id="sf-custom-link" class="crm-input" inputmode="url" placeholder="https://" autocomplete="off">
+            <input type="text" id="sf-custom-link" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_listing_url || sharedUrl || '')}" placeholder="https://" autocomplete="off">
           </div>
           <div>
             <label class="crm-label" for="sf-custom-photo">Photo link (optional)</label>
-            <input type="text" id="sf-custom-photo" class="crm-input" inputmode="url" placeholder="https://" autocomplete="off">
+            <input type="text" id="sf-custom-photo" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_thumb_url || '')}" placeholder="https://" autocomplete="off">
           </div>
         </div>
         <div class="crm-form-grid-2">
           <div>
             <label class="crm-label" for="sf-rating">Rating</label>
             <select id="sf-rating" name="rating" class="crm-select">
-              <option value="5" selected>5 of 5 · Loved it</option>
-              <option value="4">4 of 5 · Strong</option>
-              <option value="3">3 of 5 · Maybe</option>
-              <option value="2">2 of 5 · Not quite</option>
-              <option value="1">1 of 5 · Passed</option>
+              <option value="5"${ratingVal === 5 ? ' selected' : ''}>5 of 5 · Loved it</option>
+              <option value="4"${ratingVal === 4 ? ' selected' : ''}>4 of 5 · Strong</option>
+              <option value="3"${ratingVal === 3 ? ' selected' : ''}>3 of 5 · Maybe</option>
+              <option value="2"${ratingVal === 2 ? ' selected' : ''}>2 of 5 · Not quite</option>
+              <option value="1"${ratingVal === 1 ? ' selected' : ''}>1 of 5 · Passed</option>
             </select>
           </div>
           <div>
             <label class="crm-label" for="sf-interest">Interest</label>
             <select id="sf-interest" name="interest_level" class="crm-select">
-              <option value="Loved it">Loved it</option><option value="Top Contender">Top contender</option><option value="Maybe">Maybe</option><option value="Passed">Passed</option>
+              ${[
+                ['Loved it', 'Loved it'],
+                ['Top Contender', 'Top contender'],
+                ['Maybe', 'Maybe'],
+                ['Passed', 'Passed'],
+              ]
+                .map(([val, lbl]) => `<option value="${val}"${interestVal === val ? ' selected' : ''}>${lbl}</option>`)
+                .join('')}
             </select>
           </div>
         </div>
         <div>
           <label class="crm-label" for="sf-feedback">Feedback</label>
-          <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3"></textarea>
+          <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3">${escapeHtml(showing?.feedback || '')}</textarea>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -474,7 +540,7 @@ export function openKeyDateFormModal(preselectedClientId = '', { kd = null, date
 
 /* ---------- liked house form ---------- */
 
-export function openLikedFormModal(clientId, houseId = null) {
+export function openLikedFormModal(clientId, houseId = null, { prefillAddress = '', prefillUrl = '' } = {}) {
   const state = ctx.store.getState();
   const existing = houseId ? state.liked_houses.find((h) => h.id === houseId) : null;
   const pickedId =
@@ -499,11 +565,11 @@ export function openLikedFormModal(clientId, houseId = null) {
         </div>
         <div>
           <label class="crm-label" for="lf-address">Address *</label>
-          <input type="text" id="lf-address" name="address" class="crm-input" value="${escapeHtml(existing?.address || '')}" maxlength="240" required autocomplete="off">
+          <input type="text" id="lf-address" name="address" class="crm-input" value="${escapeHtml(existing?.address || prefillAddress || '')}" maxlength="240" required autocomplete="off">
         </div>
         <div>
           <label class="crm-label" for="lf-link">Listing link (optional)</label>
-          <input type="text" id="lf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.listing_url || '')}" placeholder="https://" autocomplete="off">
+          <input type="text" id="lf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.listing_url || prefillUrl || '')}" placeholder="https://" autocomplete="off">
         </div>
         <div>
           <label class="crm-label" for="lf-photo">Photo link (optional)</label>
@@ -796,6 +862,8 @@ export function openAuthGateModal() {
         <div class="crm-actions-row">
           <button type="button" id="btn-auth-safe-view" class="crm-btn crm-btn-outline" data-toggle-safe-view="1" aria-pressed="${Boolean(state.client_safe_view)}">${icon('safe', 22)}<span>Safe view: ${state.client_safe_view ? 'On' : 'Off'}</span></button>
           <button type="button" id="btn-export-json" class="crm-btn crm-btn-outline">${icon('export', 22)}<span>Export</span></button>
+          <button type="button" id="btn-import-csv" class="crm-btn crm-btn-outline">${icon('add', 22)}<span>Import CSV</span></button>
+          <input type="file" id="crm-csv-import-input" accept=".csv,text/csv" hidden>
           <button type="button" class="crm-btn crm-btn-outline" data-trigger-wipe-demo=""><span>Wipe demo</span></button>
           <button type="button" class="crm-btn crm-btn-soft" data-trigger-reset-demo=""><span>Reset demo</span></button>
         </div>
@@ -1063,5 +1131,131 @@ export async function openAvatarCropModal({ file, name = '', onSave }) {
       button.disabled = false;
       container.querySelector('#avatar-error').textContent = err?.message || "Couldn't save that photo.";
     }
+  });
+}
+
+/* ---------- listing <-> buyer matches ---------- */
+
+export function openListingMatchesModal(listingId) {
+  const listing = findListing(listingId);
+  if (!listing) return;
+  const state = ctx.store.getState();
+  const matches = matchBuyersForListing(listing, state.clients);
+  const rawLink = listingPageUrl(listing.slug, listing);
+  const siteBase =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_CRM_SITE_URL
+      ? String(import.meta.env.VITE_CRM_SITE_URL).replace(/\/+$/, '')
+      : typeof window !== 'undefined' && /^https?:/i.test(window.location.origin)
+        ? window.location.origin
+        : '';
+  const shareUrl = /^https?:/i.test(rawLink) ? rawLink : siteBase ? `${siteBase}${rawLink}` : rawLink;
+
+  show(
+    'crm-more-dialog',
+    `${header('crm-more-dialog-title', `Matching buyers · ${t(listing.address)}`, 'crm-more-dialog')}
+    <div class="crm-contact-list">
+      <p class="crm-muted crm-small" style="margin:0;">${t(listing.priceFormatted || '')}${listing.city ? ` · ${t(listing.city)}` : ''}${listing.beds ? ` · ${listing.beds} bd` : ''}${listing.baths ? ` / ${listing.baths} ba` : ''}</p>
+      ${
+        matches.length
+          ? matches
+              .map(({ client, reasons }) => {
+                const smsBody = buildListingShareSmsBody(client, listing, shareUrl);
+                const smsHref = buildSmsHref(client.phone, smsBody);
+                return `<div class="crm-match-row">
+                  <div class="crm-match-main">
+                    <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog">${t(client.full_name)}</button>
+                    <span class="crm-muted crm-small">${escapeHtml(reasons.join(' · '))}</span>
+                  </div>
+                  ${
+                    smsHref
+                      ? `<a class="crm-btn crm-btn-primary crm-btn-sm" href="${escapeHtml(smsHref)}" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}" data-contact-note="${escapeHtml(`Sent listing: ${listing.address}`)}" data-close-dialog="crm-more-dialog">${icon('text', 20)}<span>Text</span></a>`
+                      : `<button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-open-contact="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"><span>Contact</span></button>`
+                  }
+                </div>`;
+              })
+              .join('')
+          : '<p class="crm-muted">No matching active buyers right now.</p>'
+      }
+    </div>`,
+  );
+}
+
+/* ---------- under-contract deadlines prompt ---------- */
+
+export function openUnderContractModal(clientId) {
+  const client = ctx.store.getState().clients.find((c) => c.id === clientId);
+  if (!client) return;
+  const todayStr = getTodayDateString();
+  const suggestedOption = addCalendarDays(todayStr, 7);
+  const suggestedClosing = addCalendarDays(todayStr, 30);
+  show(
+    'keydate-form-dialog',
+    `${header('keydate-form-dialog-title', `Contract dates · ${t(getFriendlyFirstName(client.full_name))}`, 'keydate-form-dialog')}
+    <form id="crm-under-contract-form" data-crm-form="under-contract" class="crm-dialog-form">
+      <div class="crm-dialog-body crm-form-grid">
+        <input type="hidden" name="client_id" value="${escapeHtml(client.id)}">
+        <p class="crm-muted crm-small" style="margin:0;">Optional — add contract deadlines straight to Key Dates and reminders.</p>
+        <div>
+          <label class="crm-label" for="uc-option-date">Option deadline</label>
+          <input type="date" id="uc-option-date" name="option_deadline" class="crm-input" value="${suggestedOption}">
+          <p class="crm-hint">Clear if there is no option period. Reminds 2 days before.</p>
+        </div>
+        <div>
+          <label class="crm-label" for="uc-closing-date">Closing date</label>
+          <input type="date" id="uc-closing-date" name="closing_date" class="crm-input" value="${suggestedClosing}">
+          <p class="crm-hint">Clear to skip. Reminds 7 days before.</p>
+        </div>
+      </div>
+      <div class="crm-dialog-footer">
+        <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="keydate-form-dialog"><span>Skip</span></button>
+        <button type="submit" class="crm-btn crm-btn-primary"><span>Save dates</span></button>
+      </div>
+    </form>`,
+  );
+}
+
+/* ---------- android shared listing sheet ---------- */
+
+export function openSharedLinkModal({ url = '', address = '', rawText = '' } = {}) {
+  const clients = ctx.store.getState().clients.filter((c) => c.stage !== 'lost_archived');
+  const displayAddr = address || url || rawText;
+  const container = show(
+    'crm-more-dialog',
+    `${header('crm-more-dialog-title', 'Save shared listing', 'crm-more-dialog')}
+    <div class="crm-contact-list">
+      <div class="crm-panel" style="padding:10px 12px;">
+        <div class="crm-notif-label">${escapeHtml(displayAddr.slice(0, 140))}</div>
+        ${url && url !== displayAddr ? `<div class="crm-notif-hint" style="word-break:break-all;">${escapeHtml(url)}</div>` : ''}
+      </div>
+      <div>
+        <label class="crm-label" for="shared-client-select">Client</label>
+        <select id="shared-client-select" class="crm-select">
+          ${
+            clients.length
+              ? clients.map((c) => `<option value="${escapeHtml(c.id)}">${t(c.full_name)}</option>`).join('')
+              : '<option value="">No active clients</option>'
+          }
+        </select>
+      </div>
+      <div class="crm-actions-row crm-actions-fill">
+        <button type="button" id="btn-shared-save-liked" class="crm-btn crm-btn-primary"${clients.length ? '' : ' disabled'}>${icon('liked', 22)}<span>Save as Liked Home</span></button>
+        <button type="button" id="btn-shared-log-tour" class="crm-btn crm-btn-soft"${clients.length ? '' : ' disabled'}>${icon('showings', 22)}<span>Log Tour</span></button>
+      </div>
+    </div>`,
+  );
+  if (!container) return;
+  const pickClient = () => container.querySelector('#shared-client-select')?.value || '';
+  const closeSheet = () => document.getElementById('crm-more-dialog')?.close();
+  container.querySelector('#btn-shared-save-liked')?.addEventListener('click', () => {
+    const cid = pickClient();
+    if (!cid) return;
+    closeSheet();
+    openLikedFormModal(cid, null, { prefillAddress: address, prefillUrl: url });
+  });
+  container.querySelector('#btn-shared-log-tour')?.addEventListener('click', () => {
+    const cid = pickClient();
+    if (!cid) return;
+    closeSheet();
+    openShowingFormModal(cid, '', { sharedAddress: address, sharedUrl: url });
   });
 }

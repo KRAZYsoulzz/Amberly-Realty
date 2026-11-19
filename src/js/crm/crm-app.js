@@ -48,6 +48,7 @@ import {
   renderShowingsView,
 } from './views.js';
 import {
+  contactHref,
   openArchiveConfirm,
   openAuthGateModal,
   openAvatarCropModal,
@@ -56,14 +57,24 @@ import {
   openContactDialog,
   openKeyDateFormModal,
   openLikedFormModal,
+  openListingMatchesModal,
   openMoreSheet,
   openPurchasedHomeModal,
   openSetPasswordModal,
+  openSharedLinkModal,
   openSignupModal,
   openShowingFormModal,
+  openUnderContractModal,
   readLikedForm,
   readPurchasedForm,
 } from './dialogs.js';
+import {
+  buildClientVcard,
+  buildKeyDateIcs,
+  parseClientsCsv,
+  parseSharedListingText,
+  triggerHaptic,
+} from './enrichments.js';
 import { cleanHttpUrl, cleanImageUrl, normalizePurchasedHomeInput } from './liked.js';
 import { fetchListingPreview } from './preview.js';
 import {
@@ -527,16 +538,39 @@ async function attachPurchasedPreview(clientId, link) {
   });
 }
 
+function downloadTextFile(filename, content, mimeType) {
+  if (isNativeApp() && typeof window !== 'undefined' && typeof window.HomewardNative?.openFile === 'function') {
+    const ok = window.HomewardNative.openFile(filename, mimeType, content);
+    if (ok) return;
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function handleStageChange(clientId, newStage) {
   if (!ACTIVE_STAGE_KEYS.includes(newStage)) return;
+  const prevStage = store.getState().clients.find((c) => c.id === clientId)?.stage;
   const result = store.updateClientStage(clientId, newStage);
   if (!result) return;
   if (result.celebratoryClosed) {
+    triggerHaptic([16, 40, 24]);
     triggerClosingConfetti();
     showCrmToast(`Closed! Anniversary reminder added for ${getFriendlyFirstName(result.client.full_name)}.`);
     if (newStage === 'closed' && !result.client.purchased_address) openPurchasedHomeModal(clientId, { prompt: true });
   } else {
+    triggerHaptic(12);
     showCrmToast(`Moved ${getFriendlyFirstName(result.client.full_name)} to ${STAGE_MAP[newStage]?.label || newStage}`);
+    if (
+      prevStage !== newStage &&
+      (newStage === 'under_contract' || newStage === 'seller_under_contract')
+    ) {
+      openUnderContractModal(clientId);
+    }
   }
 }
 
@@ -781,11 +815,13 @@ function bindEvents() {
       if (href.startsWith('#') || window.__CRM_SUPPRESS_PROTOCOL_NAV__) e.preventDefault();
       const channel = contactLink.getAttribute('data-one-tap-contact') || 'call';
       const clientId = contactLink.getAttribute('data-client-id');
+      const customNote = contactLink.getAttribute('data-contact-note') || '';
       if (clientId) {
+        triggerHaptic(12);
         const res = store.logContact(clientId, {
           channel,
           outcome: 'Connected',
-          note: `One-tap ${channel} initiated from CRM`,
+          note: customNote || `One-tap ${channel} initiated from CRM`,
         });
         uiState.lastQuickLog = {
           logId: res.logEntry.id,
@@ -797,6 +833,7 @@ function bindEvents() {
           outcome: res.logEntry.outcome,
         };
         document.getElementById('crm-contact-dialog')?.close();
+        document.getElementById('crm-more-dialog')?.close();
         renderQuickOutcomeBar();
         showCrmToast(`Logged ${channel} with ${getFriendlyFirstName(res.client.full_name)}`);
       }
@@ -900,10 +937,66 @@ function bindEvents() {
     const snoozeBtn = e.target.closest('[data-snooze-client]');
     if (snoozeBtn) {
       const clientId = snoozeBtn.getAttribute('data-snooze-client');
+      const days = Math.max(1, Number(snoozeBtn.getAttribute('data-snooze-days')) || 3);
       if (clientId) {
-        store.snoozeClientFollowUp(clientId, 3);
-        showCrmToast('Snoozed for 3 days.');
+        store.snoozeClientFollowUp(clientId, days);
+        triggerHaptic(12);
+        const msg =
+          days === 1 ? 'Snoozed until tomorrow.' : days === 7 ? 'Snoozed for 1 week.' : `Snoozed for ${days} days.`;
+        showCrmToast(msg);
       }
+      return;
+    }
+
+    const manualSyncBtn = e.target.closest('[data-manual-sync]');
+    if (manualSyncBtn) {
+      if (store.getState().mode === 'supabase' && store.getState().authUser?.access_token) {
+        store.syncFromSupabase().then(() => showCrmToast('Synced.'));
+      } else {
+        openAuthGateModal();
+      }
+      return;
+    }
+
+    const vcardBtn = e.target.closest('[data-export-vcard]');
+    if (vcardBtn) {
+      const cid = vcardBtn.getAttribute('data-export-vcard');
+      const client = store.getState().clients.find((c) => c.id === cid);
+      if (client) {
+        const safeName = String(client.full_name || 'client').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+        const profile = getProfile();
+        downloadTextFile(
+          `${safeName}.vcf`,
+          buildClientVcard(client, { agentLabel: profile.brokerage || profile.display_name || 'Homeward CRM' }),
+          'text/vcard;charset=utf-8',
+        );
+        showCrmToast(`Saved ${getFriendlyFirstName(client.full_name)} contact card.`);
+      }
+      return;
+    }
+
+    const icsBtn = e.target.closest('[data-export-ics]');
+    if (icsBtn) {
+      const kdId = icsBtn.getAttribute('data-export-ics');
+      const st = store.getState();
+      const kd = st.key_dates.find((k) => k.id === kdId);
+      const client = kd ? st.clients.find((c) => c.id === kd.client_id) : null;
+      if (kd && client) {
+        const slug = `${client.full_name}-${kd.label}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'key-date';
+        downloadTextFile(`${slug}.ics`, buildKeyDateIcs(kd, client, getTodayDateString()), 'text/calendar;charset=utf-8');
+        showCrmToast('Calendar event downloaded.');
+      }
+      return;
+    }
+
+    const matchesBtn = e.target.closest('[data-open-listing-matches]');
+    if (matchesBtn) {
+      openListingMatchesModal(matchesBtn.getAttribute('data-open-listing-matches'));
+      return;
+    }
+
+    if (e.target.closest('#btn-import-csv')) {
+      document.getElementById('crm-csv-import-input')?.click();
       return;
     }
 
@@ -963,6 +1056,13 @@ function bindEvents() {
     const delNoteBtn = e.target.closest('[data-delete-note]');
     if (delNoteBtn) {
       store.deleteNote(delNoteBtn.getAttribute('data-delete-note'));
+      return;
+    }
+
+    const editShowingBtn = e.target.closest('[data-edit-showing]');
+    if (editShowingBtn) {
+      const showing = store.getState().showings.find((s) => s.id === editShowingBtn.getAttribute('data-edit-showing'));
+      if (showing) openShowingFormModal('', '', { showing });
       return;
     }
 
@@ -1181,13 +1281,11 @@ function bindEvents() {
     }
 
     if (e.target.closest('#btn-export-json')) {
-      const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `homeward-backup-${getTodayDateString()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadTextFile(
+        `homeward-backup-${getTodayDateString()}.json`,
+        store.exportBackupJson(),
+        'application/json',
+      );
       showCrmToast('Backup downloaded.');
       return;
     }
@@ -1260,6 +1358,43 @@ function bindEvents() {
       store.updateNotificationPrefs({ digest_time_local: notifTime.value });
       scheduleSyncFromState(store.getState(), { immediate: true });
       showCrmToast(`Daily reminder time set to ${notifTime.value}.`);
+      return;
+    }
+
+    const csvInput = e.target.closest?.('#crm-csv-import-input');
+    if (csvInput) {
+      const file = csvInput.files?.[0];
+      csvInput.value = '';
+      if (file) {
+        file
+          .text()
+          .then((text) => {
+            const { rows, skipped } = parseClientsCsv(text);
+            if (!rows.length) {
+              showCrmToast('No client rows found in that CSV.');
+              return;
+            }
+            let added = 0;
+            let merged = 0;
+            for (const { clientInput, note } of rows) {
+              try {
+                const { client, deduplicated } = store.upsertClient(clientInput);
+                if (deduplicated) merged += 1;
+                else added += 1;
+                if (note && client?.id) store.addNote(client.id, note);
+              } catch {
+                // skip malformed individual row
+              }
+            }
+            document.getElementById('auth-gate-dialog')?.close();
+            const parts = [];
+            if (added) parts.push(`${added} added`);
+            if (merged) parts.push(`${merged} updated`);
+            if (skipped) parts.push(`${skipped} skipped`);
+            showCrmToast(`CSV import: ${parts.join(', ') || 'done'}.`);
+          })
+          .catch(() => showCrmToast("Couldn't read that CSV file."));
+      }
       return;
     }
 
@@ -1386,6 +1521,7 @@ function bindEvents() {
       const note = document.getElementById('log-note-input')?.value || '';
       if (clientId) {
         store.logContact(clientId, { channel, outcome, note });
+        triggerHaptic(12);
         showCrmToast('Logged.');
       }
       return;
@@ -1514,14 +1650,61 @@ function bindEvents() {
           feedback: fd.get('feedback'),
         };
       }
-      const { showing, autoAdvancedStage } = store.addShowing(payload);
-      document.getElementById('showing-form-dialog')?.close();
-      if (!showing.property_thumb_url && showing.property_listing_url) {
-        attachShowingPreview(showing.id, showing.property_listing_url);
+      const editingShowingId = fd.get('showing_id');
+      if (editingShowingId) {
+        const updated = store.updateShowing(editingShowingId, payload);
+        document.getElementById('showing-form-dialog')?.close();
+        if (!updated.property_thumb_url && updated.property_listing_url) {
+          attachShowingPreview(updated.id, updated.property_listing_url);
+        }
+        showCrmToast(`Updated tour at ${updated.property_address}.`);
+      } else {
+        const { showing, autoAdvancedStage } = store.addShowing(payload);
+        document.getElementById('showing-form-dialog')?.close();
+        if (!showing.property_thumb_url && showing.property_listing_url) {
+          attachShowingPreview(showing.id, showing.property_listing_url);
+        }
+        showCrmToast(
+          autoAdvancedStage ? `Logged tour at ${showing.property_address}. Moved to Touring.` : `Logged tour at ${showing.property_address}.`,
+        );
       }
-      showCrmToast(
-        autoAdvancedStage ? `Logged tour at ${showing.property_address}. Moved to Touring.` : `Logged tour at ${showing.property_address}.`,
-      );
+      return;
+    }
+
+    if (formId === 'crm-under-contract-form' || formKind === 'under-contract') {
+      e.preventDefault();
+      const fd = new FormData(formEl);
+      const clientId = fd.get('client_id');
+      const optionDate = String(fd.get('option_deadline') || '').trim();
+      const closingDate = String(fd.get('closing_date') || '').trim();
+      let savedCount = 0;
+      if (clientId && optionDate) {
+        store.addKeyDate({
+          client_id: clientId,
+          date_type: 'option_deadline',
+          label: 'Option deadline',
+          event_date: optionDate,
+          reminder_days_before: 2,
+          recurring_annual: false,
+        });
+        savedCount += 1;
+      }
+      if (clientId && closingDate) {
+        store.addKeyDate({
+          client_id: clientId,
+          date_type: 'closing_date',
+          label: 'Closing date',
+          event_date: closingDate,
+          reminder_days_before: 7,
+          recurring_annual: false,
+        });
+        savedCount += 1;
+      }
+      document.getElementById('keydate-form-dialog')?.close();
+      if (savedCount > 0) {
+        triggerHaptic(12);
+        showCrmToast(`Added ${plural(savedCount, 'contract date')} to Key Dates.`);
+      }
       return;
     }
 
@@ -1736,13 +1919,51 @@ function bootstrapCrm() {
 
   initNativeBridge({
     store,
-    onOpenTarget: ({ clientId, tab }) => {
+    onOpenTarget: ({ clientId, tab, actionId }) => {
+      const targetClient = clientId ? store.getState().clients.find((c) => c.id === clientId) : null;
+      if (actionId === 'snooze_3d' && targetClient) {
+        store.snoozeClientFollowUp(targetClient.id, 3);
+        triggerHaptic(12);
+        showCrmToast(`Snoozed ${getFriendlyFirstName(targetClient.full_name)} for 3 days.`);
+        return;
+      }
+      if ((actionId === 'text' || actionId === 'call') && targetClient) {
+        const href = contactHref(targetClient, actionId);
+        if (href) {
+          triggerHaptic(12);
+          const res = store.logContact(targetClient.id, {
+            channel: actionId,
+            outcome: 'Connected',
+            note: `Notification quick ${actionId}`,
+          });
+          uiState.lastQuickLog = {
+            logId: res.logEntry.id,
+            clientId: targetClient.id,
+            clientName: res.client.full_name,
+            channel: actionId,
+            phone: res.client.phone,
+            email: res.client.email,
+            outcome: res.logEntry.outcome,
+          };
+          renderQuickOutcomeBar();
+          window.location.href = href;
+          return;
+        }
+        openContactDialog(targetClient.id);
+        return;
+      }
       if (tab && TABS.includes(tab)) {
         uiState.activeTab = tab;
         renderApp(store.getState());
       }
-      if (clientId && store.getState().clients.some((c) => c.id === clientId)) {
-        openProfile(clientId);
+      if (targetClient) {
+        openProfile(targetClient.id);
+      }
+    },
+    onSharedLink: ({ text, subject }) => {
+      const parsed = parseSharedListingText(text, subject);
+      if (parsed.url || parsed.address) {
+        openSharedLinkModal(parsed);
       }
     },
     onForegroundMessage: ({ title, body, clientId, tab }) => {

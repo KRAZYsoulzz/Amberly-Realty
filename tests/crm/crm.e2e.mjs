@@ -66,7 +66,7 @@ async function startAuthServer() {
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Auth Vite did not start in 40s')), 40000);
     authServer.stdout.on('data', (d) => {
-      if (String(d).includes('Local:')) {
+      if (String(d).replace(/\x1b\[[0-9;]*m/g, '').includes('Local:')) {
         clearTimeout(timer);
         resolve();
       }
@@ -83,15 +83,15 @@ async function startServer() {
   const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   server = spawn(process.execPath, [viteBin, '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
     cwd: ROOT,
-    // Supabase is switched off so tests can never reach a real project.
-    env: { ...process.env, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    // Supabase and external site URL are switched off so demo E2E tests stay fully self-contained.
+    env: { ...process.env, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_CRM_SITE_URL: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   baseUrl = `http://127.0.0.1:${port}`;
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Vite did not start in 40s')), 40000);
     server.stdout.on('data', (d) => {
-      if (String(d).includes('Local:')) {
+      if (String(d).replace(/\x1b\[[0-9;]*m/g, '').includes('Local:')) {
         clearTimeout(timer);
         resolve();
       }
@@ -842,7 +842,7 @@ for (const vp of VIEWPORTS) {
       const card = page.locator('#crm-sec-overdue [data-client-card-id]').first();
       const id = await card.getAttribute('data-client-card-id');
       await card.locator('[data-open-more]').click();
-      await page.locator('#crm-more-dialog [data-snooze-client]').click();
+      await page.locator('#crm-more-dialog [data-snooze-client][data-snooze-days="3"]').click();
       const c = await clientById(page, id);
       assert.ok(c.snoozed_until, 'snoozed_until set');
       assert.equal(await page.locator(`#crm-sec-overdue [data-client-card-id="${id}"], #crm-sec-due [data-client-card-id="${id}"]`).count(), 0, 'out of follow-ups');
@@ -2243,6 +2243,10 @@ for (const vp of VIEWPORTS) {
       assert.match(await page.textContent('#crm-confirm-dialog'), /The listing now shows Pending\./);
       await page.click('#btn-confirm-dialog-accept');
       await page.waitForFunction(() => !document.querySelector('#crm-confirm-dialog[open]'));
+      // Moving to Under contract opens the optional contract deadlines prompt; dismiss it to continue.
+      await page.waitForSelector('#crm-under-contract-form');
+      await page.click('#keydate-form-dialog [data-close-dialog="keydate-form-dialog"]');
+      await page.waitForFunction(() => !document.querySelector('#keydate-form-dialog[open]'));
       await page.waitForTimeout(900);
       const sent = writes.flat().filter((b) => b && b.id === 'c-sell-1');
       assert.ok(sent.some((b) => b.stage === 'seller_under_contract'), `stage write sent: ${JSON.stringify(sent).slice(0, 300)}`);

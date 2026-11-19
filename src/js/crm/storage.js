@@ -667,7 +667,7 @@ export function createCrmStore(opts = {}) {
     return syncRunsCache.value;
   }
 
-  const SILENT_SYNC_COOLDOWN_MS = 9000;
+  const SILENT_SYNC_COOLDOWN_MS = 10_000;
   let syncInFlight = null;
   let lastSyncCompletedAt = 0;
   let lastListingsSnapshot = '';
@@ -691,16 +691,16 @@ export function createCrmStore(opts = {}) {
    * merging remote records with any remaining unsynced local records (never overwriting).
    *
    * When `{ silent: true }` is passed (foreground/focus/online auto-sync):
-   * - Respects a ~9s cooldown (unless `force: true`, e.g. coming back online)
+   * - Respects `minIntervalMs` (default 10s, bypassed when `force: true`, e.g. coming back online)
    * - Deduplicates concurrent in-flight syncs
    * - Skips `notify()` when nothing changed so open modals / half-typed notes are never disrupted
    */
-  async function syncFromSupabase({ silent = false, force = false } = {}) {
+  async function syncFromSupabase({ silent = false, force = false, minIntervalMs = SILENT_SYNC_COOLDOWN_MS } = {}) {
     if (state.mode !== 'supabase' || !state.authUser?.access_token) return;
     if (silent) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (syncInFlight) return syncInFlight;
-      if (!force && Date.now() - lastSyncCompletedAt < SILENT_SYNC_COOLDOWN_MS) return;
+      if (!force && Date.now() - lastSyncCompletedAt < minIntervalMs) return;
     } else if (syncInFlight) {
       return syncInFlight;
     }
@@ -880,7 +880,7 @@ export function createCrmStore(opts = {}) {
         }
       });
       window.addEventListener('focus', () => {
-        syncFromSupabase({ silent: true });
+        syncFromSupabase({ silent: true, minIntervalMs: 10_000 });
       });
       window.addEventListener('online', () => {
         syncFromSupabase({ silent: true, force: true });
@@ -888,7 +888,7 @@ export function createCrmStore(opts = {}) {
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
-            syncFromSupabase({ silent: true });
+            syncFromSupabase({ silent: true, minIntervalMs: 10_000 });
           }
         });
       }
@@ -1900,6 +1900,56 @@ export function createCrmStore(opts = {}) {
     return { showing: showingRecord, autoAdvancedStage };
   }
 
+  function updateShowing(showingId, patch = {}) {
+    const existing = state.showings.find((s) => s.id === showingId);
+    if (!existing) throw new Error('That tour no longer exists.');
+    const address = String(patch.property_address ?? existing.property_address ?? '').trim();
+    if (!address) throw new Error('Property address is required.');
+    const nextClientId = patch.client_id || existing.client_id;
+    const client = state.clients.find((c) => c.id === nextClientId);
+    if (!client) throw new Error('Please select a client for this showing.');
+
+    const next = {
+      ...existing,
+      client_id: nextClientId,
+      listing_id: patch.listing_id !== undefined ? patch.listing_id : existing.listing_id,
+      listing_slug: patch.listing_slug !== undefined ? patch.listing_slug : existing.listing_slug,
+      mls_number: patch.mls_number !== undefined ? patch.mls_number : existing.mls_number,
+      property_address: address,
+      property_city:
+        patch.property_city !== undefined ? String(patch.property_city || '').trim() : existing.property_city,
+      property_price:
+        patch.property_price !== undefined
+          ? patch.property_price !== '' && patch.property_price !== null
+            ? Number(patch.property_price)
+            : null
+          : existing.property_price,
+      property_thumb_url:
+        patch.property_thumb_url !== undefined ? patch.property_thumb_url || null : existing.property_thumb_url,
+      property_listing_url:
+        patch.property_listing_url !== undefined ? patch.property_listing_url || null : existing.property_listing_url,
+      showing_instructions:
+        patch.showing_instructions !== undefined
+          ? String(patch.showing_instructions || '').trim()
+          : existing.showing_instructions,
+      is_amberly_listing:
+        patch.is_amberly_listing !== undefined ? Boolean(patch.is_amberly_listing) : existing.is_amberly_listing,
+      showing_date: String(patch.showing_date || existing.showing_date).slice(0, 10),
+      rating: Math.max(1, Math.min(5, Number(patch.rating ?? existing.rating) || 4)),
+      interest_level: patch.interest_level || existing.interest_level || 'Loved it',
+      feedback: patch.feedback !== undefined ? String(patch.feedback || '').trim() : existing.feedback,
+    };
+
+    state.showings = state.showings.map((s) => (s.id === showingId ? next : s));
+    enqueueDirtyOp('showings', 'upsert', next.id, next);
+    notify();
+
+    if (state.mode === 'supabase' && state.authUser?.access_token) {
+      flushDirtyOps({ contextLabel: 'Update showing' });
+    }
+    return next;
+  }
+
   function deleteShowing(showingId) {
     state.showings = state.showings.filter((s) => s.id !== showingId);
     enqueueDirtyOp('showings', 'delete', showingId);
@@ -2410,6 +2460,7 @@ export function createCrmStore(opts = {}) {
     updateContactOutcome,
     undoContactLog,
     addShowing,
+    updateShowing,
     setShowingThumbnail,
     deleteShowing,
     addKeyDate,

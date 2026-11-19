@@ -12,6 +12,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   buildLocalSchedulePlan,
   buildTestNotificationSample,
+  FOLLOWUP_ACTION_TYPE_ID,
   NOTIFICATION_CHANNELS,
   normalizeNotificationPrefs,
 } from './notifications.js';
@@ -69,6 +70,18 @@ async function ensureChannels() {
         vibration: true,
       });
     }
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: FOLLOWUP_ACTION_TYPE_ID,
+          actions: [
+            { id: 'text', title: 'Text' },
+            { id: 'call', title: 'Call' },
+            { id: 'snooze_3d', title: 'Snooze 3d' },
+          ],
+        },
+      ],
+    });
     channelsReady = true;
   } catch {
     // Non-Android or channel creation unsupported
@@ -185,6 +198,7 @@ export function scheduleSyncFromState(state, { immediate = false } = {}) {
             body: n.body,
             ...(n.largeBody ? { largeBody: n.largeBody } : {}),
             ...(n.summaryText ? { summaryText: n.summaryText } : {}),
+            ...(n.actionTypeId ? { actionTypeId: n.actionTypeId } : {}),
             channelId: n.channelId,
             smallIcon: 'ic_stat_homeward',
             iconColor: '#0F5E5C',
@@ -265,6 +279,7 @@ export async function sendTestNotification(state) {
         body: sample.body,
         ...(sample.largeBody ? { largeBody: sample.largeBody } : {}),
         ...(sample.summaryText ? { summaryText: sample.summaryText } : {}),
+        ...(sample.actionTypeId ? { actionTypeId: sample.actionTypeId } : {}),
         channelId: sample.channelId,
         smallIcon: 'ic_stat_homeward',
         iconColor: '#0F5E5C',
@@ -289,7 +304,7 @@ export async function sendTestNotification(state) {
  *   onBackButton?: () => boolean,
  * }} opts
  */
-export async function initNativeBridge({ store, onOpenTarget, onForegroundMessage, onBackButton } = {}) {
+export async function initNativeBridge({ store, onOpenTarget, onForegroundMessage, onBackButton, onSharedLink } = {}) {
   if (initialized) return;
   initialized = true;
 
@@ -306,16 +321,46 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
 
   await ensureChannels();
 
-  // Tapping a scheduled local notification opens the exact client profile or tab
+  // Tapping a scheduled local notification (or one of its Text / Call / Snooze 3d actions)
   try {
     await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
       const extra = event?.notification?.extra || {};
+      const actionId = event?.actionId || 'tap';
       if (typeof onOpenTarget === 'function') {
-        onOpenTarget({ clientId: extra.clientId || null, tab: extra.tab || 'today' });
+        onOpenTarget({ clientId: extra.clientId || null, tab: extra.tab || 'today', actionId });
       }
     });
   } catch {
     // Ignore listener error
+  }
+
+  // Android ACTION_SEND share target (cold launch + warm resume)
+  if (typeof onSharedLink === 'function' && typeof window !== 'undefined') {
+    const deliverShare = (raw) => {
+      if (!raw) return;
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed && (parsed.text || parsed.subject)) {
+          onSharedLink({ text: String(parsed.text || ''), subject: String(parsed.subject || '') });
+        }
+      } catch {
+        // Ignore malformed share payload
+      }
+    };
+    window.addEventListener('homewardShare', (ev) => {
+      try {
+        const pending = window.HomewardShare?.consumePendingShare?.();
+        deliverShare(pending || ev?.detail);
+      } catch {
+        deliverShare(ev?.detail);
+      }
+    });
+    try {
+      const initial = window.HomewardShare?.consumePendingShare?.();
+      if (initial) setTimeout(() => deliverShare(initial), 350);
+    } catch {
+      // Ignore if native share bridge unavailable
+    }
   }
 
   // FCM remote push listeners (only attached when google-services.json is bundled)
@@ -370,7 +415,7 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
     // Silently pull fresh cloud changes & refresh scheduled reminders when returning to foreground
     await CapApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive && store) {
-        store.syncFromSupabase?.({ silent: true });
+        store.syncFromSupabase?.({ silent: true, minIntervalMs: 10_000 });
         scheduleSyncFromState(store.getState());
       }
     });

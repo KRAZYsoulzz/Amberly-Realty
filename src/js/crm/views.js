@@ -33,6 +33,7 @@ import { avatarSrc, hasAvatar } from './avatars.js';
 import { SORT_OPTIONS, sortClients } from './sort.js';
 import { getLikedHouseHref, getPurchasedHomeHref } from './liked.js';
 import { buildTodayBuckets, todaySummary } from './today.js';
+import { buildDirectionsUrl, matchBuyersForListing } from './enrichments.js';
 import {
   avatar,
   formatDateReadable,
@@ -731,6 +732,8 @@ export function renderShowingCard(sh, state, todayStr) {
       ${sh.feedback ? `<p class="crm-quote">${t(sh.feedback)}</p>` : ''}
       <div class="crm-actions-row crm-actions-fill">
         ${client ? btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' }) : ''}
+        ${btn('Edit', `data-edit-showing="${escapeHtml(sh.id)}"`, { variant: 'soft' })}
+        ${buildDirectionsUrl(sh.property_address, sh.property_city) ? `<a class="crm-btn crm-btn-outline" href="${escapeHtml(buildDirectionsUrl(sh.property_address, sh.property_city))}" target="_blank" rel="noopener noreferrer">${icon('pin', 20)}<span>Directions</span></a>` : ''}
         ${btn('Remove', `data-delete-showing="${escapeHtml(sh.id)}"`, { variant: 'outline', ico: 'trash' })}
       </div>
     </div>
@@ -763,8 +766,10 @@ export function renderShowingsView(state, todayStr) {
               const tourCount = state.showings.filter(
                 (s) => String(s.listing_id) === String(l.id) || s.listing_slug === l.slug,
               ).length;
+              const matches = matchBuyersForListing(l, state.clients);
               const heroUrl =
                 l.photos?.[l.heroIndex || 0]?.galleryUrl || l.photos?.[0]?.galleryUrl || '/listing-fallback.svg';
+              const dirUrl = buildDirectionsUrl(l.address, [l.city, l.state].filter(Boolean).join(', '));
               return `<article class="crm-card crm-showing">
                 ${houseThumb(heroUrl, 'crm-showing-thumb')}
                 <div class="crm-showing-body">
@@ -773,7 +778,9 @@ export function renderShowingsView(state, todayStr) {
                   ${listingCredit(l) ? `<p class="crm-hint crm-credit">${t(listingCredit(l))}</p>` : ''}
                   ${instructions ? `<p class="crm-callout">${icon('pin', 18)}<span>${t(instructions)}</span></p>` : ''}
                   <div class="crm-actions-row crm-actions-fill">
+                    ${matches.length ? btn(`${matches.length} matching ${matches.length === 1 ? 'buyer' : 'buyers'}`, `data-open-listing-matches="${escapeHtml(String(l.id))}"`, { variant: 'primary', ico: 'clients' }) : ''}
                     ${btn(`Log tour (${tourCount})`, `data-open-new-showing="" data-preselect-listing="${escapeHtml(String(l.id))}"`, { variant: 'soft', ico: 'showings' })}
+                    ${dirUrl ? `<a class="crm-btn crm-btn-outline" href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer">${icon('pin', 20)}<span>Directions</span></a>` : ''}
                   </div>
                 </div>
               </article>`;
@@ -836,6 +843,7 @@ function renderAgendaRow({ kd, client }, dateStr, todayStr) {
     </div>
     <div class="crm-actions-row crm-actions-fill">
       ${btn('Contact', `data-open-contact="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'contact' })}
+      ${btn('Add to calendar', `data-export-ics="${escapeHtml(kd.id)}"`, { variant: 'outline', ico: 'keydates' })}
       ${btn('Edit', `data-edit-keydate="${escapeHtml(kd.id)}"`, { variant: 'soft' })}
       ${btn('Remove', `data-delete-keydate="${escapeHtml(kd.id)}"`, { variant: 'outline', ico: 'trash' })}
     </div>
@@ -1031,7 +1039,15 @@ function profileOverview(client, state) {
         </div>
         <div class="crm-inline">
           ${btn('Save', `data-save-interval="${escapeHtml(client.id)}"`, { variant: 'primary' })}
-          ${client.stage !== 'lost_archived' ? btn('Snooze 3 days', `data-snooze-client="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'snooze' }) : ''}
+          ${
+            client.stage !== 'lost_archived'
+              ? `<div class="crm-snooze-chips" role="group" aria-label="Snooze follow-up">
+                  <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="1">Tomorrow</button>
+                  <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="3">3 days</button>
+                  <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7">1 week</button>
+                </div>`
+              : ''
+          }
         </div>
       </div>
 
@@ -1051,6 +1067,7 @@ function profileOverview(client, state) {
 
       <div class="crm-actions-row">
         ${btn('Edit', `data-edit-client="${escapeHtml(client.id)}"`, { variant: 'soft' })}
+        ${btn('Save to phone', `data-export-vcard="${escapeHtml(client.id)}"`, { variant: 'outline', ico: 'contact' })}
         ${
           client.stage === 'lost_archived'
             ? btn('Restore', `data-restore-client="${escapeHtml(client.id)}"`, { variant: 'primary', ico: 'restore' })
@@ -1149,6 +1166,7 @@ export function renderLikedCard(h) {
       </div>
     </div>
     <div class="crm-actions-row crm-actions-fill">
+      ${buildDirectionsUrl(h.address, h.city) ? `<a class="crm-btn crm-btn-outline" href="${escapeHtml(buildDirectionsUrl(h.address, h.city))}" target="_blank" rel="noopener noreferrer">${icon('pin', 20)}<span>Directions</span></a>` : ''}
       ${btn('Edit', `data-edit-liked="${escapeHtml(h.id)}"`, { variant: 'soft' })}
       ${btn('Remove', `data-delete-liked="${escapeHtml(h.id)}"`, { variant: 'outline', ico: 'trash' })}
     </div>
@@ -1211,7 +1229,7 @@ export function renderProfileHtml(state, todayStr) {
                 const st = computeKeyDateStatus(kd, todayStr);
                 return `<div class="crm-card crm-card-flat"><div class="crm-split"><div><strong>${t(kd.label)}</strong>
                   <div class="crm-muted crm-small">${escapeHtml(formatDateReadable(st.nextOccurrenceStr))} · ${escapeHtml(st.badgeLabel)}</div></div>
-                  <div class="crm-inline">${btn('Edit', `data-edit-keydate="${escapeHtml(kd.id)}"`, { variant: 'soft' })}${btn('Remove', `data-delete-keydate="${escapeHtml(kd.id)}"`, { variant: 'outline' })}</div></div></div>`;
+                  <div class="crm-inline">${btn('Calendar', `data-export-ics="${escapeHtml(kd.id)}"`, { variant: 'outline' })}${btn('Edit', `data-edit-keydate="${escapeHtml(kd.id)}"`, { variant: 'soft' })}${btn('Remove', `data-delete-keydate="${escapeHtml(kd.id)}"`, { variant: 'outline' })}</div></div></div>`;
               })
               .join('')}</div>`
           : '<p class="crm-muted">No dates yet.</p>'

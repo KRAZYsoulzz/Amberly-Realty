@@ -46,6 +46,8 @@ export const NOTIFICATION_CHANNELS = Object.freeze({
 
 export const NOTIFICATION_DETAIL_LEVELS = Object.freeze(['minimal', 'standard', 'detailed']);
 
+export const FOLLOWUP_ACTION_TYPE_ID = 'HOMEWARD_FOLLOWUP_ACTIONS';
+
 export const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
   push_enabled: true,
   push_followups_enabled: true,
@@ -155,12 +157,13 @@ function clientExtraDetailLines(client, { latestNote = '' } = {}) {
   const metaParts = [];
   const roleStage = stageAndRoleSummary(client);
   if (roleStage) metaParts.push(roleStage);
-  const areas = Array.isArray(client?.preferred_areas)
-    ? client.preferred_areas.filter(Boolean).slice(0, 2).join(', ')
-    : '';
+  const rawAreas = Array.isArray(client?.areas) ? client.areas : client?.preferred_areas;
+  const areas = Array.isArray(rawAreas) ? rawAreas.filter(Boolean).slice(0, 2).join(', ') : '';
   if (areas) metaParts.push(areas);
-  const price = formatPriceRange(client?.budget_min, client?.budget_max);
-  if (price) metaParts.push(price);
+  const minP = client?.min_price ?? client?.budget_min;
+  const maxP = client?.max_price ?? client?.budget_max;
+  const price = minP || maxP ? formatPriceRange(minP, maxP) : '';
+  if (price && price !== 'Budget TBD') metaParts.push(price);
   if (metaParts.length) lines.push(metaParts.join(' \u00B7 '));
   if (latestNote) lines.push(`Note: ${cleanLabel(latestNote, 90)}`);
   const phone = formatPhoneDisplay(client?.phone);
@@ -448,6 +451,7 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
           dedupeKey: `followup:${client.id}:${todayStr}`,
           kind: follow.status === 'overdue' ? 'followup_overdue' : 'followup_due',
           channelId: NOTIFICATION_CHANNELS.followups.id,
+          actionTypeId: FOLLOWUP_ACTION_TYPE_ID,
           ...spreadRich(msg),
           clientId: client.id,
           tab: 'today',
@@ -463,6 +467,7 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
           dedupeKey: `followup:${client.id}:${todayStr}`,
           kind: follow.status === 'overdue' ? 'followup_overdue' : 'followup_due',
           channelId: NOTIFICATION_CHANNELS.followups.id,
+          actionTypeId: FOLLOWUP_ACTION_TYPE_ID,
           ...spreadRich(msg),
           clientId: client.id,
           tab: 'today',
@@ -564,6 +569,7 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
           id: stableNotificationId(item.dedupeKey),
           ...spreadRich(item),
           channelId: item.channelId,
+          ...(item.actionTypeId ? { actionTypeId: item.actionTypeId } : {}),
           schedule: { at: fireAt, allowWhileIdle: true },
           extra: {
             clientId: item.clientId,
@@ -596,6 +602,7 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
             id: stableNotificationId(dedupeKey),
             ...spreadRich(msg),
             channelId: NOTIFICATION_CHANNELS.followups.id,
+            actionTypeId: FOLLOWUP_ACTION_TYPE_ID,
             schedule: { at: fireAt, allowWhileIdle: true },
             extra: { clientId: client.id, tab: 'today', kind: 'followup_due', dedupeKey },
           });
@@ -668,6 +675,7 @@ export function buildTestNotificationSample(state, todayStr = getTodayDateString
       dedupeKey: `test:${active.id}`,
       kind: 'followup_due',
       channelId: NOTIFICATION_CHANNELS.followups.id,
+      actionTypeId: FOLLOWUP_ACTION_TYPE_ID,
       ...spreadRich(msg),
       clientId: active.id,
       tab: 'today',
@@ -691,6 +699,7 @@ export function buildTestNotificationSample(state, todayStr = getTodayDateString
     dedupeKey: 'test:sample',
     kind: 'followup_due',
     channelId: NOTIFICATION_CHANNELS.followups.id,
+    actionTypeId: FOLLOWUP_ACTION_TYPE_ID,
     ...spreadRich(fallback),
     clientId: null,
     tab: 'today',

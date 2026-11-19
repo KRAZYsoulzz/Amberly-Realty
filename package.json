@@ -20,7 +20,7 @@
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js && node scripts/validate-floorplans.mjs",
     "convert-assets": "node scripts/convert-assets.mjs",
-    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/seller-stages.test.mjs tests/crm/notifications.test.mjs tests/crm/ota.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
+    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/seller-stages.test.mjs tests/crm/notifications.test.mjs tests/crm/ota.test.mjs tests/crm/enrichments.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.10",
