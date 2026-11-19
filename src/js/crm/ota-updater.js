@@ -87,9 +87,29 @@ export function resolveBundleUrl(manifest, baseUrl = resolveOtaBaseUrl()) {
   return '';
 }
 
+/** Resolve the SHA-256 hex checksum required by `@capgo/capacitor-updater` v7+. */
+export function resolveBundleChecksum(manifest) {
+  const raw = String(manifest?.sha256 || manifest?.checksum || '').trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(raw) ? raw : '';
+}
+
+/**
+ * Resolve the currently running web bundle version from `CapacitorUpdater.current()`.
+ * Capgo returns `bundle.id === 'builtin'` with `bundle.version === nativeVersion` (e.g. "1.0")
+ * when running the built-in APK assets, so fall back to `BUILT_IN_VERSION` in that case.
+ */
+export function resolveActiveBundleVersion(cur, builtInVersion = BUILT_IN_VERSION) {
+  const id = String(cur?.bundle?.id || '').trim().toLowerCase();
+  const ver = String(cur?.bundle?.version || '').trim();
+  if (!id || id === 'builtin' || !ver || ver.toLowerCase() === 'builtin') {
+    return builtInVersion;
+  }
+  return ver;
+}
+
 /**
  * Decide whether a remote OTA manifest should be downloaded on this device.
- * Refuses downgrades, non-HTTPS URLs, and bundles requiring a newer native APK.
+ * Refuses downgrades, non-HTTPS URLs, missing SHA-256 checksums, and bundles requiring a newer native APK.
  */
 export function isUpdateEligible({ currentVersion, nativeVersion: devNative = '1.0', manifest }) {
   if (!manifest || typeof manifest !== 'object') return false;
@@ -100,7 +120,8 @@ export function isUpdateEligible({ currentVersion, nativeVersion: devNative = '1
     return false;
   }
   const url = resolveBundleUrl(manifest);
-  return Boolean(url);
+  const checksum = resolveBundleChecksum(manifest);
+  return Boolean(url && checksum);
 }
 
 export function getOtaStatus() {
@@ -135,11 +156,7 @@ export async function checkForOtaUpdate({ force = false, fetchImpl = fetch } = {
   try {
     lastCheckAt = now;
     const cur = await CapacitorUpdater.current().catch(() => null);
-    if (cur?.bundle?.version && cur.bundle.version !== 'builtin') {
-      activeVersion = cur.bundle.version;
-    } else {
-      activeVersion = BUILT_IN_VERSION;
-    }
+    activeVersion = resolveActiveBundleVersion(cur, BUILT_IN_VERSION);
     if (cur?.native) nativeVersion = String(cur.native);
 
     const baseUrl = resolveOtaBaseUrl();
@@ -160,10 +177,12 @@ export async function checkForOtaUpdate({ force = false, fetchImpl = fetch } = {
     }
 
     const downloadUrl = resolveBundleUrl(manifest, baseUrl);
+    const checksum = resolveBundleChecksum(manifest);
     statusMessage = `Downloading v${manifest.version}…`;
     const bundle = await CapacitorUpdater.download({
       url: downloadUrl,
       version: manifest.version,
+      checksum,
     });
     await CapacitorUpdater.next({ id: bundle.id });
     pendingBundle = { id: bundle.id, version: bundle.version || manifest.version };
@@ -180,9 +199,15 @@ export async function checkForOtaUpdate({ force = false, fetchImpl = fetch } = {
       version: pendingBundle.version,
       message: `Update v${pendingBundle.version} downloaded — ready to apply.`,
     };
-  } catch {
-    statusMessage = 'Could not check right now';
-    return { updated: false, version: activeVersion, message: 'Could not check for updates right now.' };
+  } catch (err) {
+    const reason = String(err?.message || '').trim();
+    try {
+      console.warn('[Homeward OTA] update check failed:', reason || err);
+    } catch {
+      // Ignore console errors
+    }
+    statusMessage = reason ? `Could not update: ${reason.slice(0, 72)}` : 'Could not check right now';
+    return { updated: false, version: activeVersion, message: statusMessage };
   } finally {
     checking = false;
   }
@@ -212,9 +237,7 @@ export async function initOtaUpdater({ onUpdateReady } = {}) {
   try {
     await CapacitorUpdater.notifyAppReady();
     const cur = await CapacitorUpdater.current();
-    if (cur?.bundle?.version && cur.bundle.version !== 'builtin') {
-      activeVersion = cur.bundle.version;
-    }
+    activeVersion = resolveActiveBundleVersion(cur, BUILT_IN_VERSION);
     if (cur?.native) nativeVersion = String(cur.native);
   } catch {
     // Keep boot resilient

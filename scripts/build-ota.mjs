@@ -94,6 +94,7 @@ export function buildOtaBundle({
     url: `${resolvedBase}${relPath}`,
     path: relPath,
     sha256,
+    checksum: sha256,
     size: zipBuf.length,
     minNativeVersion,
     builtAt: new Date().toISOString(),
