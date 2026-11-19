@@ -18,6 +18,15 @@ import {
 } from '../../src/js/crm/enrichments.js';
 import { createCrmStore } from '../../src/js/crm/storage.js';
 import { buildTodayNotifications, FOLLOWUP_ACTION_TYPE_ID } from '../../src/js/crm/notifications.js';
+import {
+  applyCrmStyle,
+  computeTodayTouchProgress,
+  CRM_STYLES,
+  DEFAULT_CRM_STYLE,
+  getCrmStyleMeta,
+  loadCrmStyle,
+  saveCrmStyle,
+} from '../../src/js/crm/themes.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -247,4 +256,75 @@ test('lock-screen follow-up notifications attach actionTypeId and Android manife
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android\.intent\.action\.SEND/);
   assert.match(manifest, /text\/plain/);
+});
+
+test('visual style registry defaults to Pocket Planner, persists Classic fallback, computes touch dots, and syncs Android bars', () => {
+  assert.equal(DEFAULT_CRM_STYLE, 'pocket');
+  assert.ok(CRM_STYLES.some((s) => s.key === 'pocket'));
+  assert.ok(CRM_STYLES.some((s) => s.key === 'classic'));
+  assert.equal(getCrmStyleMeta('pocket').topBarColor, '#2F5D50');
+  assert.equal(getCrmStyleMeta('pocket').lightTopIcons, false);
+  assert.equal(getCrmStyleMeta('classic').topBarColor, '#F6F3EE');
+  assert.equal(getCrmStyleMeta('unknown').key, 'pocket');
+
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const map = new Map();
+  let barArgs = null;
+  let bodyAttr = '';
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+    },
+    HomewardNative: {
+      setSystemBars: (...args) => {
+        barArgs = args;
+      },
+    },
+  };
+  globalThis.document = {
+    body: {
+      setAttribute: (k, v) => {
+        if (k === 'data-style') bodyAttr = v;
+      },
+    },
+    querySelector: () => null,
+  };
+  try {
+    assert.equal(loadCrmStyle(), 'pocket');
+    saveCrmStyle('classic');
+    assert.equal(loadCrmStyle(), 'classic');
+    applyCrmStyle('pocket');
+    assert.equal(bodyAttr, 'pocket');
+    assert.deepEqual(barArgs, ['#2F5D50', false, '#FDF9F4', true]);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  const prog = computeTodayTouchProgress(
+    {
+      contact_logs: [
+        { client_id: 'c1', contacted_at: '2026-11-03T15:00:00Z' },
+        { client_id: 'c1', contacted_at: '2026-11-03T16:00:00Z' },
+        { client_id: 'c2', contacted_at: '2026-11-03T17:00:00Z' },
+      ],
+    },
+    '2026-11-03',
+    3,
+  );
+  assert.equal(prog.done, 2);
+  assert.equal(prog.total, 5);
+  assert.equal(prog.filledDots, 2);
+  assert.equal(prog.allDone, false);
+
+  const mainJava = fs.readFileSync(
+    path.join(root, 'android/app/src/main/java/com/amberlyplyler/crm/MainActivity.java'),
+    'utf8',
+  );
+  assert.match(mainJava, /public void setSystemBars/);
+  assert.match(mainJava, /statusBarScrim/);
 });

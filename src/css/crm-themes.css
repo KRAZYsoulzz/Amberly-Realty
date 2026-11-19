@@ -1,0 +1,455 @@
+/**
+ * Homeward — Pluggable Visual Styles (`data-style` on `<body class="crm-body">`).
+ * Base `crm.css` remains the intact `classic` fallback.
+ * Each theme overrides tokens, card geometry, button silhouettes, and navigation layout cleanly.
+ */
+
+/* Default visibility for style-specific elements in Classic */
+.crm-pocket-arch-strip,
+.crm-pocket-mobile-only,
+.crm-dock-fab-slot,
+.crm-spotlight-kicker {
+  display: none;
+}
+
+/* ============================================================================
+ * STYLE: POCKET PLANNER (`data-style="pocket"`)
+ * Deep botanical sage arch, warm porcelain canvas, asymmetric petal buttons,
+ * Up Next spotlight card, dotted-line notebook checklist, & floating raised `+` dock.
+ * ============================================================================ */
+
+.crm-body[data-style='pocket'] {
+  --bg: #fdf9f4;
+  --surface: #ffffff;
+  --line: #eae1d7;
+  --ink: #23332e;
+  --muted: #5d6f69;
+  --teal: #2f5d50;
+  --teal-ink: #20453b;
+  --teal-tint: #e6f0ec;
+  --terra: #c86d61;
+  --terra-ink: #9d483d;
+  --terra-tint: #fcece8;
+  --honey: #f3d58d;
+  --honey-ink: #7d5710;
+  --honey-tint: #fbf0d6;
+  --radius: 22px;
+  --radius-btn: 18px 8px 18px 8px;
+}
+
+/* --- Asymmetric Petal Buttons & Circular Secondary Controls --- */
+
+.crm-body[data-style='pocket'] .crm-btn-primary,
+.crm-body[data-style='pocket'] .crm-btn-soft {
+  border-radius: 18px 8px 18px 8px;
+}
+
+.crm-body[data-style='pocket'] .crm-btn-primary {
+  background: var(--teal);
+  box-shadow: 0 4px 12px rgba(47, 93, 80, 0.2);
+}
+.crm-body[data-style='pocket'] .crm-btn-primary:hover {
+  background: var(--teal-ink);
+}
+
+.crm-body[data-style='pocket'] .crm-btn-outline {
+  border-radius: 999px;
+  background: #fdf9f4;
+  border-color: #e2d7ca;
+}
+.crm-body[data-style='pocket'] .crm-btn-outline:hover {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+}
+
+.crm-body[data-style='pocket'] .crm-btn-danger {
+  border-radius: 18px 8px 18px 8px;
+}
+
+.crm-body[data-style='pocket'] .crm-input,
+.crm-body[data-style='pocket'] .crm-select,
+.crm-body[data-style='pocket'] .crm-textarea {
+  border-radius: 16px;
+  border-color: #dfd4c7;
+  background: #ffffff;
+}
+
+/* --- Mobile Arched Deep-Sage Header (blends seamlessly into Android #2F5D50 status bar) --- */
+
+@media (max-width: 1023.98px) {
+  .crm-body[data-style='pocket'] .crm-topbar {
+    background: linear-gradient(162deg, #2f5d50 0%, #244a3f 100%);
+    color: #fdf9f4;
+    border-bottom: 0;
+    border-radius: 0 0 30px 30px;
+    box-shadow: 0 10px 26px rgba(47, 93, 80, 0.18);
+  }
+  .crm-body[data-style='pocket'] .crm-topbar-inner {
+    padding: 8px 10px 4px;
+    min-height: 56px;
+    gap: 6px;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar .crm-brand {
+    gap: 8px;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar .crm-brand-title {
+    color: #fdf9f4;
+    font-size: 18px;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar .crm-brand-sub,
+  .crm-body[data-style='pocket'] .crm-topbar .crm-sync-trigger {
+    color: rgba(253, 249, 244, 0.84);
+  }
+  .crm-body[data-style='pocket'] .crm-topbar .crm-sync-trigger:hover,
+  .crm-body[data-style='pocket'] .crm-topbar .crm-sync-trigger:active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar-actions {
+    gap: 4px;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar-icon {
+    border-radius: 999px;
+    background: rgba(253, 249, 244, 0.92);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: var(--ink) !important;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding: 5px;
+    box-shadow: 0 2px 8px rgba(17, 38, 32, 0.18);
+  }
+  .crm-body[data-style='pocket'] .crm-topbar-icon.is-on {
+    background: #f3d58d;
+    border-color: #f3d58d;
+  }
+  .crm-body[data-style='pocket'] #btn-header-add-client {
+    background: var(--terra);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-mobile-only {
+    display: inline-flex;
+  }
+
+  /* Arched Today's Touches Strip inside the bottom of the sage header */
+  .crm-body[data-style='pocket'] .crm-pocket-arch-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 16px 13px;
+    font-size: 12px;
+    color: rgba(253, 249, 244, 0.86);
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-date {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-dots-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: rgba(253, 249, 244, 0.25);
+    transition: background-color 180ms ease, transform 180ms ease;
+  }
+  .crm-body[data-style='pocket'] .crm-pocket-dot.is-filled {
+    background: #f3d58d;
+    box-shadow: 0 0 0 1px rgba(243, 213, 141, 0.35);
+  }
+
+  /* Floating Curved Bottom Dock with Raised Center Terracotta "+" Petal Button */
+  .crm-body[data-style='pocket'] .crm-content-container {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+  .crm-body[data-style='pocket'] .crm-bottom-nav {
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    border-radius: 26px;
+    border: 1px solid #eae1d7;
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: 0 10px 28px rgba(47, 93, 80, 0.16);
+    padding: 2px 6px;
+    grid-template-columns: 1fr 1fr auto 1fr 1fr;
+    align-items: center;
+  }
+  .crm-body[data-style='pocket'] .crm-bottom-nav-btn {
+    min-height: 54px;
+    border-radius: 18px;
+    padding: 4px 2px;
+  }
+  .crm-body[data-style='pocket'] .crm-bottom-nav-btn.is-active {
+    color: var(--teal);
+    background: var(--teal-tint);
+  }
+  .crm-body[data-style='pocket'] .crm-bottom-nav-btn.is-active::before {
+    display: none;
+  }
+  .crm-body[data-style='pocket'] .crm-bottom-nav-archived {
+    display: none;
+  }
+  .crm-body[data-style='pocket'] .crm-dock-fab-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+  }
+  .crm-body[data-style='pocket'] .crm-dock-fab {
+    width: 50px;
+    height: 50px;
+    margin-top: -22px;
+    border: 2.5px solid #fdf9f4;
+    border-radius: 18px 8px 18px 8px;
+    background: var(--terra);
+    color: #ffffff;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(200, 109, 97, 0.42);
+    transition: transform 140ms ease, background-color 140ms ease;
+  }
+  .crm-body[data-style='pocket'] .crm-dock-fab:active {
+    transform: scale(0.95);
+  }
+  .crm-body[data-style='pocket'] .crm-toast {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .crm-body[data-style='pocket'] .crm-quick-outcome-bar {
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* --- Pocket Planner Cards, Hero, Spotlight & Dotted-Line Notebook Checklist --- */
+
+.crm-body[data-style='pocket'] .crm-hero {
+  background: linear-gradient(135deg, #ffffff 0%, #f9f3ea 100%);
+  border: 1px solid #eae1d7;
+  border-radius: 26px;
+  box-shadow: 0 8px 24px rgba(47, 93, 80, 0.06);
+}
+
+.crm-body[data-style='pocket'] .crm-tile {
+  border-radius: 20px;
+  border: 1px solid #eae1d7;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(47, 93, 80, 0.05);
+}
+.crm-body[data-style='pocket'] .crm-tile-terra {
+  background: #fcece8;
+  border-color: #f2d2ca;
+}
+.crm-body[data-style='pocket'] .crm-tile-honey {
+  background: #fbf0d6;
+  border-color: #eed8a3;
+}
+.crm-body[data-style='pocket'] .crm-tile-teal {
+  background: #e6f0ec;
+  border-color: #cde0d9;
+}
+.crm-body[data-style='pocket'] .crm-tile-gold {
+  background: #f9f3ea;
+  border-color: #e7dbc9;
+}
+
+.crm-body[data-style='pocket'] .crm-card {
+  border-radius: 24px;
+  border: 1px solid #eae1d7;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(47, 93, 80, 0.055);
+}
+.crm-body[data-style='pocket'] .crm-card.is-overdue {
+  border-left-width: 1px;
+  border-color: #edd0c9;
+}
+.crm-body[data-style='pocket'] .crm-card.is-due {
+  border-left-width: 1px;
+  border-color: #ebd9ad;
+}
+
+/* Spotlight "Up Next" card */
+.crm-body[data-style='pocket'] .crm-card.is-spotlight {
+  border: 1.5px solid #d5e4de;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfaf6 100%);
+  box-shadow: 0 12px 28px rgba(47, 93, 80, 0.1);
+  padding: 16px;
+}
+.crm-body[data-style='pocket'] .crm-card.is-spotlight .crm-spotlight-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--terra-ink);
+  margin-bottom: 6px;
+}
+.crm-body[data-style='pocket'] .crm-card.is-spotlight .crm-chips {
+  background: #f9f4ec;
+  padding: 8px 10px;
+  border-radius: 16px;
+}
+
+/* Dotted-line Notebook Checklist styling for remaining Today cards */
+.crm-body[data-style='pocket'] .crm-today-main .crm-card-list.is-notebook-list {
+  gap: 0;
+  background: #ffffff;
+  border: 1px solid #eae1d7;
+  border-radius: 24px;
+  padding: 4px 14px;
+  box-shadow: 0 6px 20px rgba(47, 93, 80, 0.05);
+}
+.crm-body[data-style='pocket'] .crm-today-main .crm-card-list.is-notebook-list .crm-card.is-notebook-item {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 13px 2px;
+  border-top: 1px dashed #e5ddd2;
+}
+.crm-body[data-style='pocket'] .crm-today-main .crm-card-list.is-notebook-list .crm-card.is-notebook-item:first-child {
+  border-top: 0;
+}
+.crm-body[data-style='pocket'] .crm-today-main .crm-card-list.is-notebook-list .crm-card.is-spotlight {
+  border-radius: 20px;
+  border: 1.5px solid #d5e4de;
+  margin: 10px -4px 6px;
+  box-shadow: 0 8px 20px rgba(47, 93, 80, 0.09);
+}
+.crm-body[data-style='pocket'] .crm-today-main .crm-card-list.is-notebook-list .crm-card.is-spotlight + .crm-card.is-notebook-item {
+  border-top: 0;
+}
+
+/* Soft tinted rounded avatars */
+.crm-body[data-style='pocket'] .crm-avatar {
+  border-radius: 16px;
+  background: var(--terra-tint);
+  color: var(--terra-ink);
+  border: 1px solid rgba(200, 109, 97, 0.22);
+}
+
+/* Side column tours & key dates in matching notebook cards */
+.crm-body[data-style='pocket'] .crm-tour-list,
+.crm-body[data-style='pocket'] .crm-kd-list {
+  background: #ffffff;
+  border: 1px solid #eae1d7;
+  border-radius: 24px;
+  padding: 6px 12px;
+  box-shadow: 0 6px 18px rgba(47, 93, 80, 0.05);
+}
+.crm-body[data-style='pocket'] .crm-tour-row,
+.crm-body[data-style='pocket'] .crm-kd-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: 1px dashed #e5ddd2;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.crm-body[data-style='pocket'] .crm-tour-row:first-child,
+.crm-body[data-style='pocket'] .crm-kd-row:first-child {
+  border-top: 0;
+}
+
+/* Badges, pills, stage tabs & pipeline switch */
+.crm-body[data-style='pocket'] .crm-badge {
+  border-radius: 999px;
+}
+.crm-body[data-style='pocket'] .crm-pipe-tab.is-active,
+.crm-body[data-style='pocket'] .crm-stage-tab.is-active {
+  border-radius: 18px 8px 18px 8px;
+}
+.crm-body[data-style='pocket'] .crm-panel {
+  border-radius: 22px;
+  border-color: #eae1d7;
+  background: #ffffff;
+}
+.crm-body[data-style='pocket'] .crm-dialog {
+  background: #fdf9f4;
+}
+.crm-body[data-style='pocket'] .crm-dialog-header,
+.crm-body[data-style='pocket'] .crm-dialog-footer {
+  background: #ffffff;
+  border-color: #eae1d7;
+}
+
+/* --- Desktop (>= 1024px) Pocket Planner Sidebar & Header Harmony --- */
+
+@media (min-width: 1024px) {
+  .crm-body[data-style='pocket'] .crm-sidebar {
+    background: linear-gradient(180deg, #2f5d50 0%, #244a3f 100%);
+    color: #fdf9f4;
+    border-right: 0;
+    border-radius: 0 28px 28px 0;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar .crm-brand-title {
+    color: #fdf9f4;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar .crm-brand-sub {
+    color: rgba(253, 249, 244, 0.78);
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar #btn-sidebar-new-client {
+    background: #c86d61;
+    color: #ffffff !important;
+    box-shadow: 0 4px 14px rgba(17, 38, 32, 0.25);
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar #btn-sidebar-new-client:hover {
+    background: #b55b4f;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar #btn-sidebar-new-showing {
+    background: rgba(253, 249, 244, 0.14);
+    color: #fdf9f4 !important;
+    border-color: rgba(253, 249, 244, 0.2);
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-btn {
+    color: rgba(253, 249, 244, 0.88);
+    border-radius: 18px 8px 18px 8px;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-btn:hover {
+    background: rgba(253, 249, 244, 0.12);
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-btn.is-active {
+    background: #fdf9f4;
+    color: #20453b;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-btn .crm-count-pill {
+    background: rgba(253, 249, 244, 0.2);
+    color: #fdf9f4;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-btn.is-active .crm-count-pill {
+    background: #e6f0ec;
+    color: #20453b;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-foot {
+    border-top-color: rgba(253, 249, 244, 0.16);
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-foot .crm-btn-outline {
+    background: rgba(253, 249, 244, 0.12);
+    border-color: rgba(253, 249, 244, 0.24);
+    color: #fdf9f4 !important;
+  }
+  .crm-body[data-style='pocket'] .crm-sidebar-foot .crm-btn-ghost {
+    color: rgba(253, 249, 244, 0.88) !important;
+  }
+  .crm-body[data-style='pocket'] .crm-topbar {
+    background: rgba(253, 249, 244, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #eae1d7;
+  }
+}

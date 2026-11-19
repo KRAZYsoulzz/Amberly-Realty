@@ -30,6 +30,7 @@ import {
   buildSmsTemplates,
   matchBuyersForListing,
 } from './enrichments.js';
+import { CRM_STYLES, getCrmStyleMeta, loadCrmStyle } from './themes.js';
 
 function show(dialogId, html) {
   const dialog = document.getElementById(dialogId);
@@ -302,6 +303,10 @@ export function openClientFormModal(clientId = null) {
           <input type="text" id="cf-must-haves" name="must_haves" class="crm-input" value="${escapeHtml((existing?.must_haves || []).join(', '))}" placeholder="Fenced yard, Workshop">
         </div>
         <div>
+          <label class="crm-label" for="cf-next-touch">Next touch about (optional)</label>
+          <input type="text" id="cf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(existing?.next_followup_label || '')}" placeholder="Check pre-approval, Send comps, Ask about tour" autocomplete="off">
+        </div>
+        <div>
           <label class="crm-label" for="cf-tags">Tags (comma separated)</label>
           <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-approved, Dog lover">
         </div>
@@ -452,6 +457,10 @@ export function openShowingFormModal(
         <div>
           <label class="crm-label" for="sf-feedback">Feedback</label>
           <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3">${escapeHtml(showing?.feedback || '')}</textarea>
+        </div>
+        <div>
+          <label class="crm-label" for="sf-next-touch">Next touch about (optional)</label>
+          <input type="text" id="sf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" placeholder="Follow up on offer, Send disclosures" autocomplete="off">
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -740,6 +749,7 @@ export function openAuthGateModal() {
   const prefs = normalizeNotificationPrefs(state.notification_prefs);
   const push = getPushStatus();
   const ota = getOtaStatus();
+  const activeStyle = getCrmStyleMeta(loadCrmStyle());
   const statusText = !push.native
     ? 'Reminders run natively in the Android app.'
     : push.permission === 'denied'
@@ -810,6 +820,16 @@ export function openAuthGateModal() {
               </div>
             </form>`
       }
+      <div class="crm-panel" id="crm-appearance-panel">
+        <h3 class="crm-h3">Appearance</h3>
+        <div>
+          <label class="crm-label" for="crm-style-select">App style</label>
+          <select id="crm-style-select" class="crm-select" data-crm-style-select="1">
+            ${CRM_STYLES.map((s) => `<option value="${escapeHtml(s.key)}"${s.key === activeStyle.key ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+          </select>
+          <p id="crm-style-desc" class="crm-hint">${escapeHtml(activeStyle.description)}</p>
+        </div>
+      </div>
       <div class="crm-panel crm-notif-panel" id="crm-notif-panel">
         <div class="crm-notif-head">
           <h3 class="crm-h3">Notifications</h3>
@@ -1258,4 +1278,20 @@ export function openSharedLinkModal({ url = '', address = '', rawText = '' } = {
     closeSheet();
     openShowingFormModal(cid, '', { sharedAddress: address, sharedUrl: url });
   });
+}
+
+/* ---------- quick add sheet (Pocket Planner raised + dock button) ---------- */
+
+export function openQuickAddSheet() {
+  const item = (ico, label, sub, attrs) =>
+    `<button type="button" class="crm-contact-row" ${attrs}>${icon(ico, 30)}<span class="crm-contact-text"><strong>${label}</strong><span>${sub}</span></span></button>`;
+  show(
+    'crm-more-dialog',
+    `${header('crm-more-dialog-title', 'Quick add', 'crm-more-dialog')}
+    <div class="crm-contact-list">
+      ${item('add', 'Add client', 'New buyer, seller, or lead', 'data-open-client-modal="" data-close-dialog="crm-more-dialog"')}
+      ${item('showings', 'Log tour', 'Record showing feedback & rating', 'data-open-new-showing="" data-close-dialog="crm-more-dialog"')}
+      ${item('keydates', 'Add key date', 'Birthday, anniversary, or contract deadline', 'data-open-new-keydate="" data-close-dialog="crm-more-dialog"')}
+    </div>`,
+  );
 }

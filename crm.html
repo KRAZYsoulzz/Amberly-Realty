@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0F5E5C">
+  <meta name="theme-color" content="#2F5D50">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Homeward">
@@ -14,7 +14,7 @@
   <link rel="icon" href="/crm-favicon.ico" sizes="any">
   <link rel="apple-touch-icon" sizes="180x180" href="/crm-apple-touch-180.png">
 </head>
-<body class="crm-body">
+<body class="crm-body" data-style="pocket">
   <a href="#crm-main" class="crm-skip-link">Skip to content</a>
 
   <div id="crm-toast" class="crm-toast" role="status" aria-live="polite" hidden></div>
@@ -100,6 +100,9 @@
             <button type="button" class="crm-btn crm-btn-ghost crm-topbar-icon crm-mobile-only" data-nav-tab="keydates" aria-label="Key dates">
               <span data-icon="keydates" data-size="26"></span>
             </button>
+            <button type="button" class="crm-btn crm-btn-ghost crm-topbar-icon crm-pocket-mobile-only" data-nav-tab="archived" aria-label="Archived">
+              <span data-icon="archived" data-size="26"></span>
+            </button>
             <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-topbar-icon" aria-pressed="false" aria-label="Safe view">
               <span data-icon="safe" data-size="26"></span><span class="crm-lbl" data-safe-label>Safe view: Off</span>
             </button>
@@ -110,6 +113,13 @@
               <span data-icon="add" data-size="26"></span><span class="crm-lbl">Client</span>
             </button>
           </div>
+        </div>
+        <div id="crm-pocket-arch-strip" class="crm-pocket-arch-strip" aria-label="Daily progress">
+          <span id="crm-pocket-date" class="crm-pocket-date">Today</span>
+          <span class="crm-pocket-dots-wrap">
+            <span id="crm-pocket-dots-label">Today's touches</span>
+            <span id="crm-pocket-dots" class="crm-pocket-dots" aria-hidden="true"></span>
+          </span>
         </div>
       </header>
 
@@ -187,13 +197,16 @@
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="pipeline">
       <span data-icon="pipeline" data-size="30"></span><span>Pipeline</span>
     </button>
+    <div class="crm-dock-fab-slot">
+      <button type="button" id="btn-dock-quick-add" class="crm-dock-fab" aria-label="Quick add">+</button>
+    </div>
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="clients">
       <span data-icon="clients" data-size="30"></span><span>Clients</span>
     </button>
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="showings">
       <span data-icon="showings" data-size="30"></span><span>Showings</span>
     </button>
-    <button type="button" class="crm-bottom-nav-btn" data-nav-tab="archived">
+    <button type="button" class="crm-bottom-nav-btn crm-bottom-nav-archived" data-nav-tab="archived">
       <span data-icon="archived" data-size="30"></span><span>Archived</span>
     </button>
   </nav>

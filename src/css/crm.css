@@ -2956,3 +2956,29 @@
   gap: 2px;
   min-width: 0;
 }
+
+.crm-next-touch-note {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--honey-tint);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.crm-next-touch-note strong {
+  color: var(--honey-ink);
+}
+
+.crm-quick-next-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.crm-quick-next-form .crm-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  padding: 6px 10px;
+}

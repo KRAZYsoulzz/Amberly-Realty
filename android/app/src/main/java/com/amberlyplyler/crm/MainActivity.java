@@ -4,10 +4,13 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.widget.FrameLayout;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -22,8 +25,13 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
 
-    private static final int SURFACE_COLOR = Color.parseColor("#F6F3EE");
+    // Default to Pocket Planner: deep sage blended top banner + warm porcelain bottom canvas
+    private volatile int topBarColor = Color.parseColor("#2F5D50");
+    private volatile boolean lightTopIcons = false;
+    private volatile int bottomBarColor = Color.parseColor("#FDF9F4");
+    private volatile boolean lightBottomIcons = true;
     private volatile String pendingShareJson = "";
+    private View statusBarScrim;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,6 +92,23 @@ public class MainActivity extends BridgeActivity {
     }
 
     private final class NativeFileBridge {
+        @JavascriptInterface
+        public void setSystemBars(String topHex, boolean useDarkTopIcons, String bottomHex, boolean useDarkBottomIcons) {
+            try {
+                if (topHex != null && !topHex.trim().isEmpty()) {
+                    topBarColor = Color.parseColor(topHex.trim());
+                }
+                if (bottomHex != null && !bottomHex.trim().isEmpty()) {
+                    bottomBarColor = Color.parseColor(bottomHex.trim());
+                }
+                lightTopIcons = useDarkTopIcons;
+                lightBottomIcons = useDarkBottomIcons;
+                runOnUiThread(() -> styleSystemBars());
+            } catch (Exception ignored) {
+                // Keep UI resilient on malformed color strings
+            }
+        }
+
         @JavascriptInterface
         public boolean openFile(String filename, String mimeType, String content) {
             try {
@@ -147,26 +172,63 @@ public class MainActivity extends BridgeActivity {
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
         View decor = window.getDecorView();
-        decor.setBackgroundColor(SURFACE_COLOR);
+        decor.setBackgroundColor(bottomBarColor);
+        if (bridge != null && bridge.getWebView() != null && bridge.getWebView().getParent() instanceof View parent) {
+            parent.setBackgroundColor(bottomBarColor);
+        }
+        if (statusBarScrim != null) {
+            statusBarScrim.setBackgroundColor(topBarColor);
+        }
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
         if (controller != null) {
-            controller.setAppearanceLightStatusBars(true);
-            controller.setAppearanceLightNavigationBars(true);
+            controller.setAppearanceLightStatusBars(lightTopIcons);
+            controller.setAppearanceLightNavigationBars(lightBottomIcons);
         }
     }
 
     private void applySystemBarInsets() {
-        styleSystemBars();
-        if (bridge == null || bridge.getWebView() == null) return;
-        View webView = bridge.getWebView();
-        if (webView.getParent() instanceof View parent) {
-            parent.setBackgroundColor(SURFACE_COLOR);
+        if (bridge == null || bridge.getWebView() == null) {
+            styleSystemBars();
+            return;
         }
+        View webView = bridge.getWebView();
+        if (webView.getParent() instanceof ViewGroup parent) {
+            parent.setBackgroundColor(bottomBarColor);
+            if (statusBarScrim == null) {
+                statusBarScrim = new View(this);
+                statusBarScrim.setBackgroundColor(topBarColor);
+                ViewGroup.LayoutParams scrimLp;
+                if (parent instanceof CoordinatorLayout) {
+                    CoordinatorLayout.LayoutParams clp = new CoordinatorLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0
+                    );
+                    clp.gravity = Gravity.TOP;
+                    scrimLp = clp;
+                } else {
+                    FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0,
+                        Gravity.TOP
+                    );
+                    scrimLp = flp;
+                }
+                parent.addView(statusBarScrim, 0, scrimLp);
+            }
+        }
+        styleSystemBars();
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
             Insets sys = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            if (statusBarScrim != null) {
+                ViewGroup.LayoutParams slp = statusBarScrim.getLayoutParams();
+                if (slp != null && slp.height != sys.top) {
+                    slp.height = sys.top;
+                    statusBarScrim.setLayoutParams(slp);
+                }
+            }
             ViewGroup.LayoutParams lp = view.getLayoutParams();
             if (lp instanceof ViewGroup.MarginLayoutParams mlp) {
                 mlp.topMargin = sys.top;

@@ -189,7 +189,7 @@ function lookingForHtml(client) {
  * One client card. `bucket` is overdue | due | new | key | plain.
  */
 export function renderClientCard(client, state, todayStr, options = {}) {
-  const { bucket = 'plain', chip = null, reason = null, collapsible = false } = options;
+  const { bucket = 'plain', chip = null, reason = null, collapsible = false, spotlight = false, notebook = false } = options;
   const follow = computeFollowUpStatus(client, todayStr);
   const safe = state.client_safe_view;
   const everContacted = Boolean(client.last_contacted_at);
@@ -272,7 +272,13 @@ export function renderClientCard(client, state, todayStr, options = {}) {
   </article>`;
   }
 
-  return `<article class="crm-card is-${bucket}" data-client-card-id="${escapeHtml(client.id)}">
+  const nextTouchLabel = plain1(client.next_followup_label || client.followup_label || '');
+  const nextTouchHtml = nextTouchLabel
+    ? `<p class="crm-next-touch-note" data-next-touch-note="1"><strong>Next touch:</strong> ${t(nextTouchLabel)}</p>`
+    : '';
+  const cardExtraClass = spotlight ? ' is-spotlight' : notebook ? ' is-notebook-item' : '';
+  return `<article class="crm-card is-${bucket}${cardExtraClass}" data-client-card-id="${escapeHtml(client.id)}">
+    ${spotlight ? '<div class="crm-spotlight-kicker">Up Next</div>' : ''}
     <div class="crm-card-head">
       ${avatar(client.full_name, avatarSrc(client))}
       <div class="crm-card-id">
@@ -287,6 +293,7 @@ export function renderClientCard(client, state, todayStr, options = {}) {
         </div>
       </div>
     </div>
+    ${nextTouchHtml}
     ${sellerListingStrip(client)}
     <p class="crm-card-line">${t(metaLine)}${keyChip}</p>
     ${chips.length ? `<div class="crm-chips">${chips.map((c) => `<span class="crm-chip">${t(c)}</span>`).join('')}</div>` : ''}
@@ -425,9 +432,10 @@ export function renderTodayView(state, todayStr) {
     items.length
       ? `<section class="crm-section" id="crm-sec-${key}" aria-labelledby="crm-sec-${key}-h">
           ${sectionHead(`crm-sec-${key}`, title, items.length, extra)}
-          <div class="crm-card-list">${items.map(cardHtml).join('')}</div>
+          <div class="crm-card-list is-notebook-list">${items.map(cardHtml).join('')}</div>
         </section>`
       : '';
+  const spotlightClientId = b.overdue[0]?.client?.id || b.dueToday[0]?.client?.id || b.newLeads[0]?.client?.id || null;
 
   const recent = [...state.showings]
     .filter((s) => {
@@ -453,9 +461,9 @@ export function renderTodayView(state, todayStr) {
     </div>
     <div class="crm-today-grid">
       <div class="crm-today-main">
-        ${section('overdue', 'Overdue', b.overdue, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'overdue', reason, chip: b.chipsByClient.get(client.id) || '' }))}
-        ${section('due', 'Due today', b.dueToday, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'due', reason, chip: b.chipsByClient.get(client.id) || '' }))}
-        ${section('new', 'New leads', b.newLeads, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'new', reason, chip: b.chipsByClient.get(client.id) || '' }))}
+        ${section('overdue', 'Overdue', b.overdue, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'overdue', reason, chip: b.chipsByClient.get(client.id) || '', spotlight: client.id === spotlightClientId, notebook: client.id !== spotlightClientId }))}
+        ${section('due', 'Due today', b.dueToday, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'due', reason, chip: b.chipsByClient.get(client.id) || '', spotlight: client.id === spotlightClientId, notebook: client.id !== spotlightClientId }))}
+        ${section('new', 'New leads', b.newLeads, ({ client, reason }) => renderClientCard(client, state, todayStr, { bucket: 'new', reason, chip: b.chipsByClient.get(client.id) || '', spotlight: client.id === spotlightClientId, notebook: client.id !== spotlightClientId }))}
         ${b.total === 0 ? emptyState('empty-today', 'All caught up', btn('Add client', 'data-open-client-modal=""', { variant: 'primary', ico: 'add' })) : ''}
       </div>
       <aside class="crm-today-side" aria-label="Tours and key dates">
@@ -984,7 +992,12 @@ export function renderQuickOutcomeHtml(info) {
       ${CONTACT_OUTCOMES.map(
         (o) => `<button type="button" class="crm-chip-btn ${info.outcome === o ? 'is-selected' : ''}" data-quick-log-outcome="${escapeHtml(o)}" data-quick-log-id="${escapeHtml(info.logId)}" aria-pressed="${info.outcome === o}">${escapeHtml(o)}</button>`,
       ).join('')}
-    </div>`;
+    </div>
+    <form class="crm-quick-next-form" data-crm-form="quick-next-touch" data-client-id="${escapeHtml(info.clientId)}">
+      <label class="crm-sr-only" for="quick-next-touch-input">What should the next touch be about?</label>
+      <input type="text" id="quick-next-touch-input" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(info.nextTouch || '')}" placeholder="Next touch about… (e.g. Send comps, Check lender)" autocomplete="off">
+      <button type="submit" class="crm-btn crm-btn-primary crm-btn-sm"><span>Save</span></button>
+    </form>`;
 }
 
 /* ---------- Profile ---------- */
@@ -1129,6 +1142,8 @@ function profileLogs(client, logs) {
         </div>
         <label for="log-note-input" class="crm-label crm-gap-top">Note (optional)</label>
         <input type="text" id="log-note-input" class="crm-input">
+        <label for="log-next-touch-input" class="crm-label crm-gap-top">Next touch about (optional)</label>
+        <input type="text" id="log-next-touch-input" class="crm-input" maxlength="60" placeholder="e.g. Follow up on inspection, Check pre-approval" autocomplete="off">
         <button type="submit" class="crm-btn crm-btn-primary crm-gap-top"><span>Log</span></button>
       </form>
       <div class="crm-card-list" id="profile-log-list">

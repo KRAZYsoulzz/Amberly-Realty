@@ -202,8 +202,8 @@ export function formatFollowUpNotification(client, follow, { detailLevel = 'stan
   const level = normalizeDetailLevel(detailLevel);
   const name = String(client?.full_name || 'Client').trim() || 'Client';
   const customLabel = cleanLabel(
-    (follow?.custom ? client?.next_followup_label : '') || client?.followup_label || '',
-    level === 'detailed' ? 64 : 36,
+    client?.next_followup_label || client?.followup_label || '',
+    level === 'detailed' ? 64 : 44,
   );
 
   const duePart =
@@ -221,12 +221,16 @@ export function formatFollowUpNotification(client, follow, { detailLevel = 'stan
   }
 
   const lastPhrase = formatLastContactPhrase(follow);
-  const bodyParts = [lastPhrase, duePart];
-  if (customLabel) bodyParts.push(customLabel);
+  const bodyParts = [];
+  if (customLabel) bodyParts.push(`Next: ${customLabel}`);
+  bodyParts.push(lastPhrase, duePart);
   const baseBody = bodyParts.join(' \u00B7 ');
 
   if (level === 'detailed') {
-    const lines = [baseBody, ...clientExtraDetailLines(client, { latestNote })];
+    const lines = [];
+    if (customLabel) lines.push(`Next touch: ${customLabel}`);
+    lines.push(`${lastPhrase} \u00B7 ${duePart}`);
+    lines.push(...clientExtraDetailLines(client, { latestNote }));
     const summaryText = stageAndRoleSummary(client) || duePart;
     return {
       title: `Reach out to ${name}`,

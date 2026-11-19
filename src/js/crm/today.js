@@ -67,7 +67,7 @@ export function buildReasons(state, client, bucket, follow, todayStr) {
 
   // 1. Follow-up / new lead (why the card sits in its section). A label she typed wins over the auto text.
   const defaultLabel = shortLabel(client.followup_label, 24);
-  const oneOffLabel = follow.custom ? shortLabel(client.next_followup_label, 24) : '';
+  const oneOffLabel = shortLabel(client.next_followup_label, 24);
   const when = follow.status === 'overdue' ? `${follow.overdueDays}d late` : 'due today';
   if (follow.custom && (follow.status === 'overdue' || follow.status === 'due_today')) {
     reasons.push({ kind: 'followup', icon: 'contact', label: `${oneOffLabel || defaultLabel || 'Follow-up'} \u00B7 ${when}`, days: follow.overdueDays || 0, primary: true, custom: Boolean(oneOffLabel || defaultLabel) });
@@ -76,7 +76,7 @@ export function buildReasons(state, client, bucket, follow, todayStr) {
     const age = Math.max(0, calendarDaysBetween(born, todayStr));
     reasons.push({ kind: 'new', icon: 'lead', label: `New lead not contacted \u00B7 ${dayAge(age)}`, days: age, primary: true });
   } else if (follow.status === 'overdue' || follow.status === 'due_today') {
-    reasons.push({ kind: 'followup', icon: 'contact', label: `${defaultLabel || 'Follow-up'} \u00B7 ${when}`, days: follow.overdueDays || 0, primary: true, custom: Boolean(defaultLabel) });
+    reasons.push({ kind: 'followup', icon: 'contact', label: `${oneOffLabel || defaultLabel || 'Follow-up'} \u00B7 ${when}`, days: follow.overdueDays || 0, primary: true, custom: Boolean(oneOffLabel || defaultLabel) });
   } else if (client.has_unread_lead) {
     const born = isoToChicagoDateString(leadTime(client)) || todayStr;
     const age = Math.max(0, calendarDaysBetween(born, todayStr));

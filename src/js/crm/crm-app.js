@@ -8,6 +8,7 @@ import '@fontsource-variable/fraunces/full.css';
 import '@fontsource-variable/fraunces/full-italic.css';
 import '@fontsource-variable/inter/index.css';
 import '../../css/crm.css';
+import '../../css/crm-themes.css';
 
 import { findListing, findListingByRowId, getListings } from './listings.js';
 import { areaLabel, defaultArea, getProfile, getServiceAreas, validateProfileInput } from './profile.js';
@@ -60,6 +61,7 @@ import {
   openListingMatchesModal,
   openMoreSheet,
   openPurchasedHomeModal,
+  openQuickAddSheet,
   openSetPasswordModal,
   openSharedLinkModal,
   openSignupModal,
@@ -75,6 +77,13 @@ import {
   parseSharedListingText,
   triggerHaptic,
 } from './enrichments.js';
+import {
+  applyCrmStyle,
+  computeTodayTouchProgress,
+  getCrmStyleMeta,
+  loadCrmStyle,
+  saveCrmStyle,
+} from './themes.js';
 import { cleanHttpUrl, cleanImageUrl, normalizePurchasedHomeInput } from './liked.js';
 import { fetchListingPreview } from './preview.js';
 import {
@@ -335,6 +344,34 @@ function renderApp(state) {
   if (mobBadge) {
     mobBadge.textContent = String(urgentTotal);
     mobBadge.hidden = urgentTotal === 0;
+  }
+
+  // Pocket Planner arched header date & 5-dot daily touch progress indicator
+  const pocketDateEl = document.getElementById('crm-pocket-date');
+  if (pocketDateEl) {
+    const [y, m, d] = todayStr.split('-').map(Number);
+    pocketDateEl.textContent = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  }
+  const pocketDotsEl = document.getElementById('crm-pocket-dots');
+  const pocketDotsLbl = document.getElementById('crm-pocket-dots-label');
+  if (pocketDotsEl) {
+    const prog = computeTodayTouchProgress(state, todayStr, urgentTotal);
+    pocketDotsEl.innerHTML = Array.from(
+      { length: prog.dotCount },
+      (_, idx) => `<span class="crm-pocket-dot${idx < prog.filledDots ? ' is-filled' : ''}"></span>`,
+    ).join('');
+    if (pocketDotsLbl) {
+      pocketDotsLbl.textContent = prog.allDone
+        ? 'All caught up'
+        : prog.done > 0
+          ? `${prog.done} of ${prog.total} reached`
+          : `${urgentTotal} to reach out to`;
+    }
   }
 
   document.querySelectorAll('[data-nav-tab]').forEach((b) => {
@@ -995,6 +1032,12 @@ function bindEvents() {
       return;
     }
 
+    if (e.target.closest('#btn-dock-quick-add')) {
+      triggerHaptic(12);
+      openQuickAddSheet();
+      return;
+    }
+
     if (e.target.closest('#btn-import-csv')) {
       document.getElementById('crm-csv-import-input')?.click();
       return;
@@ -1342,6 +1385,17 @@ function bindEvents() {
       return;
     }
 
+    const styleSelect = e.target.closest?.('[data-crm-style-select]');
+    if (styleSelect && styleSelect.value) {
+      const savedKey = saveCrmStyle(styleSelect.value);
+      const meta = applyCrmStyle(savedKey);
+      const descEl = document.getElementById('crm-style-desc');
+      if (descEl) descEl.textContent = meta.description;
+      renderApp(store.getState());
+      showCrmToast(`Style: ${meta.label}`);
+      return;
+    }
+
     const notifDetail = e.target.closest?.('[data-notif-detail]');
     if (notifDetail && notifDetail.value) {
       store.updateNotificationPrefs({ push_detail_level: notifDetail.value });
@@ -1513,16 +1567,34 @@ function bindEvents() {
       return;
     }
 
+    if (formKind === 'quick-next-touch') {
+      e.preventDefault();
+      const clientId = formEl.getAttribute('data-client-id');
+      const label = String(new FormData(formEl).get('next_followup_label') || '').trim();
+      if (clientId) {
+        store.setClientFollowUp(clientId, { next_followup_label: label });
+        if (uiState.lastQuickLog) uiState.lastQuickLog.nextTouch = label;
+        triggerHaptic(12);
+        renderQuickOutcomeBar();
+        showCrmToast(label ? `Next touch saved: "${label}"` : 'Next touch cleared.');
+      }
+      return;
+    }
+
     if (formId === 'profile-log-form' || formKind === 'profile-log') {
       e.preventDefault();
       const clientId = formEl.getAttribute('data-log-client-id');
       const channel = document.getElementById('log-channel-select')?.value || 'call';
       const outcome = document.getElementById('log-outcome-select')?.value || 'Connected';
       const note = document.getElementById('log-note-input')?.value || '';
+      const nextTouch = String(document.getElementById('log-next-touch-input')?.value || '').trim();
       if (clientId) {
         store.logContact(clientId, { channel, outcome, note });
+        if (nextTouch) {
+          store.setClientFollowUp(clientId, { next_followup_label: nextTouch });
+        }
         triggerHaptic(12);
-        showCrmToast('Logged.');
+        showCrmToast(nextTouch ? 'Logged & saved next touch.' : 'Logged.');
       }
       return;
     }
@@ -1566,6 +1638,10 @@ function bindEvents() {
           must_haves: fd.get('must_haves'),
           tags: fd.get('tags'),
         });
+        const cfNextTouch = String(fd.get('next_followup_label') || '').trim();
+        if (cfNextTouch || (fd.get('client_id') && client.next_followup_label)) {
+          store.setClientFollowUp(client.id, { next_followup_label: cfNextTouch });
+        }
         document.getElementById('client-form-dialog')?.close();
         showCrmToast(deduplicated ? `Merged with ${client.full_name}.` : `Saved ${client.full_name}.`);
         if (client.seller_listing_url && !client.seller_listing_thumbnail_url && !client.seller_listing_id) {
@@ -1651,8 +1727,10 @@ function bindEvents() {
         };
       }
       const editingShowingId = fd.get('showing_id');
+      const tourNextTouch = String(fd.get('next_followup_label') || '').trim();
       if (editingShowingId) {
         const updated = store.updateShowing(editingShowingId, payload);
+        if (tourNextTouch) store.setClientFollowUp(updated.client_id, { next_followup_label: tourNextTouch });
         document.getElementById('showing-form-dialog')?.close();
         if (!updated.property_thumb_url && updated.property_listing_url) {
           attachShowingPreview(updated.id, updated.property_listing_url);
@@ -1660,6 +1738,7 @@ function bindEvents() {
         showCrmToast(`Updated tour at ${updated.property_address}.`);
       } else {
         const { showing, autoAdvancedStage } = store.addShowing(payload);
+        if (tourNextTouch) store.setClientFollowUp(showing.client_id, { next_followup_label: tourNextTouch });
         document.getElementById('showing-form-dialog')?.close();
         if (!showing.property_thumb_url && showing.property_listing_url) {
           attachShowingPreview(showing.id, showing.property_listing_url);
@@ -1901,6 +1980,7 @@ function bootstrapCrm() {
     });
   });
   hydrateIcons();
+  applyCrmStyle(loadCrmStyle());
   initMenuSelects();
   store.init();
   bindEvents();

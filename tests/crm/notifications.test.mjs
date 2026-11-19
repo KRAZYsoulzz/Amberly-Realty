@@ -88,7 +88,7 @@ test('follow-up reminder copy states who to reach out to and how long since last
   assert.match(msg.body, /17 days since you last reached out/);
   assert.match(msg.body, /3d overdue/);
 
-  // Custom one-off follow-up label is included
+  // Custom one-off follow-up label is surfaced front-and-center even without a custom date
   const customClient = makeClient({
     full_name: 'Colton Mercer',
     last_contacted_at: '2026-10-29T15:00:00Z',
@@ -97,9 +97,20 @@ test('follow-up reminder copy states who to reach out to and how long since last
   });
   const customFollow = computeFollowUpStatus(customClient, '2026-11-03');
   const customMsg = formatFollowUpNotification(customClient, customFollow);
+  assert.match(customMsg.body, /^Next: Send inspection report/);
   assert.match(customMsg.body, /5 days since you last reached out/);
   assert.match(customMsg.body, /Due today/);
-  assert.match(customMsg.body, /Send inspection report/);
+
+  // Cadence follow-up with next_followup_label (no custom date) ALSO shows the next-touch topic
+  const cadenceLabelClient = makeClient({
+    full_name: 'Devon Brooks',
+    last_contacted_at: '2026-10-20T15:00:00Z',
+    check_in_interval_days: 14,
+    next_followup_label: 'Ask about lender pre-approval',
+  });
+  const cadenceFollow = computeFollowUpStatus(cadenceLabelClient, '2026-11-03');
+  const cadenceMsg = formatFollowUpNotification(cadenceLabelClient, cadenceFollow);
+  assert.match(cadenceMsg.body, /^Next: Ask about lender pre-approval/);
 });
 
 test('buildTodayNotifications: respects every toggle, excludes archived & snoozed, summarizes 4+ clients', () => {

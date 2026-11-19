@@ -16,6 +16,7 @@ import {
   NOTIFICATION_CHANNELS,
   normalizeNotificationPrefs,
 } from './notifications.js';
+import { applyCrmStyle, getCrmStyleMeta, loadCrmStyle } from './themes.js';
 
 /* global __HOMEWARD_FCM_ENABLED__ */
 const FCM_ENABLED = typeof __HOMEWARD_FCM_ENABLED__ === 'boolean' && __HOMEWARD_FCM_ENABLED__;
@@ -312,9 +313,11 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
 
   if (!isNativeApp()) return;
 
-  // Match Homeward's warm cream surface header with crisp dark status bar icons
+  // Sync native status & nav bars to the active CRM visual style (e.g. deep sage for Pocket Planner)
   try {
-    await StatusBar.setStyle({ style: Style.Light });
+    const meta = getCrmStyleMeta(loadCrmStyle());
+    applyCrmStyle(meta.key);
+    await StatusBar.setStyle({ style: meta.lightTopIcons ? Style.Light : Style.Dark });
   } catch {
     // Ignore on unsupported webviews
   }

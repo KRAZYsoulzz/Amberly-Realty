@@ -1215,7 +1215,7 @@ for (const vp of VIEWPORTS) {
       assert.equal(await toggle(first).getAttribute('aria-expanded'), 'false');
 
       // Tap the card body (not a button): opens.
-      await first.click({ position: { x: 4, y: 4 } });
+      await first.click({ position: { x: 12, y: 12 } });
       assert.equal(await toggle(first).getAttribute('aria-expanded'), 'true');
       await page.waitForTimeout(400);
       assert.ok((await first.boundingBox()).height > collapsedH + 30, 'expanded inline');
@@ -1227,10 +1227,10 @@ for (const vp of VIEWPORTS) {
       // Chevron button toggles too.
       await toggle(first).click();
       assert.equal(await toggle(first).getAttribute('aria-expanded'), 'false');
-      await first.click({ position: { x: 4, y: 4 } });
+      await first.click({ position: { x: 12, y: 12 } });
 
       // Second card: on phones the first closes; on desktop both stay open.
-      await second.click({ position: { x: 4, y: 4 } });
+      await second.click({ position: { x: 12, y: 12 } });
       assert.equal(await toggle(second).getAttribute('aria-expanded'), 'true');
       assert.equal(await toggle(first).getAttribute('aria-expanded'), vp.mobile ? 'false' : 'true');
       assert.equal(await page.locator('[data-collapsible].is-expanded').count(), vp.mobile ? 1 : 2);
