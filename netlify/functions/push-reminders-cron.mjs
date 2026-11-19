@@ -164,7 +164,7 @@ export async function runReminderCron({
             serviceAccount,
             token: dev.token,
             title: item.title,
-            body: item.body,
+            body: item.largeBody || item.body,
             channelId: item.channelId,
             data: {
               clientId: item.clientId || '',

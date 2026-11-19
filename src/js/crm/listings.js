@@ -10,7 +10,7 @@
  * Showings, liked houses, the dialogs and the Listings tab all read through `getListings()`.
  * Whenever a listing is shown, show `listingCredit()` / `listingDisclaimer()` (MLS attribution from details.attribution).
  */
-import bundledListings from '../../data/listings.json';
+import bundledListings from '../../data/listings.json' with { type: 'json' };
 import { getProfile } from './profile.js';
 import { FALLBACK_PHOTO, rowToListing } from './listing-rows.js';
 

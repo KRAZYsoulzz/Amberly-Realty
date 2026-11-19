@@ -8,10 +8,13 @@ import {
   calendarDaysBetween,
   computeFollowUpStatus,
   computeKeyDateStatus,
+  formatPhoneDisplay,
+  formatPriceRange,
   getCrmTimeZone,
   getTodayDateString,
   isoToChicagoDateString,
   KEY_DATE_TYPES,
+  STAGE_MAP,
 } from './models.js';
 
 export const NOTIFICATION_CHANNELS = Object.freeze({
@@ -41,12 +44,15 @@ export const NOTIFICATION_CHANNELS = Object.freeze({
   },
 });
 
+export const NOTIFICATION_DETAIL_LEVELS = Object.freeze(['minimal', 'standard', 'detailed']);
+
 export const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
   push_enabled: true,
   push_followups_enabled: true,
   push_leads_enabled: true,
   push_key_dates_enabled: true,
   push_listings_enabled: true,
+  push_detail_level: 'standard',
   digest_time_local: '08:00',
   daily_email_digest_enabled: false,
   daily_sms_digest_enabled: false,
@@ -54,6 +60,12 @@ export const DEFAULT_NOTIFICATION_PREFS = Object.freeze({
 });
 
 export const MAX_SCHEDULED_LOCAL_NOTIFICATIONS = 50;
+
+/** Normalize notification detail level to 'minimal' | 'standard' | 'detailed'. */
+export function normalizeDetailLevel(raw, fallback = 'standard') {
+  const val = String(raw || '').trim().toLowerCase();
+  return NOTIFICATION_DETAIL_LEVELS.includes(val) ? val : fallback;
+}
 
 /** Normalize a HH:MM or HH:MM:SS time string into strict HH:MM (24-hour). */
 export function normalizeTimeHHMM(raw, fallback = '08:00') {
@@ -75,6 +87,7 @@ export function normalizeNotificationPrefs(raw) {
     push_leads_enabled: bool('push_leads_enabled', DEFAULT_NOTIFICATION_PREFS.push_leads_enabled),
     push_key_dates_enabled: bool('push_key_dates_enabled', DEFAULT_NOTIFICATION_PREFS.push_key_dates_enabled),
     push_listings_enabled: bool('push_listings_enabled', DEFAULT_NOTIFICATION_PREFS.push_listings_enabled),
+    push_detail_level: normalizeDetailLevel(src.push_detail_level, DEFAULT_NOTIFICATION_PREFS.push_detail_level),
     digest_time_local: normalizeTimeHHMM(src.digest_time_local, DEFAULT_NOTIFICATION_PREFS.digest_time_local),
     daily_email_digest_enabled: bool('daily_email_digest_enabled', DEFAULT_NOTIFICATION_PREFS.daily_email_digest_enabled),
     daily_sms_digest_enabled: bool('daily_sms_digest_enabled', DEFAULT_NOTIFICATION_PREFS.daily_sms_digest_enabled),
@@ -123,15 +136,71 @@ function cleanLabel(text, max = 36) {
   return s.length > max ? `${s.slice(0, max - 1).trim()}\u2026` : s;
 }
 
+/** Compact age snippet for minimal mode ("14d since last contact" / "Not contacted yet"). */
+function minimalLastContactPhrase(follow) {
+  const days = follow?.daysAgo;
+  if (days === null || days === undefined) return 'Not contacted yet';
+  if (days <= 0) return 'Reached out today';
+  return `${days}d since last contact`;
+}
+
+function stageAndRoleSummary(client) {
+  const role = String(client?.client_role || '').trim();
+  const stage = STAGE_MAP[client?.stage]?.label || '';
+  return [role, stage].filter(Boolean).join(' \u00B7 ');
+}
+
+function clientExtraDetailLines(client, { latestNote = '' } = {}) {
+  const lines = [];
+  const metaParts = [];
+  const roleStage = stageAndRoleSummary(client);
+  if (roleStage) metaParts.push(roleStage);
+  const areas = Array.isArray(client?.preferred_areas)
+    ? client.preferred_areas.filter(Boolean).slice(0, 2).join(', ')
+    : '';
+  if (areas) metaParts.push(areas);
+  const price = formatPriceRange(client?.budget_min, client?.budget_max);
+  if (price) metaParts.push(price);
+  if (metaParts.length) lines.push(metaParts.join(' \u00B7 '));
+  if (latestNote) lines.push(`Note: ${cleanLabel(latestNote, 90)}`);
+  const phone = formatPhoneDisplay(client?.phone);
+  if (phone) lines.push(`Phone: ${phone}`);
+  return lines;
+}
+
+function getLatestNoteForClient(state, clientId) {
+  if (!state || !clientId) return '';
+  let bestText = '';
+  let bestTs = '';
+  for (const n of state.notes || []) {
+    if (n?.client_id !== clientId || !n.body) continue;
+    const ts = String(n.created_at || '');
+    if (!bestText || ts > bestTs) {
+      bestTs = ts;
+      bestText = n.body;
+    }
+  }
+  for (const l of state.contact_logs || []) {
+    if (l?.client_id !== clientId || !l.note) continue;
+    const ts = String(l.contacted_at || '');
+    if (!bestText || ts > bestTs) {
+      bestTs = ts;
+      bestText = l.note;
+    }
+  }
+  return bestText;
+}
+
 /**
- * Build title & body for a single client's follow-up reminder, explicitly stating
- * how long it has been since the agent last reached out.
+ * Build title, body, and optional Android BigText (`largeBody`/`summaryText`) for a single client's
+ * follow-up reminder, explicitly stating how long it has been since the agent last reached out.
  */
-export function formatFollowUpNotification(client, follow) {
+export function formatFollowUpNotification(client, follow, { detailLevel = 'standard', latestNote = '' } = {}) {
+  const level = normalizeDetailLevel(detailLevel);
   const name = String(client?.full_name || 'Client').trim() || 'Client';
-  const lastPhrase = formatLastContactPhrase(follow);
   const customLabel = cleanLabel(
     (follow?.custom ? client?.next_followup_label : '') || client?.followup_label || '',
+    level === 'detailed' ? 64 : 36,
   );
 
   const duePart =
@@ -141,30 +210,72 @@ export function formatFollowUpNotification(client, follow) {
         ? 'Due today'
         : 'Follow-up';
 
+  if (level === 'minimal') {
+    return {
+      title: `Reach out to ${name}`,
+      body: `${minimalLastContactPhrase(follow)} \u00B7 ${duePart}`,
+    };
+  }
+
+  const lastPhrase = formatLastContactPhrase(follow);
   const bodyParts = [lastPhrase, duePart];
   if (customLabel) bodyParts.push(customLabel);
+  const baseBody = bodyParts.join(' \u00B7 ');
+
+  if (level === 'detailed') {
+    const lines = [baseBody, ...clientExtraDetailLines(client, { latestNote })];
+    const summaryText = stageAndRoleSummary(client) || duePart;
+    return {
+      title: `Reach out to ${name}`,
+      body: baseBody,
+      largeBody: lines.join('\n'),
+      summaryText,
+    };
+  }
 
   return {
     title: `Reach out to ${name}`,
-    body: bodyParts.join(' \u00B7 '),
+    body: baseBody,
   };
 }
 
 /** Build title & body for a new website lead notification. */
-export function formatNewLeadNotification(client, todayStr) {
+export function formatNewLeadNotification(client, todayStr, { detailLevel = 'standard', latestNote = '' } = {}) {
+  const level = normalizeDetailLevel(detailLevel);
   const name = String(client?.full_name || 'New lead').trim() || 'New lead';
+
+  if (level === 'minimal') {
+    return {
+      title: `New lead: ${name}`,
+      body: 'Not contacted yet',
+    };
+  }
+
   const source = cleanLabel(client?.lead_source || 'Website inquiry', 40);
   const createdDate = isoToChicagoDateString(client?.last_lead_inquiry_at || client?.created_at);
   const age = createdDate && todayStr ? Math.max(0, calendarDaysBetween(createdDate, todayStr)) : 0;
   const ageText = age === 0 ? 'Just arrived' : age === 1 ? '1 day ago' : `${age} days ago`;
+  const baseBody = `${source} \u00B7 ${ageText} \u00B7 Not contacted yet`;
+
+  if (level === 'detailed') {
+    const lines = [baseBody, ...clientExtraDetailLines(client, { latestNote })];
+    return {
+      title: `New lead: ${name}`,
+      body: baseBody,
+      largeBody: lines.join('\n'),
+      summaryText: 'New website lead',
+    };
+  }
+
   return {
     title: `New lead: ${name}`,
-    body: `${source} \u00B7 ${ageText} \u00B7 Not contacted yet`,
+    body: baseBody,
   };
 }
 
 /** Build title & body for a key date notification (birthday, closing anniversary, custom). */
-export function formatKeyDateNotification(client, kd, status, follow) {
+export function formatKeyDateNotification(client, kd, status, follow, { detailLevel = 'standard' } = {}) {
+  const level = normalizeDetailLevel(detailLevel);
   const name = String(client?.full_name || 'Client').trim() || 'Client';
   const typeMeta = KEY_DATE_TYPES.find((k) => k.key === kd?.date_type);
   const label = cleanLabel(kd?.label || typeMeta?.label || 'Key date', 40);
@@ -175,18 +286,89 @@ export function formatKeyDateNotification(client, kd, status, follow) {
         ? 'tomorrow'
         : `in ${status.daysUntil} days`;
   const title = `${name}: ${label} ${when}`;
+
+  if (level === 'minimal') {
+    return { title, body: minimalLastContactPhrase(follow) };
+  }
+
   const body = formatLastContactPhrase(follow);
+  if (level === 'detailed') {
+    const lines = [body];
+    const kdNote = cleanLabel(kd?.notes || '', 90);
+    if (kdNote) lines.push(kdNote);
+    lines.push(...clientExtraDetailLines(client));
+    return {
+      title,
+      body,
+      largeBody: lines.join('\n'),
+      summaryText: stageAndRoleSummary(client) || label,
+    };
+  }
+
   return { title, body };
 }
 
 /** Build title & body for a synced listing status change alert. */
-export function formatListingAlertNotification({ address, status, clientName = '' }) {
+export function formatListingAlertNotification({ address, status, clientName = '', detailLevel = 'standard' }) {
+  const level = normalizeDetailLevel(detailLevel);
   const addr = cleanLabel(address || 'Synced listing', 50);
   const st = cleanLabel(status || 'Updated', 30);
+
+  if (level === 'minimal') {
+    return {
+      title: `Listing update: ${addr}`,
+      body: st,
+    };
+  }
+
+  const baseBody = clientName ? `Status is now ${st} \u00B7 Linked to ${clientName}` : `Status is now ${st}`;
+  if (level === 'detailed') {
+    return {
+      title: `Listing update: ${addr}`,
+      body: baseBody,
+      largeBody: `${baseBody}\nOpen Homeward to review and update the pipeline stage.`,
+      summaryText: 'Listing sync',
+    };
+  }
+
   return {
     title: `Listing update: ${addr}`,
-    body: clientName ? `Status is now ${st} \u00B7 Linked to ${clientName}` : `Status is now ${st}`,
+    body: baseBody,
   };
+}
+
+/** Build a multi-client summary notification for 4+ due follow-ups. */
+function formatSummaryDigestNotification(list, { title, detailLevel = 'standard' }) {
+  const level = normalizeDetailLevel(detailLevel);
+  if (level === 'minimal') {
+    return {
+      title,
+      body: "Tap to view today's follow-ups",
+    };
+  }
+  const preview = list
+    .slice(0, 3)
+    .map(({ client, follow }) => `${client.full_name} (${shortAgo(follow)})`)
+    .join(', ');
+  const extraCount = list.length > 3 ? ` + ${list.length - 3} more` : '';
+  const body = `${preview}${extraCount}`;
+
+  if (level === 'detailed') {
+    const lines = list.slice(0, 6).map(({ client, follow }) => {
+      const stage = STAGE_MAP[client?.stage]?.shortLabel || '';
+      const due = follow?.status === 'overdue' ? `${follow.overdueDays}d overdue` : 'Due today';
+      return `${client.full_name} \u2014 ${shortAgo(follow)} \u00B7 ${due}${stage ? ` \u00B7 ${stage}` : ''}`;
+    });
+    if (list.length > 6) lines.push(`+ ${list.length - 6} more in Homeward`);
+    return {
+      title,
+      body,
+      largeBody: lines.join('\n'),
+      summaryText: `${list.length} due`,
+    };
+  }
+
+  return { title, body };
 }
 
 /**
@@ -219,10 +401,20 @@ function isSnoozedOn(client, dateStr) {
  *   tab: string,
  * }>}
  */
+function spreadRich(msg) {
+  return {
+    title: msg.title,
+    body: msg.body,
+    ...(msg.largeBody ? { largeBody: msg.largeBody } : {}),
+    ...(msg.summaryText ? { summaryText: msg.summaryText } : {}),
+  };
+}
+
 export function buildTodayNotifications(state, todayStr = getTodayDateString()) {
   const prefs = normalizeNotificationPrefs(state?.notification_prefs);
   if (!prefs.push_enabled) return [];
 
+  const detailLevel = prefs.push_detail_level;
   const clients = (state?.clients || []).filter((c) => c && c.stage !== 'lost_archived');
   const clientById = new Map(clients.map((c) => [c.id, c]));
   const items = [];
@@ -249,14 +441,14 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
 
     if (dueList.length > 0 && dueList.length <= 3) {
       for (const { client, follow } of dueList) {
-        const { title, body } = formatFollowUpNotification(client, follow);
+        const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
+        const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
         notifiedFollowupClients.add(client.id);
         items.push({
           dedupeKey: `followup:${client.id}:${todayStr}`,
           kind: follow.status === 'overdue' ? 'followup_overdue' : 'followup_due',
           channelId: NOTIFICATION_CHANNELS.followups.id,
-          title,
-          body,
+          ...spreadRich(msg),
           clientId: client.id,
           tab: 'today',
         });
@@ -264,31 +456,29 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
     } else if (dueList.length >= 4) {
       // Top 2 urgent individual reminders + 1 compact summary of the rest
       for (const { client, follow } of dueList.slice(0, 2)) {
-        const { title, body } = formatFollowUpNotification(client, follow);
+        const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
+        const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
         notifiedFollowupClients.add(client.id);
         items.push({
           dedupeKey: `followup:${client.id}:${todayStr}`,
           kind: follow.status === 'overdue' ? 'followup_overdue' : 'followup_due',
           channelId: NOTIFICATION_CHANNELS.followups.id,
-          title,
-          body,
+          ...spreadRich(msg),
           clientId: client.id,
           tab: 'today',
         });
       }
       const rest = dueList.slice(2);
       rest.forEach(({ client }) => notifiedFollowupClients.add(client.id));
-      const preview = rest
-        .slice(0, 3)
-        .map(({ client, follow }) => `${client.full_name} (${shortAgo(follow)})`)
-        .join(', ');
-      const extraCount = rest.length > 3 ? ` + ${rest.length - 3} more` : '';
+      const summary = formatSummaryDigestNotification(rest, {
+        title: `${rest.length} more ${rest.length === 1 ? 'client' : 'clients'} to reach out to`,
+        detailLevel,
+      });
       items.push({
         dedupeKey: `digest:${todayStr}`,
         kind: 'daily_digest',
         channelId: NOTIFICATION_CHANNELS.followups.id,
-        title: `${rest.length} more ${rest.length === 1 ? 'client' : 'clients'} to reach out to`,
-        body: `${preview}${extraCount}`,
+        ...spreadRich(summary),
         clientId: null,
         tab: 'today',
       });
@@ -303,13 +493,13 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
         Boolean(client.has_unread_lead) ||
         (!client.last_contacted_at && (client.stage === 'lead' || client.stage === 'seller_lead'));
       if (!isNew) continue;
-      const { title, body } = formatNewLeadNotification(client, todayStr);
+      const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
+      const msg = formatNewLeadNotification(client, todayStr, { detailLevel, latestNote });
       items.push({
         dedupeKey: `lead:${client.id}:${todayStr}`,
         kind: 'new_lead',
         channelId: NOTIFICATION_CHANNELS.leads.id,
-        title,
-        body,
+        ...spreadRich(msg),
         clientId: client.id,
         tab: 'today',
       });
@@ -326,13 +516,12 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
       const shouldNotify = status.daysUntil === 0 || (leadDays > 0 && status.daysUntil === leadDays);
       if (!shouldNotify) continue;
       const follow = computeFollowUpStatus(client, todayStr);
-      const { title, body } = formatKeyDateNotification(client, kd, status, follow);
+      const msg = formatKeyDateNotification(client, kd, status, follow, { detailLevel });
       items.push({
         dedupeKey: `keydate:${kd.id}:${todayStr}`,
         kind: 'key_date',
         channelId: NOTIFICATION_CHANNELS.key_dates.id,
-        title,
-        body,
+        ...spreadRich(msg),
         clientId: client.id,
         tab: 'keydates',
       });
@@ -345,22 +534,12 @@ export function buildTodayNotifications(state, todayStr = getTodayDateString()) 
 /**
  * Build a rolling multi-day schedule of on-device Android local notifications so reminders fire
  * reliably even when the phone is offline or the app hasn't been opened for days.
- *
- * @param {object} state CRM state
- * @param {{ now?: Date, horizonDays?: number, todayStr?: string }} [opts]
- * @returns {Array<{
- *   id: number,
- *   title: string,
- *   body: string,
- *   channelId: string,
- *   schedule: { at: Date, allowWhileIdle: boolean },
- *   extra: { clientId: string|null, tab: string, kind: string, dedupeKey: string },
- * }>}
  */
 export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 14, todayStr } = {}) {
   const prefs = normalizeNotificationPrefs(state?.notification_prefs);
   if (!prefs.push_enabled) return [];
 
+  const detailLevel = prefs.push_detail_level;
   const baseToday = todayStr || getTodayDateString(now);
   const clients = (state?.clients || []).filter((c) => c && c.stage !== 'lost_archived');
   const clientById = new Map(clients.map((c) => [c.id, c]));
@@ -377,17 +556,13 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
     const isFirstUpcomingMorning = !firstFutureDaySeen;
     firstFutureDaySeen = true;
 
-    // On the very next upcoming morning, include overdue + due_today + new leads.
-    // On subsequent days in the horizon, schedule clients on the exact day they newly become due
-    // (plus key dates on their exact reminder/event days) so overdue clients aren't spammed 14x in a row.
     if (isFirstUpcomingMorning) {
       const todayItems = buildTodayNotifications(state, dateStr);
       for (const item of todayItems) {
         if (scheduled.length >= MAX_SCHEDULED_LOCAL_NOTIFICATIONS) break;
         scheduled.push({
           id: stableNotificationId(item.dedupeKey),
-          title: item.title,
-          body: item.body,
+          ...spreadRich(item),
           channelId: item.channelId,
           schedule: { at: fireAt, allowWhileIdle: true },
           extra: {
@@ -414,28 +589,26 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
       if (newlyDue.length > 0 && newlyDue.length <= 3) {
         for (const { client, follow } of newlyDue) {
           if (scheduled.length >= MAX_SCHEDULED_LOCAL_NOTIFICATIONS) break;
-          const { title, body } = formatFollowUpNotification(client, follow);
+          const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, client.id) : '';
+          const msg = formatFollowUpNotification(client, follow, { detailLevel, latestNote });
           const dedupeKey = `followup:${client.id}:${dateStr}`;
           scheduled.push({
             id: stableNotificationId(dedupeKey),
-            title,
-            body,
+            ...spreadRich(msg),
             channelId: NOTIFICATION_CHANNELS.followups.id,
             schedule: { at: fireAt, allowWhileIdle: true },
             extra: { clientId: client.id, tab: 'today', kind: 'followup_due', dedupeKey },
           });
         }
       } else if (newlyDue.length >= 4 && scheduled.length < MAX_SCHEDULED_LOCAL_NOTIFICATIONS) {
-        const preview = newlyDue
-          .slice(0, 3)
-          .map(({ client, follow }) => `${client.full_name} (${shortAgo(follow)})`)
-          .join(', ');
-        const extraCount = newlyDue.length > 3 ? ` + ${newlyDue.length - 3} more` : '';
+        const summary = formatSummaryDigestNotification(newlyDue, {
+          title: `${newlyDue.length} clients to reach out to today`,
+          detailLevel,
+        });
         const dedupeKey = `digest:${dateStr}`;
         scheduled.push({
           id: stableNotificationId(dedupeKey),
-          title: `${newlyDue.length} clients to reach out to today`,
-          body: `${preview}${extraCount}`,
+          ...spreadRich(summary),
           channelId: NOTIFICATION_CHANNELS.followups.id,
           schedule: { at: fireAt, allowWhileIdle: true },
           extra: { clientId: null, tab: 'today', kind: 'daily_digest', dedupeKey },
@@ -453,12 +626,11 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
         const leadDays = Math.max(0, Number(kd.reminder_days_before ?? 7));
         if (status.daysUntil !== 0 && !(leadDays > 0 && status.daysUntil === leadDays)) continue;
         const follow = computeFollowUpStatus(client, dateStr);
-        const { title, body } = formatKeyDateNotification(client, kd, status, follow);
+        const msg = formatKeyDateNotification(client, kd, status, follow, { detailLevel });
         const dedupeKey = `keydate:${kd.id}:${dateStr}`;
         scheduled.push({
           id: stableNotificationId(dedupeKey),
-          title,
-          body,
+          ...spreadRich(msg),
           channelId: NOTIFICATION_CHANNELS.key_dates.id,
           schedule: { at: fireAt, allowWhileIdle: true },
           extra: { clientId: client.id, tab: 'keydates', kind: 'key_date', dedupeKey },
@@ -471,11 +643,13 @@ export function buildLocalSchedulePlan(state, { now = new Date(), horizonDays = 
 }
 
 /**
- * Pick a realistic sample follow-up notification for the in-app "Send test" button.
+ * Pick a realistic sample follow-up notification for the in-app "Send test" button and Settings preview.
  */
 export function buildTestNotificationSample(state, todayStr = getTodayDateString()) {
+  const prefs = normalizeNotificationPrefs(state?.notification_prefs);
+  const detailLevel = prefs.push_detail_level;
   const todayItems = buildTodayNotifications(
-    { ...state, notification_prefs: { ...normalizeNotificationPrefs(state?.notification_prefs), push_enabled: true, push_followups_enabled: true } },
+    { ...state, notification_prefs: { ...prefs, push_enabled: true, push_followups_enabled: true } },
     todayStr,
   );
   if (todayItems.length > 0) {
@@ -484,26 +658,40 @@ export function buildTestNotificationSample(state, todayStr = getTodayDateString
   const active = (state?.clients || []).find((c) => c && c.stage !== 'lost_archived');
   if (active) {
     const follow = computeFollowUpStatus(active, todayStr);
-    const { title, body } = formatFollowUpNotification(active, {
-      ...follow,
-      status: follow.status === 'overdue' ? 'overdue' : 'due_today',
-    });
+    const latestNote = detailLevel === 'detailed' ? getLatestNoteForClient(state, active.id) : '';
+    const msg = formatFollowUpNotification(
+      active,
+      { ...follow, status: follow.status === 'overdue' ? 'overdue' : 'due_today' },
+      { detailLevel, latestNote },
+    );
     return {
       dedupeKey: `test:${active.id}`,
       kind: 'followup_due',
       channelId: NOTIFICATION_CHANNELS.followups.id,
-      title,
-      body,
+      ...spreadRich(msg),
       clientId: active.id,
       tab: 'today',
     };
   }
+  const fallback = formatFollowUpNotification(
+    {
+      full_name: 'Sarah Jenkins',
+      client_role: 'Buyer',
+      stage: 'touring',
+      preferred_areas: ['Aledo'],
+      budget_min: 450000,
+      budget_max: 550000,
+      phone: '8175550192',
+      followup_label: 'Check pre-approval letter',
+    },
+    { status: 'due_today', daysAgo: 14, overdueDays: 0 },
+    { detailLevel, latestNote: 'Loved the backyard on Oak Creek Ln' },
+  );
   return {
     dedupeKey: 'test:sample',
     kind: 'followup_due',
     channelId: NOTIFICATION_CHANNELS.followups.id,
-    title: 'Reach out to Sarah Jenkins',
-    body: '14 days since you last reached out \u00B7 Due today',
+    ...spreadRich(fallback),
     clientId: null,
     tab: 'today',
   };

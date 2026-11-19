@@ -190,15 +190,19 @@ function mergeTableRecords(localItems, remoteItems, tableName, dirtyOps, sortFie
 /**
  * Create the Homeward CRM reactive store instance.
  */
-export function createCrmStore() {
-  const supabaseUrl =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? String(import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '')
-      : '';
-  const supabaseAnonKey =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
-      : '';
+export function createCrmStore(opts = {}) {
+  const supabaseUrl = String(
+    opts.supabaseUrl ??
+      (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_SUPABASE_URL : '') ??
+      '',
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const supabaseAnonKey = String(
+    opts.supabaseAnonKey ??
+      (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_SUPABASE_ANON_KEY : '') ??
+      '',
+  ).trim();
 
   const listeners = new Set();
   const writeErrorListeners = new Set();
@@ -663,133 +667,195 @@ export function createCrmStore() {
     return syncRunsCache.value;
   }
 
+  const SILENT_SYNC_COOLDOWN_MS = 9000;
+  let syncInFlight = null;
+  let lastSyncCompletedAt = 0;
+  let lastListingsSnapshot = '';
+  let autoSyncBound = false;
+
+  function computeSyncSnapshot(s) {
+    return JSON.stringify([
+      s.clients,
+      s.notes,
+      s.contact_logs,
+      s.key_dates,
+      s.showings,
+      s.liked_houses,
+      s.notification_prefs,
+      s.dirtyOps.length,
+    ]);
+  }
+
   /**
    * Sync from the walled-off `crm` schema, flushing pending local writes first and
    * merging remote records with any remaining unsynced local records (never overwriting).
+   *
+   * When `{ silent: true }` is passed (foreground/focus/online auto-sync):
+   * - Respects a ~9s cooldown (unless `force: true`, e.g. coming back online)
+   * - Deduplicates concurrent in-flight syncs
+   * - Skips `notify()` when nothing changed so open modals / half-typed notes are never disrupted
    */
-  async function syncFromSupabase() {
+  async function syncFromSupabase({ silent = false, force = false } = {}) {
     if (state.mode !== 'supabase' || !state.authUser?.access_token) return;
-    state.loading = true;
-    state.syncStatus = 'Syncing crm schema…';
-    notify();
+    if (silent) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (syncInFlight) return syncInFlight;
+      if (!force && Date.now() - lastSyncCompletedAt < SILENT_SYNC_COOLDOWN_MS) return;
+    } else if (syncInFlight) {
+      return syncInFlight;
+    }
 
-    try {
-      if (state.dirtyOps.length > 0) {
-        await flushDirtyOps({ silentToast: true, contextLabel: 'Background sync' });
-      }
+    const beforeSnapshot = computeSyncSnapshot(state);
+    const prevStatus = state.syncStatus;
 
-      const likedPromise = crmRestFetch('liked_houses?select=*&order=created_at.desc').catch(
-        () => null,
-      );
-      const prefsPromise = crmRestFetch('notification_prefs?select=*&limit=1').catch(() => null);
-      // The agent's synced listings (crm.listings). Missing table or no rows: getListings() falls back.
-      const listingsPromise = crmRestFetch(OWN_LISTINGS_PATH).catch(() => null);
-      const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
-        await Promise.all([
-          crmRestFetch('clients?select=*&order=created_at.desc'),
-          crmRestFetch('notes?select=*&order=created_at.desc'),
-          crmRestFetch('contact_logs?select=*&order=contacted_at.desc'),
-          crmRestFetch('key_dates?select=*&order=event_date.asc'),
-          crmRestFetch('showings?select=*&order=showing_date.desc'),
-        ]);
+    if (!silent) {
+      state.loading = true;
+      state.syncStatus = 'Syncing crm schema…';
+      notify();
+    }
 
-      const remoteListings = await listingsPromise;
-      if (Array.isArray(remoteListings)) {
-        setListings(remoteListings);
-        // Sellers can point at a listing that has since left the site: fetch just those so the link keeps its photo.
-        const activeIds = new Set(remoteListings.map((r) => r.id));
-        const wanted = [...new Set((Array.isArray(remoteClients) ? remoteClients : []).map((c) => c.seller_listing_id).filter((id) => id && !activeIds.has(id)))];
-        if (wanted.length) {
-          try {
-            const extra = await crmRestFetch(`listings?select=*&id=in.(${wanted.map((id) => encodeURIComponent(id)).join(',')})`);
-            setLinkedListings(extra);
-          } catch {
+    const run = (async () => {
+      try {
+        if (state.dirtyOps.length > 0) {
+          await flushDirtyOps({ silentToast: true, contextLabel: 'Background sync' });
+        }
+
+        const likedPromise = crmRestFetch('liked_houses?select=*&order=created_at.desc').catch(
+          () => null,
+        );
+        const prefsPromise = crmRestFetch('notification_prefs?select=*&limit=1').catch(() => null);
+        // The agent's synced listings (crm.listings). Missing table or no rows: getListings() falls back.
+        const listingsPromise = crmRestFetch(OWN_LISTINGS_PATH).catch(() => null);
+        const [remoteClients, remoteNotes, remoteLogs, remoteDates, remoteShowings] =
+          await Promise.all([
+            crmRestFetch('clients?select=*&order=created_at.desc'),
+            crmRestFetch('notes?select=*&order=created_at.desc'),
+            crmRestFetch('contact_logs?select=*&order=contacted_at.desc'),
+            crmRestFetch('key_dates?select=*&order=event_date.asc'),
+            crmRestFetch('showings?select=*&order=showing_date.desc'),
+          ]);
+
+        const remoteListings = await listingsPromise;
+        let listingsChanged = false;
+        if (Array.isArray(remoteListings)) {
+          const nextListingsSnap = JSON.stringify(remoteListings);
+          listingsChanged = Boolean(lastListingsSnapshot) && nextListingsSnap !== lastListingsSnapshot;
+          lastListingsSnapshot = nextListingsSnap;
+          setListings(remoteListings);
+          // Sellers can point at a listing that has since left the site: fetch just those so the link keeps its photo.
+          const activeIds = new Set(remoteListings.map((r) => r.id));
+          const wanted = [...new Set((Array.isArray(remoteClients) ? remoteClients : []).map((c) => c.seller_listing_id).filter((id) => id && !activeIds.has(id)))];
+          if (wanted.length) {
+            try {
+              const extra = await crmRestFetch(`listings?select=*&id=in.(${wanted.map((id) => encodeURIComponent(id)).join(',')})`);
+              setLinkedListings(extra);
+            } catch {
+              setLinkedListings([]);
+            }
+          } else {
             setLinkedListings([]);
           }
-        } else {
-          setLinkedListings([]);
         }
-      }
-      const remoteLiked = await likedPromise;
-      const remotePrefsRows = await prefsPromise;
-      const remotePrefs = Array.isArray(remotePrefsRows) && remotePrefsRows[0]
-        ? normalizeNotificationPrefs({ ...state.notification_prefs, ...remotePrefsRows[0] })
-        : state.notification_prefs;
-      const mergedLiked = Array.isArray(remoteLiked)
-        ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
-        : state.liked_houses;
+        const remoteLiked = await likedPromise;
+        const remotePrefsRows = await prefsPromise;
+        const remotePrefs = Array.isArray(remotePrefsRows) && remotePrefsRows[0]
+          ? normalizeNotificationPrefs({ ...state.notification_prefs, ...remotePrefsRows[0] })
+          : state.notification_prefs;
+        const mergedLiked = Array.isArray(remoteLiked)
+          ? mergeTableRecords(state.liked_houses, remoteLiked, 'liked_houses', state.dirtyOps, 'created_at', 'desc')
+          : state.liked_houses;
 
-      const mergedClients = mergeTableRecords(
-        state.clients,
-        remoteClients,
-        'clients',
-        state.dirtyOps,
-        'created_at',
-        'desc',
-      );
-      const mergedNotes = mergeTableRecords(
-        state.notes,
-        remoteNotes,
-        'notes',
-        state.dirtyOps,
-        'created_at',
-        'desc',
-      );
-      const mergedLogs = mergeTableRecords(
-        state.contact_logs,
-        remoteLogs,
-        'contact_logs',
-        state.dirtyOps,
-        'contacted_at',
-        'desc',
-      );
-      const mergedDates = mergeTableRecords(
-        state.key_dates,
-        remoteDates,
-        'key_dates',
-        state.dirtyOps,
-        'event_date',
-        'asc',
-      );
-      const mergedShowings = mergeTableRecords(
-        state.showings,
-        remoteShowings,
-        'showings',
-        state.dirtyOps,
-        'showing_date',
-        'desc',
-      );
+        const mergedClients = mergeTableRecords(
+          state.clients,
+          remoteClients,
+          'clients',
+          state.dirtyOps,
+          'created_at',
+          'desc',
+        );
+        const mergedNotes = mergeTableRecords(
+          state.notes,
+          remoteNotes,
+          'notes',
+          state.dirtyOps,
+          'created_at',
+          'desc',
+        );
+        const mergedLogs = mergeTableRecords(
+          state.contact_logs,
+          remoteLogs,
+          'contact_logs',
+          state.dirtyOps,
+          'contacted_at',
+          'desc',
+        );
+        const mergedDates = mergeTableRecords(
+          state.key_dates,
+          remoteDates,
+          'key_dates',
+          state.dirtyOps,
+          'event_date',
+          'asc',
+        );
+        const mergedShowings = mergeTableRecords(
+          state.showings,
+          remoteShowings,
+          'showings',
+          state.dirtyOps,
+          'showing_date',
+          'desc',
+        );
 
-      state = {
-        ...state,
-        loading: false,
-        error: null,
-        lastSyncError: state.dirtyOps.length > 0 ? state.lastSyncError : null,
-        syncStatus:
+        const nextStatus =
           state.dirtyOps.length > 0
             ? `Synced · ${state.dirtyOps.length} local change(s) pending`
-            : 'Synced · crm schema',
-        clients: mergedClients,
-        notes: mergedNotes,
-        contact_logs: mergedLogs,
-        key_dates: mergedDates,
-        showings: mergedShowings,
-        liked_houses: mergedLiked,
-        notification_prefs: remotePrefs,
-      };
-      persistLocal();
-      // Photos need the avatars migration: its column shows up in the rows once it is applied.
-      if (Array.isArray(remoteClients) && remoteClients.length) {
-        setAvatarCloudAvailable('avatar_path' in remoteClients[0]);
+            : 'Synced · crm schema';
+
+        state = {
+          ...state,
+          loading: false,
+          error: null,
+          lastSyncError: state.dirtyOps.length > 0 ? state.lastSyncError : null,
+          syncStatus: nextStatus,
+          clients: mergedClients,
+          notes: mergedNotes,
+          contact_logs: mergedLogs,
+          key_dates: mergedDates,
+          showings: mergedShowings,
+          liked_houses: mergedLiked,
+          notification_prefs: remotePrefs,
+        };
+
+        const afterSnapshot = computeSyncSnapshot(state);
+        const dataChanged = afterSnapshot !== beforeSnapshot || listingsChanged;
+        const recoveredOffline = prevStatus.startsWith('Offline') && nextStatus !== prevStatus;
+
+        if (!silent || dataChanged || recoveredOffline) {
+          persistLocal();
+        }
+        // Photos need the avatars migration: its column shows up in the rows once it is applied.
+        if (Array.isArray(remoteClients) && remoteClients.length) {
+          setAvatarCloudAvailable('avatar_path' in remoteClients[0]);
+        }
+        if (!silent || dataChanged || recoveredOffline) {
+          notify();
+          if (getAvatarCloudAvailable()) refreshAvatarUrls();
+        }
+      } catch (err) {
+        state.loading = false;
+        if (!silent) {
+          state.error = err?.message || 'Failed to sync from crm schema';
+          state.syncStatus = 'Offline fallback · Saved locally';
+          emitWriteError(state.error, 'Cloud sync');
+        }
+      } finally {
+        lastSyncCompletedAt = Date.now();
+        syncInFlight = null;
       }
-      notify();
-      if (getAvatarCloudAvailable()) refreshAvatarUrls();
-    } catch (err) {
-      state.loading = false;
-      state.error = err?.message || 'Failed to sync from crm schema';
-      state.syncStatus = 'Offline fallback · Saved locally';
-      emitWriteError(state.error, 'Cloud sync');
-    }
+    })();
+
+    syncInFlight = run;
+    return run;
   }
 
   function init() {
@@ -804,14 +870,28 @@ export function createCrmStore() {
       loadAgentProfile().finally(() => syncFromSupabase());
     }
 
-    // Listen for cross-tab website lead captures
-    if (typeof window !== 'undefined') {
+    // Listen for cross-tab website lead captures & zero-cost foreground/reconnect silent auto-sync
+    if (typeof window !== 'undefined' && !autoSyncBound) {
+      autoSyncBound = true;
       window.addEventListener('storage', (e) => {
         if (e.key === CRM_STORAGE_KEY) {
           hydrateFromLocalStorage();
           notify();
         }
       });
+      window.addEventListener('focus', () => {
+        syncFromSupabase({ silent: true });
+      });
+      window.addEventListener('online', () => {
+        syncFromSupabase({ silent: true, force: true });
+      });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            syncFromSupabase({ silent: true });
+          }
+        });
+      }
     }
 
     if (typeof BroadcastChannel !== 'undefined' && !broadcastChannel) {
@@ -2210,6 +2290,7 @@ export function createCrmStore() {
         push_leads_enabled: next.push_leads_enabled,
         push_key_dates_enabled: next.push_key_dates_enabled,
         push_listings_enabled: next.push_listings_enabled,
+        push_detail_level: next.push_detail_level,
         digest_time_local: next.digest_time_local,
         daily_email_digest_enabled: next.daily_email_digest_enabled,
         daily_sms_digest_enabled: next.daily_sms_digest_enabled,

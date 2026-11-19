@@ -13,11 +13,13 @@ import {
   formatFollowUpNotification,
   formatLastContactPhrase,
   MAX_SCHEDULED_LOCAL_NOTIFICATIONS,
+  normalizeDetailLevel,
   normalizeNotificationPrefs,
   normalizeTimeHHMM,
   NOTIFICATION_CHANNELS,
   stableNotificationId,
 } from '../../src/js/crm/notifications.js';
+import { createCrmStore, SESSION_STORAGE_KEY } from '../../src/js/crm/storage.js';
 import { computeFollowUpStatus } from '../../src/js/crm/models.js';
 import {
   parseServiceAccount,
@@ -230,6 +232,185 @@ test('migration 20261110000000_homeward_push_notifications.sql: crm-only, RLS, z
   assert.match(sql, /ADD COLUMN IF NOT EXISTS push_leads_enabled/);
   assert.match(sql, /ADD COLUMN IF NOT EXISTS push_key_dates_enabled/);
   assert.match(sql, /ADD COLUMN IF NOT EXISTS push_listings_enabled/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS push_detail_level/);
+});
+
+test('notification detail levels: minimal, standard, and detailed format appropriately', () => {
+  assert.equal(normalizeDetailLevel('MINIMAL'), 'minimal');
+  assert.equal(normalizeDetailLevel('detailed'), 'detailed');
+  assert.equal(normalizeDetailLevel('bogus'), 'standard');
+  assert.equal(normalizeNotificationPrefs(null).push_detail_level, 'standard');
+
+  const sarah = makeClient({
+    id: 'c-sarah',
+    full_name: 'Sarah Jenkins',
+    client_role: 'Buyer',
+    stage: 'touring',
+    preferred_areas: ['Aledo', 'Weatherford'],
+    budget_min: 450000,
+    budget_max: 550000,
+    phone: '8175550192',
+    followup_label: 'Send CMA comps',
+    last_contacted_at: '2026-10-17T15:00:00Z',
+    check_in_interval_days: 14,
+  });
+  const follow = computeFollowUpStatus(sarah, '2026-11-03');
+
+  const min = formatFollowUpNotification(sarah, follow, { detailLevel: 'minimal' });
+  assert.equal(min.title, 'Reach out to Sarah Jenkins');
+  assert.match(min.body, /17d since last contact/);
+  assert.ok(!min.body.includes('Send CMA comps'), 'minimal omits custom labels for lock-screen privacy');
+  assert.equal(min.largeBody, undefined);
+
+  const std = formatFollowUpNotification(sarah, follow, { detailLevel: 'standard' });
+  assert.match(std.body, /17 days since you last reached out/);
+  assert.match(std.body, /Send CMA comps/);
+  assert.equal(std.largeBody, undefined);
+
+  const det = formatFollowUpNotification(sarah, follow, {
+    detailLevel: 'detailed',
+    latestNote: 'Loved the wrap-around porch on Oak Creek',
+  });
+  assert.ok(det.largeBody, 'detailed includes Android BigText largeBody');
+  assert.match(det.largeBody, /Buyer · Touring/);
+  assert.match(det.largeBody, /Aledo, Weatherford/);
+  assert.match(det.largeBody, /\$450k/);
+  assert.match(det.largeBody, /Oak Creek/);
+  assert.match(det.largeBody, /\(817\) 555-0192/);
+  assert.equal(det.summaryText, 'Buyer · Touring');
+
+  // Detailed mode pulls latest note from state in buildTodayNotifications
+  const detailedList = buildTodayNotifications(
+    {
+      notification_prefs: { ...DEFAULT_NOTIFICATION_PREFS, push_detail_level: 'detailed' },
+      clients: [sarah],
+      notes: [{ id: 'n1', client_id: 'c-sarah', body: 'Asked about school district', created_at: '2026-10-20T12:00:00Z' }],
+      contact_logs: [],
+      key_dates: [],
+    },
+    '2026-11-03',
+  );
+  assert.equal(detailedList.length, 1);
+  assert.match(detailedList[0].largeBody, /Asked about school district/);
+});
+
+test('silent auto-sync: dedupes in-flight, enforces cooldown, skips notify when unchanged, notifies on remote change', async () => {
+  const lsMap = new Map();
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const prevBroadcast = globalThis.BroadcastChannel;
+  globalThis.BroadcastChannel = undefined;
+
+  const mockLocalStorage = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k),
+  };
+  globalThis.window = {
+    localStorage: mockLocalStorage,
+    sessionStorage: mockLocalStorage,
+    addEventListener: (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, []);
+      winListeners.get(ev).push(fn);
+    },
+  };
+  globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener: (ev, fn) => {
+      if (!docListeners.has(ev)) docListeners.set(ev, []);
+      docListeners.get(ev).push(fn);
+    },
+  };
+
+  let clientRows = [
+    makeClient({ id: 'c-live-1', full_name: 'Alice Walker', updated_at: '2026-11-01T10:00:00Z' }),
+  ];
+  let clientFetches = 0;
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/rest/v1/clients')) {
+      clientFetches += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return new Response(JSON.stringify(clientRows), { status: 200 });
+    }
+    if (u.includes('/rest/v1/notification_prefs')) {
+      return new Response(JSON.stringify([{ ...DEFAULT_NOTIFICATION_PREFS }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+
+  let store = null;
+  try {
+    store = createCrmStore({
+      supabaseUrl: 'https://mock.supabase.co',
+      supabaseAnonKey: 'anon-key',
+    });
+    lsMap.set(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        id: 'owner-1',
+        email: 'agent@example.com',
+        access_token: 'tok-123',
+        refresh_token: 'ref-123',
+        expires_at: Date.now() + 3_600_000,
+      }),
+    );
+
+    let notifyCount = 0;
+    store.subscribe(() => {
+      notifyCount += 1;
+    });
+
+    store.init();
+    assert.ok(winListeners.has('focus'), 'registers window focus listener');
+    assert.ok(winListeners.has('online'), 'registers window online listener');
+    assert.ok(docListeners.has('visibilitychange'), 'registers document visibilitychange listener');
+
+    await new Promise((r) => setTimeout(r, 80));
+    const fetchesAfterInit = clientFetches;
+    const notifiesAfterInit = notifyCount;
+    assert.ok(fetchesAfterInit >= 1, 'initial sync ran');
+
+    // Immediate silent sync within cooldown -> skipped completely (0 fetches, 0 notifies)
+    await store.syncFromSupabase({ silent: true });
+    assert.equal(clientFetches, fetchesAfterInit, 'cooldown prevents back-to-back silent sync');
+    assert.equal(notifyCount, notifiesAfterInit, 'cooldown triggers zero notifies');
+
+    // Forced silent sync with identical remote data + concurrent in-flight dedupe -> 1 fetch, 0 notifies
+    const p1 = store.syncFromSupabase({ silent: true, force: true });
+    const p2 = store.syncFromSupabase({ silent: true, force: true });
+    await Promise.all([p1, p2]);
+    assert.equal(clientFetches, fetchesAfterInit + 1, 'concurrent silent syncs deduplicate to 1 fetch');
+    assert.equal(notifyCount, notifiesAfterInit, 'unchanged silent sync skips notify() to preserve open inputs');
+
+    // Forced silent sync after remote data changes -> 1 fetch + 1 notify with new client
+    clientRows = [
+      ...clientRows,
+      makeClient({ id: 'c-live-2', full_name: 'Bob New', updated_at: '2026-11-02T10:00:00Z' }),
+    ];
+    await store.syncFromSupabase({ silent: true, force: true });
+    assert.equal(clientFetches, fetchesAfterInit + 2);
+    assert.equal(notifyCount, notifiesAfterInit + 1, 'remote changes trigger exactly one notify()');
+    assert.equal(store.getState().clients.length, 2);
+
+    // Online event bypasses cooldown and triggers a silent sync
+    for (const fn of winListeners.get('online') || []) fn();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(clientFetches, fetchesAfterInit + 3, 'online event forces silent sync');
+    assert.equal(notifyCount, notifiesAfterInit + 1, 'unchanged online sync still skips notify()');
+  } finally {
+    store?.signOut();
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+    globalThis.fetch = prevFetch;
+    globalThis.BroadcastChannel = prevBroadcast;
+  }
 });
 
 test('FCM HTTP v1 client + reminder cron + real-time push webhook (mocked fetch, zero network)', async () => {

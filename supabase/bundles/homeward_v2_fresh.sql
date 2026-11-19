@@ -1909,6 +1909,7 @@ ALTER TABLE crm.notification_prefs
   ADD COLUMN IF NOT EXISTS push_leads_enabled BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS push_key_dates_enabled BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS push_listings_enabled BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS push_detail_level TEXT NOT NULL DEFAULT 'standard',
   ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'America/Chicago';
 
 DO $$
@@ -1919,7 +1920,7 @@ BEGIN
       FROM pg_constraint
      WHERE conrelid = 'crm.notification_prefs'::regclass
        AND contype = 'c'
-       AND pg_get_constraintdef(oid) ~ '\mtimezone\M'
+       AND pg_get_constraintdef(oid) ~ '\m(timezone|push_detail_level)\M'
   LOOP
     EXECUTE format('ALTER TABLE crm.notification_prefs DROP CONSTRAINT %I', c.conname);
   END LOOP;
@@ -1928,6 +1929,10 @@ END $$;
 ALTER TABLE crm.notification_prefs
   ADD CONSTRAINT notification_prefs_timezone_check
   CHECK (char_length(btrim(timezone)) BETWEEN 1 AND 80);
+
+ALTER TABLE crm.notification_prefs
+  ADD CONSTRAINT notification_prefs_detail_level_check
+  CHECK (push_detail_level IN ('minimal', 'standard', 'detailed'));
 
 -- -----------------------------------------------------------------------------
 -- 2. Device push token registry (FCM / future APNs) — strictly owner-isolated

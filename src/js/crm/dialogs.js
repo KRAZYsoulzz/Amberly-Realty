@@ -20,7 +20,7 @@ import { listingHeroUrl } from './liked.js';
 import { AVATAR_SIZE, canvasToWebp, loadImageFromFile, renderAvatarCanvas } from './avatars.js';
 import { brandMark, t } from './ui.js';
 import { ctx } from './ctx.js';
-import { normalizeNotificationPrefs } from './notifications.js';
+import { buildTestNotificationSample, normalizeNotificationPrefs } from './notifications.js';
 import { getPushStatus } from './native-push.js';
 import { getOtaStatus } from './ota-updater.js';
 
@@ -683,6 +683,13 @@ export function openAuthGateModal() {
         : push.fcmRegistered
           ? `Push + device reminders on · ${push.scheduledCount} upcoming`
           : `Device reminders on · ${push.scheduledCount} upcoming`;
+  const detailSample = buildTestNotificationSample(state);
+  const detailPreviewText = detailSample.largeBody || detailSample.body || '';
+  const detailOpts = [
+    { key: 'minimal', label: 'Minimal' },
+    { key: 'standard', label: 'Standard' },
+    { key: 'detailed', label: 'Detailed' },
+  ];
   const row = (id, key, label, hint, checked, disabled = false) => `
     <label class="crm-notif-row${disabled ? ' is-muted' : ''}" for="${id}">
       <span class="crm-notif-text">
@@ -748,6 +755,26 @@ export function openAuthGateModal() {
           ${row('notif-push-leads', 'push_leads_enabled', 'New leads', 'Website inquiries', prefs.push_leads_enabled, !prefs.push_enabled)}
           ${row('notif-push-keydates', 'push_key_dates_enabled', 'Key dates', 'Birthdays and anniversaries', prefs.push_key_dates_enabled, !prefs.push_enabled)}
           ${row('notif-push-listings', 'push_listings_enabled', 'Listing alerts', 'Status changes from listing sync', prefs.push_listings_enabled, !prefs.push_enabled)}
+        </div>
+        <div class="crm-notif-detail${!prefs.push_enabled ? ' is-muted' : ''}">
+          <div class="crm-notif-text">
+            <span class="crm-notif-label">Notification detail</span>
+            <span class="crm-notif-hint">Choose how much client info appears on your lock screen</span>
+          </div>
+          <div class="crm-seg" role="radiogroup" aria-label="Notification detail level">
+            ${detailOpts
+              .map(
+                (opt) => `<label class="crm-seg-opt">
+                  <input type="radio" name="notif_detail_level" value="${opt.key}" data-notif-detail="${opt.key}"${prefs.push_detail_level === opt.key ? ' checked' : ''}${!prefs.push_enabled ? ' disabled' : ''}>
+                  <span>${opt.label}</span>
+                </label>`,
+              )
+              .join('')}
+          </div>
+          <div class="crm-notif-preview" id="notif-detail-preview">
+            <div class="crm-notif-preview-title">${escapeHtml(detailSample.title)}</div>
+            <div class="crm-notif-preview-body">${escapeHtml(detailPreviewText)}</div>
+          </div>
         </div>
         <div class="crm-notif-foot">
           <div class="crm-notif-time-wrap">

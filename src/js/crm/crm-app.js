@@ -1244,6 +1244,17 @@ function bindEvents() {
       return;
     }
 
+    const notifDetail = e.target.closest?.('[data-notif-detail]');
+    if (notifDetail && notifDetail.value) {
+      store.updateNotificationPrefs({ push_detail_level: notifDetail.value });
+      scheduleSyncFromState(store.getState(), { immediate: true });
+      if (document.getElementById('auth-gate-dialog')?.open) {
+        openAuthGateModal();
+      }
+      showCrmToast(`Notification detail set to ${notifDetail.value}.`);
+      return;
+    }
+
     const notifTime = e.target.closest?.('[data-notif-time]');
     if (notifTime && notifTime.value) {
       store.updateNotificationPrefs({ digest_time_local: notifTime.value });

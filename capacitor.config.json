@@ -23,8 +23,9 @@
       "showSpinner": false
     },
     "StatusBar": {
-      "style": "DARK",
-      "backgroundColor": "#0F5E5C"
+      "overlaysWebView": true,
+      "style": "LIGHT",
+      "backgroundColor": "#F6F3EE"
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_homeward",

@@ -417,6 +417,7 @@
   z-index: 30;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .crm-topbar-inner {
   display: flex;
@@ -1313,7 +1314,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 16px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px;
   border-bottom: 1px solid var(--line);
   flex: none;
 }
@@ -2814,6 +2815,34 @@
 }
 .crm-notif-toggle:disabled {
   cursor: not-allowed;
+}
+.crm-notif-detail {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.crm-notif-detail.is-muted {
+  opacity: 0.55;
+}
+.crm-notif-preview {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 2px;
+}
+.crm-notif-preview-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.crm-notif-preview-body {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+  white-space: pre-line;
 }
 .crm-notif-foot {
   display: flex;

@@ -116,10 +116,11 @@ export async function handlePushWebhook(
     });
   }
 
+  const detailLevel = ctx.prefs.push_detail_level;
   const msg =
     type === 'new_lead'
       ? {
-          ...formatNewLeadNotification(rec, getTodayDateString()),
+          ...formatNewLeadNotification(rec, getTodayDateString(), { detailLevel }),
           channelId: NOTIFICATION_CHANNELS.leads.id,
           data: { clientId: rec.id || '', tab: 'today', kind: 'new_lead' },
         }
@@ -128,6 +129,7 @@ export async function handlePushWebhook(
             address: rec.address,
             status: rec.status,
             clientName: rec.clientName || '',
+            detailLevel,
           }),
           channelId: NOTIFICATION_CHANNELS.listings.id,
           data: { clientId: rec.clientId || '', tab: 'pipeline', kind: 'listing_status' },
@@ -139,7 +141,7 @@ export async function handlePushWebhook(
       serviceAccount,
       token: dev.token,
       title: msg.title,
-      body: msg.body,
+      body: msg.largeBody || msg.body,
       channelId: msg.channelId,
       data: msg.data,
       fetchImpl,

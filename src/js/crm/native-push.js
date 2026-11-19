@@ -171,7 +171,7 @@ export function scheduleSyncFromState(state, { immediate = false } = {}) {
 
       const plan = buildLocalSchedulePlan(state, { now: new Date(), horizonDays: 14 });
       const fingerprint = JSON.stringify(
-        plan.map((n) => [n.id, n.title, n.body, n.schedule.at.getTime(), n.channelId]),
+        plan.map((n) => [n.id, n.title, n.body, n.largeBody || '', n.summaryText || '', n.schedule.at.getTime(), n.channelId]),
       );
       if (fingerprint === lastPlanFingerprint) return;
 
@@ -183,6 +183,8 @@ export function scheduleSyncFromState(state, { immediate = false } = {}) {
             id: n.id,
             title: n.title,
             body: n.body,
+            ...(n.largeBody ? { largeBody: n.largeBody } : {}),
+            ...(n.summaryText ? { summaryText: n.summaryText } : {}),
             channelId: n.channelId,
             smallIcon: 'ic_stat_homeward',
             iconColor: '#0F5E5C',
@@ -261,6 +263,8 @@ export async function sendTestNotification(state) {
         id: 999901,
         title: sample.title,
         body: sample.body,
+        ...(sample.largeBody ? { largeBody: sample.largeBody } : {}),
+        ...(sample.summaryText ? { summaryText: sample.summaryText } : {}),
         channelId: sample.channelId,
         smallIcon: 'ic_stat_homeward',
         iconColor: '#0F5E5C',
@@ -293,10 +297,9 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
 
   if (!isNativeApp()) return;
 
-  // Match Homeward's deep teal status bar
+  // Match Homeward's warm cream surface header with crisp dark status bar icons
   try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0F5E5C' });
+    await StatusBar.setStyle({ style: Style.Light });
   } catch {
     // Ignore on unsupported webviews
   }
@@ -364,9 +367,10 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
       }
     });
 
-    // Re-check reminders when returning to foreground
+    // Silently pull fresh cloud changes & refresh scheduled reminders when returning to foreground
     await CapApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive && store) {
+        store.syncFromSupabase?.({ silent: true });
         scheduleSyncFromState(store.getState());
       }
     });
