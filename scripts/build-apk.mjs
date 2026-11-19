@@ -78,11 +78,23 @@ const localPropsPath = path.join(androidDir, 'local.properties');
 const escapedSdk = sdkDir.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
 fs.writeFileSync(localPropsPath, `sdk.dir=${escapedSdk}\n`);
 
+const now = new Date();
+const pad = (n) => String(n).padStart(2, '0');
+const buildVersion =
+  process.env.HOMEWARD_OTA_VERSION ||
+  `1.0.${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
+
+const sharedEnv = {
+  ...process.env,
+  HOMEWARD_OTA_VERSION: buildVersion,
+};
+
 if (!skipWeb) {
-  console.log('\n[1/4] Building web bundle (Vite)...');
-  run('npx', ['vite', 'build']);
-  console.log('\n[2/4] Preparing dist-app/ (Homeward entrypoint)...');
-  run('node', ['scripts/build-apk-web.mjs']);
+  console.log(`\n[1/4] Building web bundle (Vite, v${buildVersion})...`);
+  run('npx', ['vite', 'build'], { env: sharedEnv });
+  console.log('\n[2/4] Preparing dist-app/ & dist/ota/ (Homeward entrypoint + OTA bundle)...');
+  run('node', ['scripts/build-apk-web.mjs'], { env: sharedEnv });
+  run('node', ['scripts/build-ota.mjs'], { env: sharedEnv });
 }
 
 console.log('\n[3/4] Syncing Capacitor Android project...');

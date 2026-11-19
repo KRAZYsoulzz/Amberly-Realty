@@ -74,6 +74,7 @@ import {
   sendTestNotification,
   syncRegisteredTokenWithStore,
 } from './native-push.js';
+import { applyPendingOtaUpdate, checkForOtaUpdate, initOtaUpdater } from './ota-updater.js';
 
 const store = createCrmStore();
 
@@ -1161,6 +1162,24 @@ function bindEvents() {
       return;
     }
 
+    if (e.target.closest('#btn-ota-check')) {
+      showCrmToast('Checking for updates…');
+      checkForOtaUpdate({ force: true }).then((res) => {
+        if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+        showCrmToast(res.message, {
+          duration: 6000,
+          actionLabel: res.updated ? 'Restart' : '',
+          onAction: res.updated ? () => applyPendingOtaUpdate() : null,
+        });
+      });
+      return;
+    }
+
+    if (e.target.closest('#btn-ota-apply')) {
+      applyPendingOtaUpdate();
+      return;
+    }
+
     if (e.target.closest('#btn-export-json')) {
       const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -1692,6 +1711,17 @@ function bootstrapCrm() {
   store.init();
   bindEvents();
   handleAuthLink();
+
+  initOtaUpdater({
+    onUpdateReady: ({ version, applyNow }) => {
+      if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+      showCrmToast(`Update v${version} ready`, {
+        actionLabel: 'Restart',
+        onAction: applyNow,
+        duration: 10000,
+      });
+    },
+  });
 
   initNativeBridge({
     store,

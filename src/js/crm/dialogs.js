@@ -22,6 +22,7 @@ import { brandMark, t } from './ui.js';
 import { ctx } from './ctx.js';
 import { normalizeNotificationPrefs } from './notifications.js';
 import { getPushStatus } from './native-push.js';
+import { getOtaStatus } from './ota-updater.js';
 
 function show(dialogId, html) {
   const dialog = document.getElementById(dialogId);
@@ -672,6 +673,7 @@ export function openAuthGateModal() {
   const state = ctx.store.getState();
   const prefs = normalizeNotificationPrefs(state.notification_prefs);
   const push = getPushStatus();
+  const ota = getOtaStatus();
   const statusText = !push.native
     ? 'Reminders run natively in the Android app.'
     : push.permission === 'denied'
@@ -770,6 +772,23 @@ export function openAuthGateModal() {
           <button type="button" class="crm-btn crm-btn-outline" data-trigger-wipe-demo=""><span>Wipe demo</span></button>
           <button type="button" class="crm-btn crm-btn-soft" data-trigger-reset-demo=""><span>Reset demo</span></button>
         </div>
+        ${
+          ota.native
+            ? `<div class="crm-notif-foot" style="margin-top:8px; border-top:1px solid var(--line); padding-top:10px;">
+                <div class="crm-notif-text">
+                  <span class="crm-notif-label">App version v${escapeHtml(ota.version)}</span>
+                  <span id="ota-status-line" class="crm-notif-hint">${escapeHtml(ota.statusMessage)}</span>
+                </div>
+                <div class="crm-actions-row">
+                  ${
+                    ota.pendingVersion
+                      ? `<button type="button" id="btn-ota-apply" class="crm-btn crm-btn-primary"><span>Restart to update</span></button>`
+                      : `<button type="button" id="btn-ota-check" class="crm-btn crm-btn-outline"><span>Check updates</span></button>`
+                  }
+                </div>
+              </div>`
+            : `<p class="crm-hint" style="margin-top:8px;">Version v${escapeHtml(ota.version)}</p>`
+        }
       </div>
     </div>`,
   );

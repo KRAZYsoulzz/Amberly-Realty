@@ -60,3 +60,17 @@ Open **Mode / Settings** (`⚙`) inside Homeward to configure all notification t
    - `FIREBASE_SERVICE_ACCOUNT_JSON` (Firebase Project Settings -> Service accounts -> Generate new private key; paste JSON or base64-encoded JSON)
    - `PUSH_WEBHOOK_SECRET` (random shared secret for `/.netlify/functions/push-webhook`)
 4. *(Optional, for instant new-lead pushes)* In Supabase Dashboard -> Database -> Webhooks, create a webhook on `crm.clients` (`INSERT`) pointing to `https://<your-site>/.netlify/functions/push-webhook` with header `x-push-webhook-secret: <PUSH_WEBHOOK_SECRET>`.
+
+---
+
+## 5. Self-Hosted Over-The-Air (OTA) Updates
+
+Homeward uses **`@capgo/capacitor-updater`** in pure self-hosted mode (`autoUpdate: false`, zero Capgo cloud account required):
+
+- **Every `npm run build` (including Netlify deploys)** automatically zips `dist-app/` into `dist/ota/homeward-<version>.zip` and writes `dist/ota/manifest.json` (served with `Cache-Control: no-cache` and CORS headers via `public/_headers`).
+- **On launch & foreground resume**, the Android APK checks `https://homewardcrm.netlify.app/ota/manifest.json` (throttled to every 15 minutes, or on demand via **Mode -> Check updates**).
+- **Safe delivery & automatic rollback**:
+  - Newer bundles download silently in the background and queue via `CapacitorUpdater.next()` (applied on next restart, or immediately if Amberly taps **Restart** on the toast / settings button).
+  - Homeward calls `CapacitorUpdater.notifyAppReady()` immediately on boot; if a broken bundle ever fails to start, Capgo automatically rolls back to the last working bundle.
+  - Only **native Android plugin changes** (adding/upgrading Capacitor plugins or changing `AndroidManifest.xml`) require reinstalling a new APK; all UI, CRM logic, CSS, and icon updates ship automatically over the air on your next Netlify deploy!
+

@@ -34,10 +34,19 @@ export default defineConfig(({ command, mode }) => {
   const supabaseKey = String(
     env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '',
   ).trim();
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const defaultBuildVersion = `1.0.${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
+  const appVersion = String(
+    process.env.HOMEWARD_OTA_VERSION || env.HOMEWARD_OTA_VERSION || defaultBuildVersion,
+  ).trim();
 
   return {
     root: '.',
     publicDir: 'public',
+    define: {
+      __HOMEWARD_APP_VERSION__: JSON.stringify(appVersion),
+    },
     plugins: [
       {
         name: 'amberly-crm-supabase-env-guard',

@@ -6,20 +6,21 @@
   "scripts": {
     "dev": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/build-listings.mjs && vite",
     "prebuild": "node scripts/sync-listings.mjs",
-    "build": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/validate-floorplans.mjs && node scripts/build-listings.mjs && vite build",
+    "build": "node scripts/sync-listings.mjs && node scripts/sync-reviews.mjs && node src/js/validate-data.js && node scripts/validate-floorplans.mjs && node scripts/build-listings.mjs && vite build && node scripts/build-apk-web.mjs && node scripts/build-ota.mjs",
     "build:sql": "node scripts/build-fresh-sql.mjs",
     "build:apk-web": "vite build && node scripts/build-apk-web.mjs",
+    "build:ota": "vite build && node scripts/build-apk-web.mjs && node scripts/build-ota.mjs",
     "build:apk": "node scripts/build-apk.mjs",
     "build:apk:release": "node scripts/build-apk.mjs --release",
     "android:assets": "node scripts/generate-android-assets.mjs",
     "sync": "node scripts/sync-listings.mjs",
     "sync:reviews": "node scripts/sync-reviews.mjs",
     "test:listing-sync": "node --test --test-concurrency=1 tests/listing-sync/parser.test.mjs tests/listing-sync/safe-fetch.test.mjs tests/listing-sync/core.test.mjs tests/listing-sync/functions.test.mjs tests/listing-sync/sync-status.test.mjs tests/listing-sync/migration.test.mjs",
-    "test:notifications": "node --test tests/crm/notifications.test.mjs",
+    "test:notifications": "node --test tests/crm/notifications.test.mjs tests/crm/ota.test.mjs",
     "preview": "vite preview",
     "validate": "node src/js/validate-data.js && node scripts/validate-floorplans.mjs",
     "convert-assets": "node scripts/convert-assets.mjs",
-    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/seller-stages.test.mjs tests/crm/notifications.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
+    "test:crm": "node --test --test-concurrency=1 tests/crm/listing-preview.test.mjs tests/crm/logic.test.mjs tests/crm/multi-tenant.test.mjs tests/crm/seller-stages.test.mjs tests/crm/notifications.test.mjs tests/crm/ota.test.mjs tests/crm/db-isolation.test.mjs tests/crm/crm.e2e.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.10",
@@ -29,6 +30,7 @@
     "@capacitor/push-notifications": "^7.0.7",
     "@capacitor/splash-screen": "^7.0.5",
     "@capacitor/status-bar": "^7.0.6",
+    "@capgo/capacitor-updater": "^7.53.0",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/fraunces": "^5.1.1",
@@ -38,6 +40,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.10",
+    "fflate": "^0.8.3",
     "playwright-core": "^1.64.1",
     "sharp": "^0.33.5",
     "vite": "^6.2.0"
