@@ -41,10 +41,31 @@ function show(dialogId, html) {
   return container;
 }
 
-function header(id, title, closeId, closeLabel = 'Close') {
-  return `<div class="crm-dialog-header">
-    <h2 id="${id}" class="crm-dialog-title">${title}</h2>
-    <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="${closeId}" aria-label="${closeLabel}"><span>Close</span></button>
+function header(id, title, closeId, opts = {}) {
+  const { kicker = '', subtitle = '', closeLabel = 'Close', sheet = false } =
+    typeof opts === 'string' ? { closeLabel: opts } : opts;
+  const cls = sheet ? 'crm-dialog-header crm-sheet-head' : 'crm-dialog-header crm-modal-head';
+  return `<div class="${cls}">
+    <div class="crm-dialog-head-text">
+      ${kicker ? `<span class="crm-modal-kicker">${escapeHtml(kicker)}</span>` : ''}
+      <h2 id="${id}" class="crm-dialog-title">${title}</h2>
+      ${subtitle ? `<p class="crm-dialog-sub crm-muted crm-small">${subtitle}</p>` : ''}
+    </div>
+    <button type="button" class="crm-btn crm-btn-outline crm-dialog-close" data-close-dialog="${closeId}" aria-label="${escapeHtml(closeLabel)}"><span>Close</span></button>
+  </div>`;
+}
+
+function authHeader(id, title, subtitle = '', { kicker = '', closeId = '', closeLabel = 'Close' } = {}) {
+  return `<div class="crm-dialog-header crm-auth-hero">
+    <div class="crm-dialog-id crm-auth-brand">
+      ${brandMark(36)}
+      <div class="crm-dialog-head-text">
+        ${kicker ? `<span class="crm-modal-kicker">${escapeHtml(kicker)}</span>` : ''}
+        <h2 id="${id}" class="crm-dialog-title">${title}</h2>
+        ${subtitle ? `<div class="crm-dialog-sub crm-muted crm-small">${subtitle}</div>` : ''}
+      </div>
+    </div>
+    ${closeId ? `<button type="button" class="crm-btn crm-btn-outline crm-dialog-close" data-close-dialog="${closeId}" aria-label="${escapeHtml(closeLabel)}"><span>Close</span></button>` : ''}
   </div>`;
 }
 
@@ -52,6 +73,7 @@ function header(id, title, closeId, closeLabel = 'Close') {
 
 export function openConfirmModal({
   title = 'Are you sure?',
+  kicker = 'Confirm',
   message = '',
   bodyHtml = '',
   confirmLabel = 'Confirm',
@@ -61,8 +83,8 @@ export function openConfirmModal({
   ctx.ui.pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
   show(
     'crm-confirm-dialog',
-    `${header('crm-confirm-dialog-title', escapeHtml(title), 'crm-confirm-dialog')}
-    <div class="crm-dialog-body">
+    `${header('crm-confirm-dialog-title', escapeHtml(title), 'crm-confirm-dialog', { kicker, sheet: true })}
+    <div class="crm-dialog-body crm-confirm-body">
       ${message ? `<p class="crm-confirm-msg">${escapeHtml(message)}</p>` : ''}
       ${bodyHtml}
     </div>
@@ -76,17 +98,22 @@ export function openConfirmModal({
 export function openArchiveConfirm(client, onConfirm) {
   openConfirmModal({
     title: `Archive ${client.full_name}?`,
+    kicker: 'Archive client',
     message: 'They leave Today, Pipeline and reminders. You can restore them anytime.',
     bodyHtml: `
-      <fieldset class="crm-fieldset">
-        <legend class="crm-label">Type</legend>
-        <div class="crm-seg" role="radiogroup">
-          <label class="crm-seg-opt"><input type="radio" name="archive_kind" value="archived" checked><span>Archived</span></label>
-          <label class="crm-seg-opt"><input type="radio" name="archive_kind" value="lost"><span>Lost</span></label>
+      <div class="crm-sheet-section">
+        <fieldset class="crm-fieldset">
+          <legend class="crm-label">Type</legend>
+          <div class="crm-seg" role="radiogroup">
+            <label class="crm-seg-opt"><input type="radio" name="archive_kind" value="archived" checked><span>Archived</span></label>
+            <label class="crm-seg-opt"><input type="radio" name="archive_kind" value="lost"><span>Lost</span></label>
+          </div>
+        </fieldset>
+        <div>
+          <label for="archive-reason-input" class="crm-label crm-gap-top">Reason (optional)</label>
+          <input type="text" id="archive-reason-input" class="crm-input" maxlength="240" autocomplete="off">
         </div>
-      </fieldset>
-      <label for="archive-reason-input" class="crm-label crm-gap-top">Reason (optional)</label>
-      <input type="text" id="archive-reason-input" class="crm-input" maxlength="240" autocomplete="off">`,
+      </div>`,
     confirmLabel: 'Archive',
     confirmVariant: 'primary',
     onConfirm: () => {
@@ -117,16 +144,17 @@ export function openContactDialog(clientId) {
   if (!client) return;
   const row = (channel, label, value, missing) => {
     const href = contactHref(client, channel);
+    const ico = `<span class="crm-sheet-ico" aria-hidden="true">${icon(channel, 32)}</span>`;
     if (!href) {
-      return `<div class="crm-contact-row is-disabled" aria-disabled="true" data-contact-row="${channel}">${icon(channel, 32)}<span class="crm-contact-text"><strong>${label}</strong><span>${missing}</span></span></div>`;
+      return `<div class="crm-contact-row is-disabled" aria-disabled="true" data-contact-row="${channel}">${ico}<span class="crm-contact-text"><strong>${label}</strong><span>${missing}</span></span></div>`;
     }
-    return `<a class="crm-contact-row" href="${escapeHtml(href)}" data-one-tap-contact="${channel}" data-client-id="${escapeHtml(client.id)}" data-contact-row="${channel}">${icon(channel, 32)}<span class="crm-contact-text"><strong>${label}</strong><span>${escapeHtml(value)}</span></span></a>`;
+    return `<a class="crm-contact-row" href="${escapeHtml(href)}" data-one-tap-contact="${channel}" data-client-id="${escapeHtml(client.id)}" data-contact-row="${channel}">${ico}<span class="crm-contact-text"><strong>${label}</strong><span>${escapeHtml(value)}</span></span></a>`;
   };
   const hasPhone = Boolean(contactHref(client, 'text'));
   const templates = hasPhone ? buildSmsTemplates(client, state, getTodayDateString()) : [];
   const templateHtml = templates.length
-    ? `<div class="crm-sms-templates">
-        <span class="crm-label">Quick text templates</span>
+    ? `<div class="crm-sms-templates crm-sheet-section">
+        <span class="crm-label crm-sheet-label">Quick text templates</span>
         <div class="crm-sms-chips">
           ${templates
             .map(
@@ -141,11 +169,17 @@ export function openContactDialog(clientId) {
     : '';
   show(
     'crm-contact-dialog',
-    `${header('crm-contact-dialog-title', `Contact ${t(getFriendlyFirstName(client.full_name))}`, 'crm-contact-dialog')}
+    `${header('crm-contact-dialog-title', `Contact ${t(getFriendlyFirstName(client.full_name))}`, 'crm-contact-dialog', {
+      kicker: 'Reach out',
+      subtitle: client.preferred_contact ? `Prefers ${escapeHtml(client.preferred_contact)}` : '',
+      sheet: true,
+    })}
     <div class="crm-contact-list">
-      ${row('call', 'Call', client.phone || '', 'No phone')}
-      ${row('text', 'Text', client.phone || '', 'No phone')}
-      ${row('email', 'Email', client.email || '', 'No email')}
+      <div class="crm-sheet-section crm-contact-channels">
+        ${row('call', 'Call', client.phone || '', 'No phone')}
+        ${row('text', 'Text', client.phone || '', 'No phone')}
+        ${row('email', 'Email', client.email || '', 'No email')}
+      </div>
       ${templateHtml}
     </div>`,
   );
@@ -156,30 +190,45 @@ export function openContactDialog(clientId) {
 export function openMoreSheet(clientId) {
   const client = ctx.store.getState().clients.find((c) => c.id === clientId);
   if (!client) return;
-  const item = (ico, label, attrs) =>
-    `<button type="button" class="crm-contact-row crm-more-row" ${attrs}>${icon(ico, 32)}<span class="crm-contact-text"><strong>${label}</strong></span></button>`;
-  show(
+  const item = (ico, label, attrs, extraClass = '') =>
+    `<button type="button" class="crm-contact-row crm-more-row${extraClass ? ` ${extraClass}` : ''}" ${attrs}><span class="crm-sheet-ico" aria-hidden="true">${icon(ico, 32)}</span><span class="crm-contact-text"><strong>${label}</strong></span></button>`;
+  const container = show(
     'crm-more-dialog',
-    `${header('crm-more-dialog-title', t(client.full_name), 'crm-more-dialog')}
+    `${header('crm-more-dialog-title', t(client.full_name), 'crm-more-dialog', {
+      kicker: 'Quick actions',
+      subtitle: client.client_role ? escapeHtml(client.client_role) : '',
+      sheet: true,
+    })}
     <div class="crm-contact-list">
-      ${item('log', 'Log', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="logs" data-close-dialog="crm-more-dialog"`)}
-      ${item('showings', 'Log tour', `data-open-new-showing="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
-      ${item('liked', 'Liked homes', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="liked" data-close-dialog="crm-more-dialog"`)}
-      ${item('note', 'Follow-up', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="overview" data-scroll-followup="1" data-close-dialog="crm-more-dialog"`)}
-      <div class="crm-contact-row crm-more-snooze">
-        ${icon('snooze', 32)}
-        <div class="crm-more-snooze-body">
-          <strong>Snooze</strong>
-          <div class="crm-snooze-chips" role="group" aria-label="Snooze duration">
-            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="1" data-close-dialog="crm-more-dialog">Tomorrow</button>
-            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="3" data-close-dialog="crm-more-dialog">3 days</button>
-            <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7" data-close-dialog="crm-more-dialog">1 week</button>
+      <div class="crm-sheet-section">
+        ${item('log', 'Log', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="logs" data-close-dialog="crm-more-dialog"`)}
+        ${item('showings', 'Log tour', `data-open-new-showing="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
+        ${item('liked', 'Liked homes', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="liked" data-close-dialog="crm-more-dialog"`)}
+        ${item('note', 'Follow-up', `data-open-profile="${escapeHtml(client.id)}" data-profile-tab="overview" data-scroll-followup="1" data-close-dialog="crm-more-dialog"`)}
+      </div>
+      <div class="crm-sheet-section">
+        <div class="crm-contact-row crm-more-snooze">
+          <span class="crm-sheet-ico" aria-hidden="true">${icon('snooze', 32)}</span>
+          <div class="crm-more-snooze-body">
+            <strong>Snooze</strong>
+            <div class="crm-snooze-chips" role="group" aria-label="Snooze duration">
+              <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="1" data-close-dialog="crm-more-dialog">Tomorrow</button>
+              <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="3" data-close-dialog="crm-more-dialog">3 days</button>
+              <button type="button" class="crm-chip-btn" data-snooze-client="${escapeHtml(client.id)}" data-snooze-days="7" data-close-dialog="crm-more-dialog">1 week</button>
+            </div>
           </div>
         </div>
       </div>
-      ${item('archived', 'Archive', `data-archive-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`)}
+      <div class="crm-sheet-section">
+        ${item('archived', 'Archive', `data-archive-client="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"`, 'crm-row-danger')}
+      </div>
     </div>`,
   );
+  container?.querySelector('.crm-more-snooze')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-snooze-client]')) {
+      document.getElementById('crm-more-dialog')?.close();
+    }
+  });
 }
 
 /* ---------- client form ---------- */
@@ -200,115 +249,127 @@ export function openClientFormModal(clientId = null) {
 
   const container = show(
     'client-form-dialog',
-    `${header('client-form-dialog-title', existing ? `Edit ${t(existing.full_name)}` : 'Add client', 'client-form-dialog')}
+    `${header('client-form-dialog-title', existing ? `Edit ${t(existing.full_name)}` : 'Add client', 'client-form-dialog', {
+      kicker: existing ? 'Edit client' : 'New client',
+      subtitle: existing ? 'Update details, home criteria, or follow-up cadence.' : 'Add a buyer, seller, or lead to your workspace.',
+    })}
     <form id="crm-client-modal-form" data-crm-form="client-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" id="cf-client-id" name="client_id" value="${escapeHtml(existing?.id || '')}">
         <div class="crm-form-error" id="cf-error" role="alert" hidden></div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="cf-full-name">Full name *</label>
-            <input type="text" id="cf-full-name" name="full_name" class="crm-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="Sarah Jenkins" required>
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Contact &amp; role</span>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-full-name">Full name *</label>
+              <input type="text" id="cf-full-name" name="full_name" class="crm-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="Sarah Jenkins" required>
+            </div>
+            ${
+              archived
+                ? '<input type="hidden" name="stage" value="lost_archived">'
+                : `<div>
+              <label class="crm-label" for="cf-stage">Stage</label>
+              <select id="cf-stage" name="stage" class="crm-select">
+                ${stageOptionsHtmlForRole(formRole, formStage)}
+              </select>
+            </div>`
+            }
           </div>
-          ${
-            archived
-              ? '<input type="hidden" name="stage" value="lost_archived">'
-              : `<div>
-            <label class="crm-label" for="cf-stage">Stage</label>
-            <select id="cf-stage" name="stage" class="crm-select">
-              ${stageOptionsHtmlForRole(formRole, formStage)}
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-phone">Phone</label>
+              <input type="tel" id="cf-phone" name="phone" class="crm-input" value="${escapeHtml(existing?.phone || '')}" placeholder="(682) 555-0142">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-email">Email</label>
+              <input type="email" id="cf-email" name="email" class="crm-input" value="${escapeHtml(existing?.email || '')}" placeholder="sarah@example.com">
+            </div>
+          </div>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-role">Role</label>
+              <select id="cf-role" name="client_role" class="crm-select">
+                ${['Buyer', 'Seller', 'Buyer & Seller'].map((r) => `<option value="${escapeHtml(r)}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="crm-label" for="cf-preferred-contact">Prefers</label>
+              <select id="cf-preferred-contact" name="preferred_contact" class="crm-select">
+                ${['Text', 'Call', 'Email'].map((ch) => `<option value="${ch}"${(existing?.preferred_contact || 'Text') === ch ? ' selected' : ''}>${ch}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <fieldset class="crm-fieldset" id="cf-seller-listing"${roleKind(formRole) === 'buyer' ? ' hidden' : ''}>
+            <legend class="crm-label">Their listing</legend>
+            <label class="crm-label" for="cf-sl-pick">Pick one of your listings</label>
+            <select id="cf-sl-pick" name="seller_listing_pick" class="crm-select">
+              ${sellerListingPickHtml(existing, sellerListings, findListingByRowId)}
             </select>
-          </div>`
-          }
+            <div id="cf-sl-custom" hidden>
+              <label class="crm-label" for="cf-sl-address">Address</label>
+              <input type="text" id="cf-sl-address" name="seller_listing_address" class="crm-input" maxlength="240" value="${escapeHtml(existing?.seller_listing_address || '')}" placeholder="412 Maple Street" autocomplete="off">
+              <label class="crm-label" for="cf-sl-url">Link</label>
+              <input type="text" id="cf-sl-url" name="seller_listing_url" class="crm-input" inputmode="url" maxlength="500" value="${escapeHtml(existing?.seller_listing_url || '')}" placeholder="https://" autocomplete="off">
+            </div>
+          </fieldset>
         </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="cf-phone">Phone</label>
-            <input type="tel" id="cf-phone" name="phone" class="crm-input" value="${escapeHtml(existing?.phone || '')}" placeholder="(682) 555-0142">
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Home search</span>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-interval">Check in every (days)</label>
+              <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-home-type">Home type</label>
+              <select id="cf-home-type" name="home_type" class="crm-select">
+                ${HOME_TYPES.map((ht) => `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`).join('')}
+              </select>
+            </div>
           </div>
-          <div>
-            <label class="crm-label" for="cf-email">Email</label>
-            <input type="email" id="cf-email" name="email" class="crm-input" value="${escapeHtml(existing?.email || '')}" placeholder="sarah@example.com">
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-min-price">Min price ($)</label>
+              <input type="number" id="cf-min-price" name="min_price" class="crm-input" step="5000" value="${existing?.min_price ?? ''}" placeholder="280000">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-max-price">Max price ($)</label>
+              <input type="number" id="cf-max-price" name="max_price" class="crm-input" step="5000" value="${existing?.max_price ?? ''}" placeholder="420000">
+            </div>
           </div>
-        </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="cf-role">Role</label>
-            <select id="cf-role" name="client_role" class="crm-select">
-              ${['Buyer', 'Seller', 'Buyer & Seller'].map((r) => `<option value="${escapeHtml(r)}"${(existing?.client_role || 'Buyer') === r ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('')}
-            </select>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="cf-beds">Min beds</label>
+              <input type="number" id="cf-beds" name="min_beds" class="crm-input" min="0" value="${existing?.min_beds ?? ''}" placeholder="3">
+            </div>
+            <div>
+              <label class="crm-label" for="cf-baths">Min baths</label>
+              <input type="number" id="cf-baths" name="min_baths" class="crm-input" min="0" step="0.5" value="${existing?.min_baths ?? ''}" placeholder="2">
+            </div>
           </div>
+          <fieldset class="crm-fieldset">
+            <legend class="crm-label">Areas</legend>
+            <div class="crm-area-chips" id="cf-area-chips">
+              ${knownAreas.map((area) => `<button type="button" class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}" aria-pressed="${selectedAreas.has(area)}" data-toggle-area="${escapeHtml(area)}">${escapeHtml(area)}</button>`).join('')}
+            </div>
+            <label class="crm-label" for="cf-area-add">Add areas (comma separated)</label>
+            <input type="text" id="cf-area-add" name="area_add" class="crm-input" maxlength="120" placeholder="${escapeHtml(areaLabel() || 'Downtown, Lakeside')}" autocomplete="off">
+          </fieldset>
           <div>
-            <label class="crm-label" for="cf-preferred-contact">Prefers</label>
-            <select id="cf-preferred-contact" name="preferred_contact" class="crm-select">
-              ${['Text', 'Call', 'Email'].map((ch) => `<option value="${ch}"${(existing?.preferred_contact || 'Text') === ch ? ' selected' : ''}>${ch}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <fieldset class="crm-fieldset" id="cf-seller-listing"${roleKind(formRole) === 'buyer' ? ' hidden' : ''}>
-          <legend class="crm-label">Their listing</legend>
-          <label class="crm-label" for="cf-sl-pick">Pick one of your listings</label>
-          <select id="cf-sl-pick" name="seller_listing_pick" class="crm-select">
-            ${sellerListingPickHtml(existing, sellerListings, findListingByRowId)}
-          </select>
-          <div id="cf-sl-custom" hidden>
-            <label class="crm-label" for="cf-sl-address">Address</label>
-            <input type="text" id="cf-sl-address" name="seller_listing_address" class="crm-input" maxlength="240" value="${escapeHtml(existing?.seller_listing_address || '')}" placeholder="412 Maple Street" autocomplete="off">
-            <label class="crm-label" for="cf-sl-url">Link</label>
-            <input type="text" id="cf-sl-url" name="seller_listing_url" class="crm-input" inputmode="url" maxlength="500" value="${escapeHtml(existing?.seller_listing_url || '')}" placeholder="https://" autocomplete="off">
-          </div>
-        </fieldset>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="cf-interval">Check in every (days)</label>
-            <input type="number" id="cf-interval" name="check_in_interval_days" class="crm-input" min="1" max="365" value="${defaultInterval}">
-          </div>
-          <div>
-            <label class="crm-label" for="cf-home-type">Home type</label>
-            <select id="cf-home-type" name="home_type" class="crm-select">
-              ${HOME_TYPES.map((ht) => `<option value="${escapeHtml(ht)}"${(existing?.home_type || 'Single Family') === ht ? ' selected' : ''}>${escapeHtml(ht)}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="cf-min-price">Min price ($)</label>
-            <input type="number" id="cf-min-price" name="min_price" class="crm-input" step="5000" value="${existing?.min_price ?? ''}" placeholder="280000">
-          </div>
-          <div>
-            <label class="crm-label" for="cf-max-price">Max price ($)</label>
-            <input type="number" id="cf-max-price" name="max_price" class="crm-input" step="5000" value="${existing?.max_price ?? ''}" placeholder="420000">
+            <label class="crm-label" for="cf-must-haves">Must-haves (comma separated)</label>
+            <input type="text" id="cf-must-haves" name="must_haves" class="crm-input" value="${escapeHtml((existing?.must_haves || []).join(', '))}" placeholder="Fenced yard, Workshop">
           </div>
         </div>
-        <div class="crm-form-grid-2">
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Follow-up &amp; tags</span>
           <div>
-            <label class="crm-label" for="cf-beds">Min beds</label>
-            <input type="number" id="cf-beds" name="min_beds" class="crm-input" min="0" value="${existing?.min_beds ?? ''}" placeholder="3">
+            <label class="crm-label" for="cf-next-touch">Next touch about (optional)</label>
+            <input type="text" id="cf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(existing?.next_followup_label || '')}" placeholder="Check pre-approval, Send comps, Ask about tour" autocomplete="off">
           </div>
           <div>
-            <label class="crm-label" for="cf-baths">Min baths</label>
-            <input type="number" id="cf-baths" name="min_baths" class="crm-input" min="0" step="0.5" value="${existing?.min_baths ?? ''}" placeholder="2">
+            <label class="crm-label" for="cf-tags">Tags (comma separated)</label>
+            <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-approved, Dog lover">
           </div>
-        </div>
-        <fieldset class="crm-fieldset">
-          <legend class="crm-label">Areas</legend>
-          <div class="crm-area-chips" id="cf-area-chips">
-            ${knownAreas.map((area) => `<button type="button" class="crm-area-toggle ${selectedAreas.has(area) ? 'is-selected' : ''}" aria-pressed="${selectedAreas.has(area)}" data-toggle-area="${escapeHtml(area)}">${escapeHtml(area)}</button>`).join('')}
-          </div>
-          <label class="crm-label" for="cf-area-add">Add areas (comma separated)</label>
-          <input type="text" id="cf-area-add" name="area_add" class="crm-input" maxlength="120" placeholder="${escapeHtml(areaLabel() || 'Downtown, Lakeside')}" autocomplete="off">
-        </fieldset>
-        <div>
-          <label class="crm-label" for="cf-must-haves">Must-haves (comma separated)</label>
-          <input type="text" id="cf-must-haves" name="must_haves" class="crm-input" value="${escapeHtml((existing?.must_haves || []).join(', '))}" placeholder="Fenced yard, Workshop">
-        </div>
-        <div>
-          <label class="crm-label" for="cf-next-touch">Next touch about (optional)</label>
-          <input type="text" id="cf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" value="${escapeHtml(existing?.next_followup_label || '')}" placeholder="Check pre-approval, Send comps, Ask about tour" autocomplete="off">
-        </div>
-        <div>
-          <label class="crm-label" for="cf-tags">Tags (comma separated)</label>
-          <input type="text" id="cf-tags" name="tags" class="crm-input" value="${escapeHtml((existing?.tags || []).join(', '))}" placeholder="Pre-approved, Dog lover">
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -383,84 +444,93 @@ export function openShowingFormModal(
 
   const container = show(
     'showing-form-dialog',
-    `${header('showing-form-dialog-title', showing ? 'Edit tour' : 'Log tour', 'showing-form-dialog')}
+    `${header('showing-form-dialog-title', showing ? 'Edit tour' : 'Log tour', 'showing-form-dialog', {
+      kicker: 'Tour log',
+      subtitle: 'Record the home, rating, and buyer impressions.',
+    })}
     <form id="crm-showing-modal-form" data-crm-form="showing-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" name="showing_id" value="${escapeHtml(showing?.id || '')}">
-        <div class="crm-form-grid-2">
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Tour details</span>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="sf-client-id">Client *</label>
+              <select id="sf-client-id" name="client_id" class="crm-select" required>
+                ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === pickedClientId ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="crm-label" for="sf-date">Date *</label>
+              <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${escapeHtml(String(showing?.showing_date || todayStr).slice(0, 10))}" required>
+            </div>
+          </div>
           <div>
-            <label class="crm-label" for="sf-client-id">Client *</label>
-            <select id="sf-client-id" name="client_id" class="crm-select" required>
-              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === pickedClientId ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
+            <label class="crm-label" for="sf-listing-source">Home</label>
+            <select id="sf-listing-source" name="listing_source" class="crm-select">
+              ${listings.map((l) => `<option value="${escapeHtml(String(l.id))}"${!useCustom && String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
+              <option value="custom"${useCustom || !defaultListing ? ' selected' : ''}>Other address</option>
             </select>
+            <p class="crm-hint crm-credit" id="sf-listing-credit">${t(listingCredit(defaultListing))}</p>
           </div>
-          <div>
-            <label class="crm-label" for="sf-date">Date *</label>
-            <input type="date" id="sf-date" name="showing_date" class="crm-input" value="${escapeHtml(String(showing?.showing_date || todayStr).slice(0, 10))}" required>
-          </div>
-        </div>
-        <div>
-          <label class="crm-label" for="sf-listing-source">Home</label>
-          <select id="sf-listing-source" name="listing_source" class="crm-select">
-            ${listings.map((l) => `<option value="${escapeHtml(String(l.id))}"${!useCustom && String(l.id) === String(defaultListing?.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
-            <option value="custom"${useCustom || !defaultListing ? ' selected' : ''}>Other address</option>
-          </select>
-          <p class="crm-hint crm-credit" id="sf-listing-credit">${t(listingCredit(defaultListing))}</p>
-        </div>
-        <div id="sf-custom-address-fields" class="crm-form-grid-2"${!useCustom && defaultListing ? ' hidden' : ''}>
-          <div>
-            <label class="crm-label" for="sf-custom-addr">Street address *</label>
-            <input type="text" id="sf-custom-addr" class="crm-input" value="${escapeHtml(showing?.property_address || sharedAddress || '')}" placeholder="412 Oak Ridge Rd">
-          </div>
-          <div>
-            <label class="crm-label" for="sf-custom-city">City</label>
-            <input type="text" id="sf-custom-city" class="crm-input" value="${escapeHtml(showing?.property_city || '')}" placeholder="City, ST">
-          </div>
-          <div>
-            <label class="crm-label" for="sf-custom-price">Price ($)</label>
-            <input type="number" id="sf-custom-price" class="crm-input" value="${showing?.property_price ?? ''}">
-          </div>
-          <div>
-            <label class="crm-label" for="sf-custom-link">Listing link</label>
-            <input type="text" id="sf-custom-link" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_listing_url || sharedUrl || '')}" placeholder="https://" autocomplete="off">
-          </div>
-          <div>
-            <label class="crm-label" for="sf-custom-photo">Photo link (optional)</label>
-            <input type="text" id="sf-custom-photo" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_thumb_url || '')}" placeholder="https://" autocomplete="off">
+          <div id="sf-custom-address-fields" class="crm-form-grid-2"${!useCustom && defaultListing ? ' hidden' : ''}>
+            <div>
+              <label class="crm-label" for="sf-custom-addr">Street address *</label>
+              <input type="text" id="sf-custom-addr" class="crm-input" value="${escapeHtml(showing?.property_address || sharedAddress || '')}" placeholder="412 Oak Ridge Rd">
+            </div>
+            <div>
+              <label class="crm-label" for="sf-custom-city">City</label>
+              <input type="text" id="sf-custom-city" class="crm-input" value="${escapeHtml(showing?.property_city || '')}" placeholder="City, ST">
+            </div>
+            <div>
+              <label class="crm-label" for="sf-custom-price">Price ($)</label>
+              <input type="number" id="sf-custom-price" class="crm-input" value="${showing?.property_price ?? ''}">
+            </div>
+            <div>
+              <label class="crm-label" for="sf-custom-link">Listing link</label>
+              <input type="text" id="sf-custom-link" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_listing_url || sharedUrl || '')}" placeholder="https://" autocomplete="off">
+            </div>
+            <div>
+              <label class="crm-label" for="sf-custom-photo">Photo link (optional)</label>
+              <input type="text" id="sf-custom-photo" class="crm-input" inputmode="url" value="${escapeHtml(showing?.property_thumb_url || '')}" placeholder="https://" autocomplete="off">
+            </div>
           </div>
         </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="sf-rating">Rating</label>
-            <select id="sf-rating" name="rating" class="crm-select">
-              <option value="5"${ratingVal === 5 ? ' selected' : ''}>5 of 5 · Loved it</option>
-              <option value="4"${ratingVal === 4 ? ' selected' : ''}>4 of 5 · Strong</option>
-              <option value="3"${ratingVal === 3 ? ' selected' : ''}>3 of 5 · Maybe</option>
-              <option value="2"${ratingVal === 2 ? ' selected' : ''}>2 of 5 · Not quite</option>
-              <option value="1"${ratingVal === 1 ? ' selected' : ''}>1 of 5 · Passed</option>
-            </select>
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Impressions &amp; next step</span>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="sf-rating">Rating</label>
+              <select id="sf-rating" name="rating" class="crm-select">
+                <option value="5"${ratingVal === 5 ? ' selected' : ''}>5 of 5 · Loved it</option>
+                <option value="4"${ratingVal === 4 ? ' selected' : ''}>4 of 5 · Strong</option>
+                <option value="3"${ratingVal === 3 ? ' selected' : ''}>3 of 5 · Maybe</option>
+                <option value="2"${ratingVal === 2 ? ' selected' : ''}>2 of 5 · Not quite</option>
+                <option value="1"${ratingVal === 1 ? ' selected' : ''}>1 of 5 · Passed</option>
+              </select>
+            </div>
+            <div>
+              <label class="crm-label" for="sf-interest">Interest</label>
+              <select id="sf-interest" name="interest_level" class="crm-select">
+                ${[
+                  ['Loved it', 'Loved it'],
+                  ['Top Contender', 'Top contender'],
+                  ['Maybe', 'Maybe'],
+                  ['Passed', 'Passed'],
+                ]
+                  .map(([val, lbl]) => `<option value="${val}"${interestVal === val ? ' selected' : ''}>${lbl}</option>`)
+                  .join('')}
+              </select>
+            </div>
           </div>
           <div>
-            <label class="crm-label" for="sf-interest">Interest</label>
-            <select id="sf-interest" name="interest_level" class="crm-select">
-              ${[
-                ['Loved it', 'Loved it'],
-                ['Top Contender', 'Top contender'],
-                ['Maybe', 'Maybe'],
-                ['Passed', 'Passed'],
-              ]
-                .map(([val, lbl]) => `<option value="${val}"${interestVal === val ? ' selected' : ''}>${lbl}</option>`)
-                .join('')}
-            </select>
+            <label class="crm-label" for="sf-feedback">Feedback</label>
+            <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3">${escapeHtml(showing?.feedback || '')}</textarea>
           </div>
-        </div>
-        <div>
-          <label class="crm-label" for="sf-feedback">Feedback</label>
-          <textarea id="sf-feedback" name="feedback" class="crm-textarea" rows="3">${escapeHtml(showing?.feedback || '')}</textarea>
-        </div>
-        <div>
-          <label class="crm-label" for="sf-next-touch">Next touch about (optional)</label>
-          <input type="text" id="sf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" placeholder="Follow up on offer, Send disclosures" autocomplete="off">
+          <div>
+            <label class="crm-label" for="sf-next-touch">Next touch about (optional)</label>
+            <input type="text" id="sf-next-touch" name="next_followup_label" class="crm-input" maxlength="60" placeholder="Follow up on offer, Send disclosures" autocomplete="off">
+          </div>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -488,43 +558,49 @@ export function openKeyDateFormModal(preselectedClientId = '', { kd = null, date
   const clients = state.clients.filter((c) => c.stage !== 'lost_archived');
   const container = show(
     'keydate-form-dialog',
-    `${header('keydate-form-dialog-title', kd ? 'Edit key date' : 'Add key date', 'keydate-form-dialog')}
+    `${header('keydate-form-dialog-title', kd ? 'Edit key date' : 'Add key date', 'keydate-form-dialog', {
+      kicker: 'Key date',
+      subtitle: 'Keep important milestones and reminders on your calendar.',
+    })}
     <form id="crm-keydate-modal-form" data-crm-form="keydate-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" name="kd_id" value="${escapeHtml(kd?.id || '')}">
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="kf-client-id">Client *</label>
-            <select id="kf-client-id" name="client_id" class="crm-select" required>
-              ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === (kd?.client_id || preselectedClientId) ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
-            </select>
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Milestone &amp; reminder</span>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="kf-client-id">Client *</label>
+              <select id="kf-client-id" name="client_id" class="crm-select" required>
+                ${clients.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === (kd?.client_id || preselectedClientId) ? ' selected' : ''}>${t(c.full_name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="crm-label" for="kf-type">Type</label>
+              <select id="kf-type" name="date_type" class="crm-select">
+                ${KEY_DATE_TYPES.map((k) => `<option value="${escapeHtml(k.key)}"${k.key === kd?.date_type ? ' selected' : ''}>${escapeHtml(k.label)}</option>`).join('')}
+              </select>
+            </div>
           </div>
-          <div>
-            <label class="crm-label" for="kf-type">Type</label>
-            <select id="kf-type" name="date_type" class="crm-select">
-              ${KEY_DATE_TYPES.map((k) => `<option value="${escapeHtml(k.key)}"${k.key === kd?.date_type ? ' selected' : ''}>${escapeHtml(k.label)}</option>`).join('')}
-            </select>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="kf-label">Label *</label>
+              <input type="text" id="kf-label" name="label" class="crm-input" value="${escapeHtml(kd?.label || 'Birthday')}" required>
+            </div>
+            <div>
+              <label class="crm-label" for="kf-date">Date *</label>
+              <input type="date" id="kf-date" name="event_date" class="crm-input" value="${escapeHtml(String(kd?.event_date || date || todayStr).slice(0, 10))}" required>
+            </div>
           </div>
-        </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="kf-label">Label *</label>
-            <input type="text" id="kf-label" name="label" class="crm-input" value="${escapeHtml(kd?.label || 'Birthday')}" required>
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="kf-reminder">Remind (days before)</label>
+              <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="${kd ? Number(kd.reminder_days_before ?? 7) : 7}">
+            </div>
+            <label class="crm-check" for="kf-recurring">
+              <input type="checkbox" id="kf-recurring" name="recurring_annual"${!kd || kd.recurring_annual ? ' checked' : ''}>
+              <span>Repeats every year</span>
+            </label>
           </div>
-          <div>
-            <label class="crm-label" for="kf-date">Date *</label>
-            <input type="date" id="kf-date" name="event_date" class="crm-input" value="${escapeHtml(String(kd?.event_date || date || todayStr).slice(0, 10))}" required>
-          </div>
-        </div>
-        <div class="crm-form-grid-2">
-          <div>
-            <label class="crm-label" for="kf-reminder">Remind (days before)</label>
-            <input type="number" id="kf-reminder" name="reminder_days_before" class="crm-input" min="0" max="90" value="${kd ? Number(kd.reminder_days_before ?? 7) : 7}">
-          </div>
-          <label class="crm-check" for="kf-recurring">
-            <input type="checkbox" id="kf-recurring" name="recurring_annual"${!kd || kd.recurring_annual ? ' checked' : ''}>
-            <span>Repeats every year</span>
-          </label>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -558,35 +634,41 @@ export function openLikedFormModal(clientId, houseId = null, { prefillAddress = 
       : 'other';
   const container = show(
     'liked-form-dialog',
-    `${header('liked-form-dialog-title', existing ? 'Edit liked home' : 'Add liked home', 'liked-form-dialog')}
+    `${header('liked-form-dialog-title', existing ? 'Edit liked home' : 'Add liked home', 'liked-form-dialog', {
+      kicker: 'Liked homes',
+      subtitle: 'Save a listing or address this client wants to revisit.',
+    })}
     <form id="crm-liked-modal-form" data-crm-form="liked-modal" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
         <input type="hidden" name="house_id" value="${escapeHtml(existing?.id || '')}">
         <div class="crm-form-error" id="lf-error" role="alert" hidden></div>
-        <div>
-          <label class="crm-label" for="lf-listing">Pick a listing</label>
-          <select id="lf-listing" name="listing" class="crm-select">
-            <option value="other"${pickedId === 'other' ? ' selected' : ''}>Other address</option>
-            ${getListings().map((l) => `<option value="${escapeHtml(String(l.id))}"${pickedId === String(l.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
-          </select>
-          <p class="crm-hint crm-credit" id="lf-listing-credit">${t(listingCredit(findListing(pickedId)))}</p>
-        </div>
-        <div>
-          <label class="crm-label" for="lf-address">Address *</label>
-          <input type="text" id="lf-address" name="address" class="crm-input" value="${escapeHtml(existing?.address || prefillAddress || '')}" maxlength="240" required autocomplete="off">
-        </div>
-        <div>
-          <label class="crm-label" for="lf-link">Listing link (optional)</label>
-          <input type="text" id="lf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.listing_url || prefillUrl || '')}" placeholder="https://" autocomplete="off">
-        </div>
-        <div>
-          <label class="crm-label" for="lf-photo">Photo link (optional)</label>
-          <input type="text" id="lf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.thumbnail_url || '')}" placeholder="https://" autocomplete="off">
-        </div>
-        <div>
-          <label class="crm-label" for="lf-note">Note</label>
-          <textarea id="lf-note" name="note" class="crm-textarea" rows="3" maxlength="280">${escapeHtml(existing?.note || '')}</textarea>
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Property details</span>
+          <div>
+            <label class="crm-label" for="lf-listing">Pick a listing</label>
+            <select id="lf-listing" name="listing" class="crm-select">
+              <option value="other"${pickedId === 'other' ? ' selected' : ''}>Other address</option>
+              ${getListings().map((l) => `<option value="${escapeHtml(String(l.id))}"${pickedId === String(l.id) ? ' selected' : ''}>${t(l.address)} (${t(l.priceFormatted)})</option>`).join('')}
+            </select>
+            <p class="crm-hint crm-credit" id="lf-listing-credit">${t(listingCredit(findListing(pickedId)))}</p>
+          </div>
+          <div>
+            <label class="crm-label" for="lf-address">Address *</label>
+            <input type="text" id="lf-address" name="address" class="crm-input" value="${escapeHtml(existing?.address || prefillAddress || '')}" maxlength="240" required autocomplete="off">
+          </div>
+          <div>
+            <label class="crm-label" for="lf-link">Listing link (optional)</label>
+            <input type="text" id="lf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.listing_url || prefillUrl || '')}" placeholder="https://" autocomplete="off">
+          </div>
+          <div>
+            <label class="crm-label" for="lf-photo">Photo link (optional)</label>
+            <input type="text" id="lf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(existing?.thumbnail_url || '')}" placeholder="https://" autocomplete="off">
+          </div>
+          <div>
+            <label class="crm-label" for="lf-note">Note</label>
+            <textarea id="lf-note" name="note" class="crm-textarea" rows="3" maxlength="280">${escapeHtml(existing?.note || '')}</textarea>
+          </div>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -655,46 +737,54 @@ export function openPurchasedHomeModal(clientId, { prompt = false } = {}) {
   const todayStr = getTodayDateString();
   const container = show(
     'purchased-dialog',
-    `${header('purchased-dialog-title', has ? 'Edit purchased home' : 'Purchased home', 'purchased-dialog')}
+    `${header('purchased-dialog-title', has ? 'Edit purchased home' : 'Purchased home', 'purchased-dialog', {
+      kicker: prompt ? 'Congratulations' : 'Closed home',
+      subtitle: prompt
+        ? `Save closing details for ${t(getFriendlyFirstName(client.full_name))}.`
+        : 'Keep closing details on file for anniversary reminders.',
+    })}
     <form id="crm-purchased-form" data-crm-form="purchased" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
         <input type="hidden" name="listing_slug" value="${escapeHtml(client.purchased_listing_slug || '')}">
         <input type="hidden" name="city" value="${escapeHtml(client.purchased_city || '')}">
         <div class="crm-form-error" id="pf-error" role="alert" hidden></div>
-        <div>
-          <label class="crm-label" for="pf-pick">Pick a home</label>
-          <select id="pf-pick" class="crm-select">
-            <option value="other">Other address</option>
-            ${
-              liked.length
-                ? `<optgroup label="Liked homes">${liked.map((h) => `<option value="liked:${escapeHtml(h.id)}">${t(h.address)}</option>`).join('')}</optgroup>`
-                : ''
-            }
-            <optgroup label="My listings">${getListings().map((l) => `<option value="listing:${escapeHtml(String(l.id))}">${t(l.address)}</option>`).join('')}</optgroup>
-          </select>
-        </div>
-        <div>
-          <label class="crm-label" for="pf-address">Address *</label>
-          <input type="text" id="pf-address" name="address" class="crm-input" value="${escapeHtml(client.purchased_address || '')}" maxlength="240" required autocomplete="off">
-        </div>
-        <div class="crm-form-grid-2">
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Closing details</span>
           <div>
-            <label class="crm-label" for="pf-date">Closing date</label>
-            <input type="date" id="pf-date" name="closing_date" class="crm-input" value="${escapeHtml(client.purchased_closing_date || (prompt ? todayStr : ''))}">
+            <label class="crm-label" for="pf-pick">Pick a home</label>
+            <select id="pf-pick" class="crm-select">
+              <option value="other">Other address</option>
+              ${
+                liked.length
+                  ? `<optgroup label="Liked homes">${liked.map((h) => `<option value="liked:${escapeHtml(h.id)}">${t(h.address)}</option>`).join('')}</optgroup>`
+                  : ''
+              }
+              <optgroup label="My listings">${getListings().map((l) => `<option value="listing:${escapeHtml(String(l.id))}">${t(l.address)}</option>`).join('')}</optgroup>
+            </select>
           </div>
           <div>
-            <label class="crm-label" for="pf-price">Price</label>
-            <input type="text" id="pf-price" name="price" class="crm-input" inputmode="numeric" value="${client.purchased_price ? escapeHtml(String(client.purchased_price)) : ''}" placeholder="$" autocomplete="off">
+            <label class="crm-label" for="pf-address">Address *</label>
+            <input type="text" id="pf-address" name="address" class="crm-input" value="${escapeHtml(client.purchased_address || '')}" maxlength="240" required autocomplete="off">
           </div>
-        </div>
-        <div>
-          <label class="crm-label" for="pf-link">Listing link</label>
-          <input type="text" id="pf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_listing_url || '')}" placeholder="https://" autocomplete="off">
-        </div>
-        <div>
-          <label class="crm-label" for="pf-photo">Photo link (optional)</label>
-          <input type="text" id="pf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_thumbnail_url || '')}" placeholder="https://" autocomplete="off">
+          <div class="crm-form-grid-2">
+            <div>
+              <label class="crm-label" for="pf-date">Closing date</label>
+              <input type="date" id="pf-date" name="closing_date" class="crm-input" value="${escapeHtml(client.purchased_closing_date || (prompt ? todayStr : ''))}">
+            </div>
+            <div>
+              <label class="crm-label" for="pf-price">Price</label>
+              <input type="text" id="pf-price" name="price" class="crm-input" inputmode="numeric" value="${client.purchased_price ? escapeHtml(String(client.purchased_price)) : ''}" placeholder="$" autocomplete="off">
+            </div>
+          </div>
+          <div>
+            <label class="crm-label" for="pf-link">Listing link</label>
+            <input type="text" id="pf-link" name="listing_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_listing_url || '')}" placeholder="https://" autocomplete="off">
+          </div>
+          <div>
+            <label class="crm-label" for="pf-photo">Photo link (optional)</label>
+            <input type="text" id="pf-photo" name="photo_url" class="crm-input" inputmode="url" value="${escapeHtml(client.purchased_thumbnail_url || '')}" placeholder="https://" autocomplete="off">
+          </div>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -774,32 +864,32 @@ export function openAuthGateModal() {
       </span>
       <input type="checkbox" id="${id}" class="crm-notif-toggle" data-notif-key="${key}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}>
     </label>`;
+  const subtitle =
+    state.mode === 'supabase' && state.authUser
+      ? `Signed in as ${escapeHtml(state.authUser.email)}`
+      : 'Demo mode · saved on this device';
   show(
     'auth-gate-dialog',
-    `<div class="crm-dialog-header">
-      <div class="crm-dialog-id">
-        ${brandMark(36)}
-        <div>
-          <h2 id="auth-gate-dialog-title" class="crm-dialog-title">Homeward</h2>
-          <div class="crm-muted crm-small">${
-            state.mode === 'supabase' && state.authUser
-              ? `Signed in as ${escapeHtml(state.authUser.email)}`
-              : 'Demo mode · saved on this device'
-          }</div>
-        </div>
-      </div>
-      <button type="button" class="crm-btn crm-btn-outline" data-close-dialog="auth-gate-dialog" aria-label="Close"><span>Close</span></button>
-    </div>
-    <div class="crm-dialog-body crm-form-grid">
+    `${authHeader('auth-gate-dialog-title', 'Homeward', subtitle, {
+      kicker: state.authUser ? 'Account & settings' : 'Sign in & settings',
+      closeId: 'auth-gate-dialog',
+    })}
+    <div class="crm-dialog-body crm-form-grid crm-auth-body">
       ${
         state.authUser
-          ? `<div class="crm-actions-row">
-              <button type="button" id="btn-auth-sync-now" class="crm-btn crm-btn-primary"><span>Sync</span></button>
-              <button type="button" id="btn-edit-profile" class="crm-btn crm-btn-outline"><span>Edit profile</span></button>
-              <button type="button" id="btn-auth-signout" class="crm-btn crm-btn-danger"><span>Sign out</span></button>
+          ? `<div class="crm-auth-panel crm-auth-account">
+              <span class="crm-form-section-title">Your account</span>
+              <div class="crm-actions-row">
+                <button type="button" id="btn-auth-sync-now" class="crm-btn crm-btn-primary"><span>Sync</span></button>
+                <button type="button" id="btn-edit-profile" class="crm-btn crm-btn-outline"><span>Edit profile</span></button>
+                <button type="button" id="btn-auth-signout" class="crm-btn crm-btn-danger"><span>Sign out</span></button>
+              </div>
             </div>`
-          : `<form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel crm-signin" novalidate>
-              <h3 class="crm-h3">Sign in</h3>
+          : `<form id="crm-supabase-login-form" data-crm-form="supabase-login" class="crm-panel crm-signin crm-auth-panel" novalidate>
+              <div class="crm-auth-panel-head">
+                <span class="crm-form-section-title">Cloud sync</span>
+                <h3 class="crm-h3">Sign in</h3>
+              </div>
               <div id="auth-login-error" class="crm-form-error" role="alert" aria-live="assertive"></div>
               <div id="auth-login-info" class="crm-form-info" role="status" aria-live="polite"></div>
               <div>
@@ -811,17 +901,20 @@ export function openAuthGateModal() {
                 <input type="password" id="auth-password" class="crm-input" autocomplete="current-password">
               </div>
               <button type="submit" class="crm-btn crm-btn-primary crm-btn-block"><span>Sign in</span></button>
-              <div class="crm-signin-links">
+              <div class="crm-signin-links crm-auth-actions">
                 <button type="button" id="btn-auth-forgot" class="crm-btn crm-btn-ghost"><span>Forgot password?</span></button>
                 <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="auth-gate-dialog"><span>Use demo mode</span></button>
               </div>
-              <div class="crm-signin-links">
+              <div class="crm-signin-links crm-auth-actions">
                 <button type="button" id="btn-open-signup" class="crm-btn crm-btn-soft crm-btn-block" data-open-signup="1"><span>New here? Create an agent account</span></button>
               </div>
             </form>`
       }
-      <div class="crm-panel" id="crm-appearance-panel">
-        <h3 class="crm-h3">Appearance</h3>
+      <div class="crm-panel crm-auth-panel" id="crm-appearance-panel">
+        <div class="crm-auth-panel-head">
+          <span class="crm-form-section-title">Personalize</span>
+          <h3 class="crm-h3">Appearance</h3>
+        </div>
         <div>
           <label class="crm-label" for="crm-style-select">App style</label>
           <select id="crm-style-select" class="crm-select" data-crm-style-select="1">
@@ -830,9 +923,12 @@ export function openAuthGateModal() {
           <p id="crm-style-desc" class="crm-hint">${escapeHtml(activeStyle.description)}</p>
         </div>
       </div>
-      <div class="crm-panel crm-notif-panel" id="crm-notif-panel">
+      <div class="crm-panel crm-notif-panel crm-auth-panel" id="crm-notif-panel">
         <div class="crm-notif-head">
-          <h3 class="crm-h3">Notifications</h3>
+          <div class="crm-auth-panel-head">
+            <span class="crm-form-section-title">Reminders</span>
+            <h3 class="crm-h3">Notifications</h3>
+          </div>
           <span id="notif-status-line" class="crm-muted crm-small">${escapeHtml(statusText)}</span>
         </div>
         <div class="crm-notif-list">
@@ -877,10 +973,12 @@ export function openAuthGateModal() {
           </div>
         </div>
       </div>
-      <div class="crm-panel">
-        <h3 class="crm-h3">Data</h3>
+      <div class="crm-panel crm-auth-panel" id="crm-data-panel">
+        <div class="crm-auth-panel-head">
+          <span class="crm-form-section-title">Backup &amp; tools</span>
+          <h3 class="crm-h3">Data</h3>
+        </div>
         <div class="crm-actions-row">
-          <button type="button" id="btn-auth-safe-view" class="crm-btn crm-btn-outline" data-toggle-safe-view="1" aria-pressed="${Boolean(state.client_safe_view)}">${icon('safe', 22)}<span>Safe view: ${state.client_safe_view ? 'On' : 'Off'}</span></button>
           <button type="button" id="btn-export-json" class="crm-btn crm-btn-outline">${icon('export', 22)}<span>Export</span></button>
           <button type="button" id="btn-import-csv" class="crm-btn crm-btn-outline">${icon('add', 22)}<span>Import CSV</span></button>
           <input type="file" id="crm-csv-import-input" accept=".csv,text/csv" hidden>
@@ -889,7 +987,7 @@ export function openAuthGateModal() {
         </div>
         ${
           ota.native
-            ? `<div class="crm-notif-foot" style="margin-top:8px; border-top:1px solid var(--line); padding-top:10px;">
+            ? `<div class="crm-notif-foot crm-settings-version">
                 <div class="crm-notif-text">
                   <span class="crm-notif-label">App version v${escapeHtml(ota.version)}</span>
                   <span id="ota-status-line" class="crm-notif-hint">${escapeHtml(ota.statusMessage)}</span>
@@ -902,7 +1000,7 @@ export function openAuthGateModal() {
                   }
                 </div>
               </div>`
-            : `<p class="crm-hint" style="margin-top:8px;">Version v${escapeHtml(ota.version)}</p>`
+            : `<p class="crm-hint crm-settings-version-text">Version v${escapeHtml(ota.version)}</p>`
         }
       </div>
     </div>`,
@@ -934,16 +1032,19 @@ export function readPurchasedForm(formEl) {
  */
 export function openSetPasswordModal({ view = 'set', email = '', type = 'recovery', error = '' } = {}) {
   const invite = type === 'invite';
+  const title = view === 'set' ? (invite ? 'Welcome to Homeward' : 'Reset password') : 'Link problem';
+  const sub = view === 'set' ? (invite ? 'Pick a password to finish.' : 'Pick a new password.') : 'Homeward';
+  const kicker = view === 'set' ? (invite ? 'Invitation' : 'Account recovery') : 'Link expired';
   let body;
   if (view === 'expired') {
-    body = `<div class="crm-signin">
+    body = `<div class="crm-signin crm-auth-panel">
       <div class="crm-form-error is-block" role="alert">${escapeHtml(error || 'That link has expired. Ask for a new one.')}</div>
       <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-open-signin="1"><span>Back to sign in</span></button>
     </div>`;
   } else {
-    body = `<form id="crm-set-password-form" data-crm-form="set-password" class="crm-signin" novalidate>
+    body = `<form id="crm-set-password-form" data-crm-form="set-password" class="crm-signin crm-auth-panel" novalidate>
       <div id="sp-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
-      ${email ? `<p class="crm-muted crm-small">For ${escapeHtml(email)}</p>` : ''}
+      ${email ? `<p class="crm-muted crm-small crm-auth-identity">For ${escapeHtml(email)}</p>` : ''}
       <div>
         <label class="crm-label" for="sp-password">New password</label>
         <input type="password" id="sp-password" class="crm-input" autocomplete="new-password" minlength="8" required>
@@ -954,25 +1055,15 @@ export function openSetPasswordModal({ view = 'set', email = '', type = 'recover
         <input type="password" id="sp-confirm" class="crm-input" autocomplete="new-password" minlength="8" required>
       </div>
       <button type="submit" id="btn-save-password" class="crm-btn crm-btn-primary crm-btn-block"><span>Save and sign in</span></button>
-      <div class="crm-signin-links">
+      <div class="crm-signin-links crm-auth-actions">
         <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="set-password-dialog"><span>Not now</span></button>
       </div>
     </form>`;
   }
   show(
     'set-password-dialog',
-    `<div class="crm-dialog-header">
-      <div class="crm-dialog-id">
-        ${brandMark(36)}
-        <div>
-          <h2 id="set-password-dialog-title" class="crm-dialog-title">${
-            view === 'set' ? (invite ? 'Welcome to Homeward' : 'Reset password') : 'Link problem'
-          }</h2>
-          <div class="crm-muted crm-small">${view === 'set' ? (invite ? 'Pick a password to finish.' : 'Pick a new password.') : 'Homeward'}</div>
-        </div>
-      </div>
-    </div>
-    <div class="crm-dialog-body">${body}</div>`,
+    `${authHeader('set-password-dialog-title', title, sub, { kicker })}
+    <div class="crm-dialog-body crm-auth-body">${body}</div>`,
   );
 }
 
@@ -995,10 +1086,12 @@ export function openSignupModal({ view = 'start', email = '', error = '', values
   let body;
   let title = 'Create your account';
   let sub = 'Free to try. Set up in a minute.';
+  let kicker = 'Get started';
   if (view === 'check_email') {
     title = 'Check your email';
     sub = email ? `Sent to ${escapeHtml(email)}` : 'Homeward';
-    body = `<div class="crm-signin">
+    kicker = 'Email sent';
+    body = `<div class="crm-signin crm-auth-panel">
       <p class="crm-muted">Open the link in that email to finish. It brings you back here.</p>
       <button type="button" class="crm-btn crm-btn-primary crm-btn-block" data-close-dialog="set-password-dialog"><span>OK</span></button>
     </div>`;
@@ -1006,31 +1099,38 @@ export function openSignupModal({ view = 'start', email = '', error = '', values
     const editing = view === 'edit';
     title = editing ? 'Your profile' : 'Set up your profile';
     sub = editing ? 'Shown on your site and in this app.' : 'Last step. You can change most of this later.';
+    kicker = editing ? 'Agent profile' : 'Workspace setup';
     const tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || '';
-    body = `<form id="crm-profile-form" data-crm-form="profile" data-mode="${editing ? 'edit' : 'onboard'}" class="crm-signin" novalidate>
+    body = `<form id="crm-profile-form" data-crm-form="profile" data-mode="${editing ? 'edit' : 'onboard'}" class="crm-signin crm-auth-panel" novalidate>
       <div id="pr-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
-      ${email && !editing ? `<p class="crm-muted crm-small">Signed in as ${escapeHtml(email)}</p>` : ''}
-      ${profileField({ id: 'pr-name', label: 'Your name', name: 'display_name', value: p.display_name || '', placeholder: 'Jordan Rivera', required: true, attrs: 'autocomplete="name" maxlength="120"' })}
-      ${profileField({ id: 'pr-brokerage', label: 'Brokerage', name: 'brokerage', value: p.brokerage || '', placeholder: 'Maple Realty', attrs: 'maxlength="160"' })}
-      ${profileField({ id: 'pr-phone', label: 'Phone', name: 'phone', value: p.phone || '', type: 'tel', placeholder: '(555) 555-0100', attrs: 'autocomplete="tel" maxlength="40"' })}
-      ${profileField({ id: 'pr-email', label: 'Public email', name: 'public_email', value: p.public_email || '', type: 'email', placeholder: email || 'you@example.com', hint: 'Shown to clients. Defaults to your sign-in email.', attrs: 'autocomplete="email" maxlength="254"' })}
-      ${profileField({ id: 'pr-site', label: 'Your website', name: 'website_url', value: p.website_url || '', placeholder: 'yoursite.com', attrs: 'inputmode="url" autocapitalize="off"' })}
-      ${profileField({ id: 'pr-source', label: 'Where your listings live', name: 'listing_source_url', value: p.listing_source_url || '', placeholder: 'https://yoursite.com/listings', hint: 'We copy your active listings from this page. Optional.', attrs: 'inputmode="url" autocapitalize="off"' })}
-      ${profileField({ id: 'pr-area-label', label: 'Main area', name: 'area_label', value: p.area_label || '', placeholder: 'Travis County', attrs: 'maxlength="80"' })}
-      ${profileField({ id: 'pr-areas', label: 'Towns you serve (comma separated)', name: 'service_areas', value: (p.service_areas || []).join(', '), placeholder: 'Austin, Round Rock, Cedar Park' })}
-      ${
-        editing
-          ? `<p class="crm-hint">Your web address: <strong>${escapeHtml(p.slug || '')}</strong></p>`
-          : profileField({ id: 'pr-slug', label: 'Your web address name', name: 'slug', value: p.slug || '', placeholder: 'jordan-rivera', hint: 'Lowercase letters, numbers and dashes. Your website uses it to send you leads. You can\'t change it later.', required: true, attrs: 'autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="64"' })
-      }
+      ${email && !editing ? `<p class="crm-muted crm-small crm-auth-identity">Signed in as ${escapeHtml(email)}</p>` : ''}
+      <div class="crm-form-section">
+        <span class="crm-form-section-title">About you</span>
+        ${profileField({ id: 'pr-name', label: 'Your name', name: 'display_name', value: p.display_name || '', placeholder: 'Jordan Rivera', required: true, attrs: 'autocomplete="name" maxlength="120"' })}
+        ${profileField({ id: 'pr-brokerage', label: 'Brokerage', name: 'brokerage', value: p.brokerage || '', placeholder: 'Maple Realty', attrs: 'maxlength="160"' })}
+        ${profileField({ id: 'pr-phone', label: 'Phone', name: 'phone', value: p.phone || '', type: 'tel', placeholder: '(555) 555-0100', attrs: 'autocomplete="tel" maxlength="40"' })}
+        ${profileField({ id: 'pr-email', label: 'Public email', name: 'public_email', value: p.public_email || '', type: 'email', placeholder: email || 'you@example.com', hint: 'Shown to clients. Defaults to your sign-in email.', attrs: 'autocomplete="email" maxlength="254"' })}
+      </div>
+      <div class="crm-form-section">
+        <span class="crm-form-section-title">Website &amp; areas</span>
+        ${profileField({ id: 'pr-site', label: 'Your website', name: 'website_url', value: p.website_url || '', placeholder: 'yoursite.com', attrs: 'inputmode="url" autocapitalize="off"' })}
+        ${profileField({ id: 'pr-source', label: 'Where your listings live', name: 'listing_source_url', value: p.listing_source_url || '', placeholder: 'https://yoursite.com/listings', hint: 'We copy your active listings from this page. Optional.', attrs: 'inputmode="url" autocapitalize="off"' })}
+        ${profileField({ id: 'pr-area-label', label: 'Main area', name: 'area_label', value: p.area_label || '', placeholder: 'Travis County', attrs: 'maxlength="80"' })}
+        ${profileField({ id: 'pr-areas', label: 'Towns you serve (comma separated)', name: 'service_areas', value: (p.service_areas || []).join(', '), placeholder: 'Austin, Round Rock, Cedar Park' })}
+        ${
+          editing
+            ? `<p class="crm-hint">Your web address: <strong>${escapeHtml(p.slug || '')}</strong></p>`
+            : profileField({ id: 'pr-slug', label: 'Your web address name', name: 'slug', value: p.slug || '', placeholder: 'jordan-rivera', hint: 'Lowercase letters, numbers and dashes. Your website uses it to send you leads. You can\'t change it later.', required: true, attrs: 'autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="64"' })
+        }
+      </div>
       <input type="hidden" name="timezone" value="${escapeHtml((p.brand && p.brand.timezone) || tz)}">
       <button type="submit" id="btn-save-profile" class="crm-btn crm-btn-primary crm-btn-block"><span>${editing ? 'Save' : 'Create my workspace'}</span></button>
-      <div class="crm-signin-links">
+      <div class="crm-signin-links crm-auth-actions">
         <button type="button" class="crm-btn crm-btn-ghost" data-close-dialog="set-password-dialog"><span>${editing ? 'Close' : 'Not now'}</span></button>
       </div>
     </form>`;
   } else {
-    body = `<form id="crm-signup-form" data-crm-form="signup" class="crm-signin" novalidate>
+    body = `<form id="crm-signup-form" data-crm-form="signup" class="crm-signin crm-auth-panel" novalidate>
       <div id="su-error" class="crm-form-error" role="alert" aria-live="assertive">${escapeHtml(error)}</div>
       <div>
         <label class="crm-label" for="su-email">Email</label>
@@ -1043,23 +1143,15 @@ export function openSignupModal({ view = 'start', email = '', error = '', values
       </div>
       <button type="submit" id="btn-signup" class="crm-btn crm-btn-primary crm-btn-block"><span>Create account</span></button>
       <button type="button" id="btn-signup-link" class="crm-btn crm-btn-outline crm-btn-block"><span>Email me a link instead</span></button>
-      <div class="crm-signin-links">
+      <div class="crm-signin-links crm-auth-actions">
         <button type="button" class="crm-btn crm-btn-ghost" data-open-signin="1"><span>I already have an account</span></button>
       </div>
     </form>`;
   }
   const container = show(
     'set-password-dialog',
-    `<div class="crm-dialog-header">
-      <div class="crm-dialog-id">
-        ${brandMark(36)}
-        <div>
-          <h2 id="set-password-dialog-title" class="crm-dialog-title">${title}</h2>
-          <div class="crm-muted crm-small">${sub}</div>
-        </div>
-      </div>
-    </div>
-    <div class="crm-dialog-body">${body}</div>`,
+    `${authHeader('set-password-dialog-title', title, sub, { kicker })}
+    <div class="crm-dialog-body crm-auth-body">${body}</div>`,
   );
   // Suggest a web address from the name until the agent types their own.
   const nameEl = container?.querySelector('#pr-name');
@@ -1086,7 +1178,10 @@ export async function openAvatarCropModal({ file, name = '', onSave }) {
   const crop = { zoom: 1, offsetX: 0, offsetY: 0 };
   const container = show(
     'avatar-crop-dialog',
-    `${header('avatar-crop-dialog-title', name ? `Photo for ${t(name)}` : 'Photo', 'avatar-crop-dialog')}
+    `${header('avatar-crop-dialog-title', name ? `Photo for ${t(name)}` : 'Photo', 'avatar-crop-dialog', {
+      kicker: 'Client photo',
+      subtitle: 'Drag to frame and zoom to fit.',
+    })}
     <div class="crm-dialog-body crm-crop-body">
       <div id="avatar-error" class="crm-form-error" role="alert" aria-live="assertive"></div>
       <div class="crm-crop-stage">
@@ -1172,30 +1267,35 @@ export function openListingMatchesModal(listingId) {
 
   show(
     'crm-more-dialog',
-    `${header('crm-more-dialog-title', `Matching buyers · ${t(listing.address)}`, 'crm-more-dialog')}
+    `${header('crm-more-dialog-title', `Matching buyers · ${t(listing.address)}`, 'crm-more-dialog', {
+      kicker: 'Buyer matches',
+      sheet: true,
+    })}
     <div class="crm-contact-list">
-      <p class="crm-muted crm-small" style="margin:0;">${t(listing.priceFormatted || '')}${listing.city ? ` · ${t(listing.city)}` : ''}${listing.beds ? ` · ${listing.beds} bd` : ''}${listing.baths ? ` / ${listing.baths} ba` : ''}</p>
-      ${
-        matches.length
-          ? matches
-              .map(({ client, reasons }) => {
-                const smsBody = buildListingShareSmsBody(client, listing, shareUrl);
-                const smsHref = buildSmsHref(client.phone, smsBody);
-                return `<div class="crm-match-row">
-                  <div class="crm-match-main">
-                    <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog">${t(client.full_name)}</button>
-                    <span class="crm-muted crm-small">${escapeHtml(reasons.join(' · '))}</span>
-                  </div>
-                  ${
-                    smsHref
-                      ? `<a class="crm-btn crm-btn-primary crm-btn-sm" href="${escapeHtml(smsHref)}" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}" data-contact-note="${escapeHtml(`Sent listing: ${listing.address}`)}" data-close-dialog="crm-more-dialog">${icon('text', 20)}<span>Text</span></a>`
-                      : `<button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-open-contact="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"><span>Contact</span></button>`
-                  }
-                </div>`;
-              })
-              .join('')
-          : '<p class="crm-muted">No matching active buyers right now.</p>'
-      }
+      <p class="crm-muted crm-small crm-match-summary">${t(listing.priceFormatted || '')}${listing.city ? ` · ${t(listing.city)}` : ''}${listing.beds ? ` · ${listing.beds} bd` : ''}${listing.baths ? ` / ${listing.baths} ba` : ''}</p>
+      <div class="crm-sheet-section">
+        ${
+          matches.length
+            ? matches
+                .map(({ client, reasons }) => {
+                  const smsBody = buildListingShareSmsBody(client, listing, shareUrl);
+                  const smsHref = buildSmsHref(client.phone, smsBody);
+                  return `<div class="crm-match-row">
+                    <div class="crm-match-main">
+                      <button type="button" class="crm-name-btn" data-open-profile="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog">${t(client.full_name)}</button>
+                      <span class="crm-muted crm-small">${escapeHtml(reasons.join(' · '))}</span>
+                    </div>
+                    ${
+                      smsHref
+                        ? `<a class="crm-btn crm-btn-primary crm-btn-sm" href="${escapeHtml(smsHref)}" data-one-tap-contact="text" data-client-id="${escapeHtml(client.id)}" data-contact-note="${escapeHtml(`Sent listing: ${listing.address}`)}" data-close-dialog="crm-more-dialog">${icon('text', 20)}<span>Text</span></a>`
+                        : `<button type="button" class="crm-btn crm-btn-outline crm-btn-sm" data-open-contact="${escapeHtml(client.id)}" data-close-dialog="crm-more-dialog"><span>Contact</span></button>`
+                    }
+                  </div>`;
+                })
+                .join('')
+            : '<p class="crm-muted crm-sheet-empty">No matching active buyers right now.</p>'
+        }
+      </div>
     </div>`,
   );
 }
@@ -1210,20 +1310,26 @@ export function openUnderContractModal(clientId) {
   const suggestedClosing = addCalendarDays(todayStr, 30);
   show(
     'keydate-form-dialog',
-    `${header('keydate-form-dialog-title', `Contract dates · ${t(getFriendlyFirstName(client.full_name))}`, 'keydate-form-dialog')}
+    `${header('keydate-form-dialog-title', `Contract dates · ${t(getFriendlyFirstName(client.full_name))}`, 'keydate-form-dialog', {
+      kicker: 'Under contract',
+      subtitle: 'Add contract deadlines straight to Key Dates and reminders.',
+    })}
     <form id="crm-under-contract-form" data-crm-form="under-contract" class="crm-dialog-form">
       <div class="crm-dialog-body crm-form-grid">
         <input type="hidden" name="client_id" value="${escapeHtml(client.id)}">
-        <p class="crm-muted crm-small" style="margin:0;">Optional — add contract deadlines straight to Key Dates and reminders.</p>
-        <div>
-          <label class="crm-label" for="uc-option-date">Option deadline</label>
-          <input type="date" id="uc-option-date" name="option_deadline" class="crm-input" value="${suggestedOption}">
-          <p class="crm-hint">Clear if there is no option period. Reminds 2 days before.</p>
-        </div>
-        <div>
-          <label class="crm-label" for="uc-closing-date">Closing date</label>
-          <input type="date" id="uc-closing-date" name="closing_date" class="crm-input" value="${suggestedClosing}">
-          <p class="crm-hint">Clear to skip. Reminds 7 days before.</p>
+        <div class="crm-form-section">
+          <span class="crm-form-section-title">Key deadlines</span>
+          <p class="crm-muted crm-small crm-form-lead">Optional — clear any date you want to skip.</p>
+          <div>
+            <label class="crm-label" for="uc-option-date">Option deadline</label>
+            <input type="date" id="uc-option-date" name="option_deadline" class="crm-input" value="${suggestedOption}">
+            <p class="crm-hint">Clear if there is no option period. Reminds 2 days before.</p>
+          </div>
+          <div>
+            <label class="crm-label" for="uc-closing-date">Closing date</label>
+            <input type="date" id="uc-closing-date" name="closing_date" class="crm-input" value="${suggestedClosing}">
+            <p class="crm-hint">Clear to skip. Reminds 7 days before.</p>
+          </div>
         </div>
       </div>
       <div class="crm-dialog-footer">
@@ -1241,25 +1347,31 @@ export function openSharedLinkModal({ url = '', address = '', rawText = '' } = {
   const displayAddr = address || url || rawText;
   const container = show(
     'crm-more-dialog',
-    `${header('crm-more-dialog-title', 'Save shared listing', 'crm-more-dialog')}
+    `${header('crm-more-dialog-title', 'Save shared listing', 'crm-more-dialog', {
+      kicker: 'Shared link',
+      subtitle: 'Attach this home to a client or log a tour.',
+      sheet: true,
+    })}
     <div class="crm-contact-list">
-      <div class="crm-panel" style="padding:10px 12px;">
+      <div class="crm-panel crm-shared-preview">
         <div class="crm-notif-label">${escapeHtml(displayAddr.slice(0, 140))}</div>
-        ${url && url !== displayAddr ? `<div class="crm-notif-hint" style="word-break:break-all;">${escapeHtml(url)}</div>` : ''}
+        ${url && url !== displayAddr ? `<div class="crm-notif-hint crm-shared-url">${escapeHtml(url)}</div>` : ''}
       </div>
-      <div>
-        <label class="crm-label" for="shared-client-select">Client</label>
-        <select id="shared-client-select" class="crm-select">
-          ${
-            clients.length
-              ? clients.map((c) => `<option value="${escapeHtml(c.id)}">${t(c.full_name)}</option>`).join('')
-              : '<option value="">No active clients</option>'
-          }
-        </select>
-      </div>
-      <div class="crm-actions-row crm-actions-fill">
-        <button type="button" id="btn-shared-save-liked" class="crm-btn crm-btn-primary"${clients.length ? '' : ' disabled'}>${icon('liked', 22)}<span>Save as Liked Home</span></button>
-        <button type="button" id="btn-shared-log-tour" class="crm-btn crm-btn-soft"${clients.length ? '' : ' disabled'}>${icon('showings', 22)}<span>Log Tour</span></button>
+      <div class="crm-sheet-section">
+        <div>
+          <label class="crm-label" for="shared-client-select">Client</label>
+          <select id="shared-client-select" class="crm-select">
+            ${
+              clients.length
+                ? clients.map((c) => `<option value="${escapeHtml(c.id)}">${t(c.full_name)}</option>`).join('')
+                : '<option value="">No active clients</option>'
+            }
+          </select>
+        </div>
+        <div class="crm-actions-row crm-actions-fill">
+          <button type="button" id="btn-shared-save-liked" class="crm-btn crm-btn-primary"${clients.length ? '' : ' disabled'}>${icon('liked', 22)}<span>Save as Liked Home</span></button>
+          <button type="button" id="btn-shared-log-tour" class="crm-btn crm-btn-soft"${clients.length ? '' : ' disabled'}>${icon('showings', 22)}<span>Log Tour</span></button>
+        </div>
       </div>
     </div>`,
   );
@@ -1284,14 +1396,20 @@ export function openSharedLinkModal({ url = '', address = '', rawText = '' } = {
 
 export function openQuickAddSheet() {
   const item = (ico, label, sub, attrs) =>
-    `<button type="button" class="crm-contact-row" ${attrs}>${icon(ico, 30)}<span class="crm-contact-text"><strong>${label}</strong><span>${sub}</span></span></button>`;
+    `<button type="button" class="crm-contact-row crm-more-row" ${attrs}><span class="crm-sheet-ico" aria-hidden="true">${icon(ico, 30)}</span><span class="crm-contact-text"><strong>${label}</strong><span>${sub}</span></span></button>`;
   show(
     'crm-more-dialog',
-    `${header('crm-more-dialog-title', 'Quick add', 'crm-more-dialog')}
+    `${header('crm-more-dialog-title', 'Quick add', 'crm-more-dialog', {
+      kicker: 'Create',
+      subtitle: 'Add something new from anywhere.',
+      sheet: true,
+    })}
     <div class="crm-contact-list">
-      ${item('add', 'Add client', 'New buyer, seller, or lead', 'data-open-client-modal="" data-close-dialog="crm-more-dialog"')}
-      ${item('showings', 'Log tour', 'Record showing feedback & rating', 'data-open-new-showing="" data-close-dialog="crm-more-dialog"')}
-      ${item('keydates', 'Add key date', 'Birthday, anniversary, or contract deadline', 'data-open-new-keydate="" data-close-dialog="crm-more-dialog"')}
+      <div class="crm-sheet-section">
+        ${item('add', 'Add client', 'New buyer, seller, or lead', 'data-open-client-modal="" data-close-dialog="crm-more-dialog"')}
+        ${item('showings', 'Log tour', 'Record showing feedback & rating', 'data-open-new-showing="" data-close-dialog="crm-more-dialog"')}
+        ${item('keydates', 'Add key date', 'Birthday, anniversary, or contract deadline', 'data-open-new-keydate="" data-close-dialog="crm-more-dialog"')}
+      </div>
     </div>`,
   );
 }

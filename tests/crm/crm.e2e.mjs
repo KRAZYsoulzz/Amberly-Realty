@@ -138,8 +138,38 @@ const nav = (page, tab) => page.locator(`[data-nav-tab="${tab}"]:visible`).first
 const digits = (s) => String(s || '').replace(/\D/g, '');
 
 async function goTab(page, tab) {
-  await nav(page, tab).click();
+  const direct = nav(page, tab);
+  if (await direct.count()) {
+    await direct.click();
+  } else if (tab === 'archived') {
+    await nav(page, 'clients').click();
+    await page.waitForFunction(() => document.getElementById('crm-view-root')?.getAttribute('data-view') === 'clients');
+    await page.locator('#crm-view-root [data-nav-tab="archived"]:visible').first().click();
+  } else {
+    throw new Error(`No visible nav control for tab "${tab}"`);
+  }
   await page.waitForFunction((t) => document.getElementById('crm-view-root')?.getAttribute('data-view') === t, tab);
+}
+
+async function openAddClient(page) {
+  const direct = page.locator('#btn-header-add-client:visible, #btn-sidebar-new-client:visible').first();
+  if (await direct.count()) {
+    await direct.click();
+  } else {
+    await page.locator('#btn-dock-quick-add:visible').click();
+    await page.waitForSelector('#crm-more-dialog[open]');
+    await page.locator('#crm-more-dialog [data-open-client-modal]').click();
+  }
+  await page.waitForSelector('#client-form-dialog[open]');
+}
+
+async function setAppStyle(page, style) {
+  await page.locator('#btn-open-auth-gate').click();
+  await page.waitForSelector('#auth-gate-dialog[open]');
+  await page.selectOption('#crm-style-select', style);
+  await page.waitForFunction((s) => document.body.getAttribute('data-style') === s, style);
+  await page.locator('#auth-gate-dialog [data-close-dialog="auth-gate-dialog"]').first().click();
+  await page.waitForFunction(() => !document.querySelector('#auth-gate-dialog[open]'));
 }
 
 async function openFilters(page) {
@@ -225,6 +255,7 @@ function cardIds(page, scope) {
 /** Pick a stage from the themed menu on a Clients card, then answer the Move/Cancel confirm. */
 async function chooseStage(page, id, label, answer = 'move') {
   const trigger = page.locator(`[data-client-card-id="${id}"] .crm-ms-trigger`).first();
+  await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await trigger.click();
   await page.locator('.crm-ms-menu [role=option]', { hasText: new RegExp(`^\\s*${label}`) }).first().click();
   await page.waitForSelector('#crm-confirm-dialog[open]');
@@ -245,10 +276,28 @@ async function nativeSelectsLeft(page) {
 
 for (const vp of VIEWPORTS) {
   describe(`CRM @ ${vp.width}px`, () => {
-    it('Today: each client once, order Overdue > Due today > New leads, Key dates in the side column under Recent tours', async () => {
+    it('Today: Pocket Planner spotlight + individual cards, order Overdue > Due today > New leads, Key dates under Recent tours', async () => {
       const { page, context, errors } = await openCrm(vp);
       await shot(page, 'today', vp);
       await shot(page, 'today-full', vp, { fullPage: true });
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'pocket', 'default style is Pocket Planner');
+      assert.equal(await page.locator('#crm-filter-section').isHidden(), true, 'filter bar hidden on Pocket Today');
+      assert.equal(await page.locator('.crm-hero, .crm-tiles').count(), 0, 'no Classic hero/tiles on Pocket Today');
+      assert.equal(await page.locator('.crm-today-main .crm-pk-spotlight').count(), 1, 'Up Next spotlight card renders');
+      assert.equal(await page.locator('.crm-pk-spotlight [data-quick-call]').count(), 1, 'spotlight has circular Call button');
+      assert.equal(await page.locator('.crm-pk-spotlight [data-snooze-client][data-snooze-days="3"]').count(), 1, 'spotlight has 3d snooze');
+      assert.equal(await page.locator('.crm-pk-spotlight [data-open-more]').count(), 1, 'spotlight has More button');
+      assert.match(await page.locator('.crm-pk-spotlight [data-open-contact]').textContent(), /^Message /);
+
+      if (vp.mobile) {
+        // Mobile Pocket topbar: only Key Dates + Settings visible, zero overlap with brand text.
+        assert.equal(await page.locator('.crm-topbar-actions button:visible').count(), 2, 'only 2 mobile topbar icons');
+        assert.equal(await page.locator('#btn-header-add-client').isHidden(), true, 'header add button hidden on mobile Pocket');
+        const brandBox = await page.locator('.crm-topbar .crm-brand-text-wrap').boundingBox();
+        const firstActionBox = await page.locator('.crm-topbar-actions button:visible').first().boundingBox();
+        assert.ok(brandBox.x + brandBox.width < firstActionBox.x, `topbar brand (${brandBox.x + brandBox.width}) overlaps actions (${firstActionBox.x})`);
+      }
+
       const order = await page.$$eval('.crm-today-main section.crm-section', (els) => els.map((e) => e.id));
       assert.deepEqual(order, ['crm-sec-overdue', 'crm-sec-due', 'crm-sec-new']);
 
@@ -269,13 +318,14 @@ for (const vp of VIEWPORTS) {
         assert.ok(kdBox.x > mainBox.x + mainBox.width - 2, 'desktop: side column sits right of main');
         assert.ok(kdBox.width <= 380, `skinny column, got ${Math.round(kdBox.width)}px`);
       }
-      
+
       const ids = await cardIds(page, '.crm-today-main');
       assert.ok(ids.length >= 5, 'expected several Today cards');
+      assert.equal(await page.locator('.crm-today-main .crm-pk-card').count(), ids.length - 1, 'every remaining contact has its own .crm-pk-card');
       assert.equal(new Set(ids).size, ids.length, `a client appears twice on Today: ${ids.join(',')}`);
 
       // Merged section: the old "Inquiries" section is gone.
-      const headings = await page.$$eval('.crm-today-main .crm-h2', (els) => els.map((e) => e.textContent));
+      const headings = await page.$$eval('.crm-today-main .crm-h2, .crm-today-main .crm-pk-sec-title', (els) => els.map((e) => e.textContent));
       assert.ok(!headings.some((h) => /inquir/i.test(h)), 'Inquiries section should be merged into New leads');
 
       // Precedence: Sarah is overdue AND has a birthday soon. She sits in Overdue with a key date chip.
@@ -335,11 +385,18 @@ for (const vp of VIEWPORTS) {
       assert.equal(digits(hrefs.text), digits(client.phone));
       assert.equal(hrefs.email, `mailto:${client.email}`);
 
+      const openContactFor = async () => {
+        if (!(await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).count())) {
+          await goTab(page, 'clients');
+        }
+        await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
+        await page.waitForSelector('#crm-contact-dialog[open]');
+      };
+
       for (const channel of ['call', 'text', 'email']) {
         const before = (await readState(page)).contact_logs.filter((l) => l.client_id === id && l.channel === channel).length;
         if (!(await page.locator('#crm-contact-dialog[open]').count())) {
-          await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
-          await page.waitForSelector('#crm-contact-dialog[open]');
+          await openContactFor();
         }
         const t0 = Date.now();
         await page.locator(`#crm-contact-dialog [data-contact-row="${channel}"]`).click();
@@ -371,7 +428,7 @@ for (const vp of VIEWPORTS) {
       }, STORE_KEY);
       await page.reload();
       await page.waitForSelector('#crm-view-root > *');
-      await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
+      await openContactFor();
       assert.equal(await page.locator('#crm-contact-dialog [data-contact-row="email"].is-disabled').count(), 1);
       await page.keyboard.press('Escape');
       await page.evaluate((k) => {
@@ -383,7 +440,7 @@ for (const vp of VIEWPORTS) {
       }, STORE_KEY);
       await page.reload();
       await page.waitForSelector('#crm-view-root > *');
-      await page.locator(`[data-client-card-id="${id}"] [data-open-contact]`).first().click();
+      await openContactFor();
       assert.equal(await page.locator('#crm-contact-dialog [data-contact-row="call"].is-disabled').count(), 1);
       assert.equal(await page.locator('#crm-contact-dialog [data-contact-row="text"].is-disabled').count(), 1);
       assert.match(await page.locator('#crm-contact-dialog [data-contact-row="call"]').textContent(), /No phone/);
@@ -392,14 +449,18 @@ for (const vp of VIEWPORTS) {
 
     it('Looking for / Must-haves: collapsed by default, expand, stay open after a re-render', async () => {
       const { page, context } = await openCrm(vp);
+      await goTab(page, 'clients');
+      const card = page.locator('[data-client-card-id][data-collapsible]').first();
+      await card.click({ position: { x: 12, y: 12 } });
+      await page.waitForTimeout(150);
       assert.equal(await page.locator('details.crm-details[open]').count(), 0, 'all collapsed at start');
-      const looking = page.locator('details[data-details-key$=":looking"]').first();
+      const looking = card.locator('details[data-details-key$=":looking"]').first();
       const key = await looking.getAttribute('data-details-key');
       assert.ok((await looking.locator('.crm-details-body').textContent()).trim().length > 0, 'info kept inside');
       await looking.locator('summary').click();
       assert.equal(await page.locator(`details[data-details-key="${key}"]`).first().getAttribute('open') !== null, true);
-      const must = page.locator('details[data-details-key$=":must"]').first();
-      await must.locator('summary').click();
+      const must = card.locator('details[data-details-key$=":must"]').first();
+      if (await must.count()) await must.locator('summary').click();
 
       // Re-render via search and clear.
       await page.fill('#crm-search-input', 'a');
@@ -489,7 +550,15 @@ for (const vp of VIEWPORTS) {
       counts = await boardCounts();
       assert.equal(Object.values(counts).reduce((n, v) => n + v.cards, 0), baseTotal);
 
-      if (vp.mobile) await page.locator('.crm-stage-tab[data-mobile-stage-tab="lead"]').click();
+      if (vp.mobile) {
+        await page.locator('.crm-stage-tab[data-mobile-stage-tab="lead"]').click();
+        assert.ok(await page.locator('.crm-mobile-pipeline-list .crm-pk-pipe-card').count() >= 1, 'mobile Pocket pipeline cards render');
+        assert.ok(await page.locator('.crm-pk-pipe-card [data-open-contact]').count() >= 1, 'Pocket pipeline card has Contact');
+        assert.ok(await page.locator('.crm-pk-pipe-card [data-advance-stage]').count() >= 1, 'Pocket pipeline card has Advance button');
+      } else {
+        assert.ok(await page.locator('.crm-kanban .crm-kcard.is-pocket').count() >= 1, 'desktop Pocket Kanban cards render');
+        assert.ok(await page.locator('.crm-kcard.is-pocket [data-advance-stage]').count() >= 1, 'desktop Pocket Kanban card has Advance button');
+      }
       await shot(page, 'pipeline', vp);
       await context.close();
     });
@@ -655,8 +724,7 @@ for (const vp of VIEWPORTS) {
 
     it('Add and edit client: saves and survives reload', async () => {
       const { page, context } = await openCrm(vp);
-      await page.locator('#btn-header-add-client:visible, #btn-sidebar-new-client:visible').first().click();
-      await page.waitForSelector('#client-form-dialog[open]');
+      await openAddClient(page);
       const stageOptions = await page.$$eval('#cf-stage option', (o) => o.map((x) => x.value));
       assert.deepEqual(stageOptions, ['lead', 'touring', 'offer', 'under_contract', 'closed']);
       await shot(page, 'client-form', vp);
@@ -724,7 +792,15 @@ for (const vp of VIEWPORTS) {
       await layoutChecks(page, 'more sheet', '#crm-more-dialog');
       await shot(page, 'more-sheet', vp);
       await page.click('#crm-more-dialog [data-close-dialog="crm-more-dialog"]');
-      await page.locator('#btn-header-add-client').click();
+      if (vp.mobile) {
+        await page.locator('#btn-dock-quick-add:visible').click();
+        await page.waitForSelector('#crm-more-dialog[open]');
+        await layoutChecks(page, 'quick add sheet', '#crm-more-dialog');
+        await page.locator('#crm-more-dialog [data-open-client-modal]').click();
+        await page.waitForSelector('#client-form-dialog[open]');
+      } else {
+        await openAddClient(page);
+      }
       await page.click('#client-form-dialog [data-close-dialog="client-form-dialog"]');
       await page.locator('#btn-open-auth-gate').click();
       await page.waitForSelector('#auth-gate-dialog[open]');
@@ -849,14 +925,36 @@ for (const vp of VIEWPORTS) {
       await context.close();
     });
 
-    it('Safe view hides notes and tags; export button downloads a backup', async () => {
+    it('Appearance & backup: Safe View removed, Pocket Planner <-> Classic style switch works, export downloads a backup', async () => {
       const { page, context } = await openCrm(vp);
-      const safeBtn = page.locator('#btn-header-safe-view:visible, #btn-sidebar-safe-view:visible').first();
-      await safeBtn.click();
-      assert.equal(await safeBtn.getAttribute('aria-pressed'), 'true');
-      const text = await page.locator('#crm-view-root').innerText();
-      assert.ok(!/#Pre-Approved/.test(text), 'tags hidden in safe view');
+      // Safe View controls are completely gone from header, sidebar, and Settings.
+      assert.equal(await page.locator('#btn-header-safe-view, #btn-sidebar-safe-view, #btn-auth-safe-view').count(), 0, 'no Safe View buttons');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'pocket');
+
+      // Switch to Classic in Settings -> Appearance -> App style.
+      await setAppStyle(page, 'classic');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'classic');
+      assert.equal(await page.locator('.crm-hero').count(), 1, 'Classic hero renders');
+      assert.equal(await page.locator('.crm-tiles .crm-tile').count(), 4, 'Classic 4 stat tiles render');
+      assert.equal(await page.locator('#crm-filter-section').isVisible(), true, 'filter bar visible on Classic Today');
+      assert.equal(await page.locator('#crm-pocket-arch-strip').isVisible(), false, 'Pocket arch strip hidden in Classic');
+      await layoutChecks(page, 'classic today', '#crm-view-root');
+
+      // Style preference persists across reload.
+      await page.reload();
+      await page.waitForSelector('#crm-view-root > *');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'classic');
+
+      // Switch back to Pocket Planner cleanly.
+      await setAppStyle(page, 'pocket');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'pocket');
+      assert.equal(await page.locator('.crm-pk-spotlight').count(), 1, 'Pocket spotlight restored');
+      assert.equal(await page.locator('#crm-filter-section').isHidden(), true, 'filter bar hidden on Pocket Today');
+
+      // Settings still has no Safe View control, and export downloads a backup.
       await page.locator('#btn-open-auth-gate').click();
+      await page.waitForSelector('#auth-gate-dialog[open]');
+      assert.equal(await page.locator('#btn-auth-safe-view').count(), 0, 'no Safe View in Settings');
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
       assert.match(download.suggestedFilename(), /^homeward-backup-\d{4}-\d{2}-\d{2}\.json$/);
       await context.close();
@@ -1056,7 +1154,7 @@ for (const vp of VIEWPORTS) {
       await context.close();
     });
 
-    it('Today reason line: every Overdue / Due today card says what it is for, with age and icon', async () => {
+    it('Today reason line: every Overdue / Due today card says what it is for, with age', async () => {
       const { page, context, errors } = await openCrm(vp);
       const cards = page.locator('#crm-sec-overdue [data-client-card-id], #crm-sec-due [data-client-card-id]');
       const n = await cards.count();
@@ -1064,7 +1162,7 @@ for (const vp of VIEWPORTS) {
       for (let i = 0; i < n; i += 1) {
         const chip = cards.nth(i).locator('.crm-reason').first();
         assert.equal(await chip.count(), 1, `card ${i} has a reason chip`);
-        assert.ok(await chip.locator('img.crm-icon').count() >= 1, 'chip has its icon');
+        assert.equal(await chip.isVisible(), true, `card ${i} reason pill is visible`);
         assert.match((await chip.locator('.crm-reason-text').textContent()).trim(), /\S+ \u00B7 \S+|:\s*\S+/, 'label with age');
       }
       const sarah = page.locator('#crm-sec-overdue [data-client-card-id="demo-client-sarah-jenkins"] .crm-reason').first();
@@ -1966,8 +2064,7 @@ for (const vp of VIEWPORTS) {
     it('Seller stages: client form follows the role (Buyer, Seller, Buyer & Seller), Their listing picks or types an address and link', async () => {
       const { page, context } = await openCrm(vp);
       const openForm = async () => {
-        await page.locator('#btn-header-add-client:visible, #btn-sidebar-new-client:visible').first().click();
-        await page.waitForSelector('#client-form-dialog[open]');
+        await openAddClient(page);
       };
       const stageValues = () => page.$$eval('#cf-stage option', (o) => o.map((x) => x.value));
       const buyerKeys = ['lead', 'touring', 'offer', 'under_contract', 'closed'];

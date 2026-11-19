@@ -312,15 +312,6 @@ function renderApp(state) {
   }
   if (wipeDemoBtn) wipeDemoBtn.disabled = Boolean(state.demo_wiped || !hasDemoRecords);
 
-  for (const id of ['btn-header-safe-view', 'btn-sidebar-safe-view']) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    el.setAttribute('aria-pressed', String(Boolean(state.client_safe_view)));
-    el.classList.toggle('is-on', Boolean(state.client_safe_view));
-    const textEl = el.querySelector('[data-safe-label]');
-    if (textEl) textEl.textContent = state.client_safe_view ? 'Safe view: On' : 'Safe view: Off';
-  }
-
   // Badges use all active clients, not the filtered list.
   const activeClients = state.clients.filter((c) => c.stage !== 'lost_archived');
   const buckets = buildTodayBuckets(state, todayStr, activeClients);
@@ -382,7 +373,8 @@ function renderApp(state) {
   });
 
   const filterSection = document.getElementById('crm-filter-section');
-  if (filterSection) filterSection.hidden = !FILTER_TABS.has(uiState.activeTab);
+  const hideTodayFilters = loadCrmStyle() === 'pocket' && uiState.activeTab === 'today';
+  if (filterSection) filterSection.hidden = hideTodayFilters || !FILTER_TABS.has(uiState.activeTab);
   syncFilterSelectOptions(state);
 
   const viewRoot = document.getElementById('crm-view-root');
@@ -1032,6 +1024,46 @@ function bindEvents() {
       return;
     }
 
+    const quickCallBtn = e.target.closest('[data-quick-call]');
+    if (quickCallBtn) {
+      const cid = quickCallBtn.getAttribute('data-quick-call');
+      const client = store.getState().clients.find((c) => c.id === cid);
+      if (client) {
+        const href = contactHref(client, 'call');
+        if (href) {
+          triggerHaptic(12);
+          const res = store.logContact(cid, {
+            channel: 'call',
+            outcome: 'Connected',
+            note: 'Quick call from Today card',
+          });
+          uiState.lastQuickLog = {
+            logId: res.logEntry.id,
+            clientId: cid,
+            clientName: res.client.full_name,
+            channel: 'call',
+            phone: res.client.phone,
+            email: res.client.email,
+            outcome: res.logEntry.outcome,
+          };
+          renderQuickOutcomeBar();
+          showCrmToast(`Logged call with ${getFriendlyFirstName(res.client.full_name)}`);
+          if (!window.__CRM_SUPPRESS_PROTOCOL_NAV__) window.location.href = href;
+        } else {
+          openContactDialog(cid);
+        }
+      }
+      return;
+    }
+
+    const advanceBtn = e.target.closest('[data-advance-stage]');
+    if (advanceBtn) {
+      const cid = advanceBtn.getAttribute('data-advance-stage');
+      const targetStage = advanceBtn.getAttribute('data-target-stage');
+      if (cid && targetStage) handleStageChange(cid, targetStage);
+      return;
+    }
+
     if (e.target.closest('#btn-dock-quick-add')) {
       triggerHaptic(12);
       openQuickAddSheet();
@@ -1242,18 +1274,6 @@ function bindEvents() {
     if (e.target.closest('[data-open-signin]')) {
       document.getElementById('set-password-dialog')?.close();
       openAuthGateModal();
-      return;
-    }
-
-    if (
-      e.target.closest('#btn-header-safe-view') ||
-      e.target.closest('#btn-sidebar-safe-view') ||
-      e.target.closest('[data-toggle-safe-view]')
-    ) {
-      const next = !store.getState().client_safe_view;
-      store.setClientSafeView(next);
-      if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
-      showCrmToast(next ? 'Safe view on. Private notes hidden.' : 'Safe view off.');
       return;
     }
 

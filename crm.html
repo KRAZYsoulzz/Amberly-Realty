@@ -66,9 +66,6 @@
       </div>
 
       <div class="crm-sidebar-foot">
-        <button type="button" id="btn-sidebar-safe-view" class="crm-btn crm-btn-outline crm-btn-block" aria-pressed="false">
-          <span data-icon="safe" data-size="24"></span><span data-safe-label>Safe view: Off</span>
-        </button>
         <button type="button" id="btn-sidebar-auth" class="crm-btn crm-btn-outline crm-btn-block">
           <span data-icon="signin" data-size="24"></span><span>Sign in</span>
         </button>
@@ -98,16 +95,13 @@
 
           <div class="crm-topbar-actions">
             <button type="button" class="crm-btn crm-btn-ghost crm-topbar-icon crm-mobile-only" data-nav-tab="keydates" aria-label="Key dates">
-              <span data-icon="keydates" data-size="26"></span>
+              <span class="crm-classic-ico" data-icon="keydates" data-size="26"></span>
+              <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
             </button>
-            <button type="button" class="crm-btn crm-btn-ghost crm-topbar-icon crm-pocket-mobile-only" data-nav-tab="archived" aria-label="Archived">
-              <span data-icon="archived" data-size="26"></span>
-            </button>
-            <button type="button" id="btn-header-safe-view" class="crm-btn crm-btn-outline crm-topbar-icon" aria-pressed="false" aria-label="Safe view">
-              <span data-icon="safe" data-size="26"></span><span class="crm-lbl" data-safe-label>Safe view: Off</span>
-            </button>
-            <button type="button" id="btn-open-auth-gate" class="crm-btn crm-btn-outline crm-topbar-icon" aria-label="Mode and sign in">
-              <span data-icon="settings" data-size="26"></span><span class="crm-lbl">Mode</span>
+            <button type="button" id="btn-open-auth-gate" class="crm-btn crm-btn-outline crm-topbar-icon" aria-label="Settings and sign in">
+              <span class="crm-classic-ico" data-icon="settings" data-size="26"></span>
+              <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="crm-lbl">Mode</span>
             </button>
             <button type="button" id="btn-header-add-client" class="crm-btn crm-btn-primary crm-topbar-icon" aria-label="Add client">
               <span data-icon="add" data-size="26"></span><span class="crm-lbl">Client</span>
@@ -191,20 +185,28 @@
 
   <nav class="crm-bottom-nav" aria-label="Main">
     <button type="button" class="crm-bottom-nav-btn is-active" data-nav-tab="today">
-      <span data-icon="today" data-size="30"></span><span>Today</span>
+      <span class="crm-classic-ico" data-icon="today" data-size="30"></span>
+      <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+      <span>Today</span>
       <span id="mob-badge-today" class="crm-nav-badge" hidden>0</span>
     </button>
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="pipeline">
-      <span data-icon="pipeline" data-size="30"></span><span>Pipeline</span>
+      <span class="crm-classic-ico" data-icon="pipeline" data-size="30"></span>
+      <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="2"/><rect x="10" y="4" width="5" height="11" rx="2"/><rect x="17" y="4" width="4" height="14" rx="2"/></svg>
+      <span>Board</span>
     </button>
     <div class="crm-dock-fab-slot">
       <button type="button" id="btn-dock-quick-add" class="crm-dock-fab" aria-label="Quick add">+</button>
     </div>
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="clients">
-      <span data-icon="clients" data-size="30"></span><span>Clients</span>
+      <span class="crm-classic-ico" data-icon="clients" data-size="30"></span>
+      <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16.5 19.5a4.5 4.5 0 0 1 5-4.5"/></svg>
+      <span>Clients</span>
     </button>
     <button type="button" class="crm-bottom-nav-btn" data-nav-tab="showings">
-      <span data-icon="showings" data-size="30"></span><span>Showings</span>
+      <span class="crm-classic-ico" data-icon="showings" data-size="30"></span>
+      <svg class="crm-pocket-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2.5 2.5"/></svg>
+      <span>Tours</span>
     </button>
     <button type="button" class="crm-bottom-nav-btn crm-bottom-nav-archived" data-nav-tab="archived">
       <span data-icon="archived" data-size="30"></span><span>Archived</span>
