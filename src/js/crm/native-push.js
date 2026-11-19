@@ -16,6 +16,9 @@ import {
   normalizeNotificationPrefs,
 } from './notifications.js';
 
+/* global __HOMEWARD_FCM_ENABLED__ */
+const FCM_ENABLED = typeof __HOMEWARD_FCM_ENABLED__ === 'boolean' && __HOMEWARD_FCM_ENABLED__;
+
 let initialized = false;
 let channelsReady = false;
 let fcmToken = null;
@@ -120,10 +123,15 @@ export async function requestNotificationPermission({ onToken } = {}) {
 
 /**
  * Attempt FCM remote push registration.
- * Safely catches failures when `google-services.json` is not bundled yet so local notifications still work.
+ * Strictly gated by `FCM_ENABLED` (true ONLY when `android/app/google-services.json` is bundled).
+ * Calling `PushNotifications.register()` without `google-services.json` throws an uncaught
+ * native `IllegalStateException` inside Capacitor's Java bridge, so we never invoke it unless configured.
  */
 async function tryRegisterFcm({ onToken } = {}) {
-  if (!isNativeApp()) return false;
+  if (!isNativeApp() || !FCM_ENABLED) {
+    fcmError = FCM_ENABLED ? null : 'Firebase config not bundled yet';
+    return false;
+  }
   try {
     const perm = await PushNotifications.checkPermissions();
     let receive = perm?.receive;
@@ -137,7 +145,6 @@ async function tryRegisterFcm({ onToken } = {}) {
     fcmError = null;
     return true;
   } catch (err) {
-    // Expected when APK is built before dropping google-services.json into android/app/
     fcmError = err?.message || 'Firebase config not bundled yet';
     return false;
   }
@@ -308,42 +315,44 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
     // Ignore listener error
   }
 
-  // FCM remote push listeners
-  try {
-    await PushNotifications.addListener('registration', (token) => {
-      if (token?.value) {
-        fcmToken = token.value;
-        fcmError = null;
-        store?.registerPushToken?.(token.value, getNativePlatform());
-      }
-    });
+  // FCM remote push listeners (only attached when google-services.json is bundled)
+  if (FCM_ENABLED) {
+    try {
+      await PushNotifications.addListener('registration', (token) => {
+        if (token?.value) {
+          fcmToken = token.value;
+          fcmError = null;
+          store?.registerPushToken?.(token.value, getNativePlatform());
+        }
+      });
 
-    await PushNotifications.addListener('registrationError', (err) => {
-      fcmError = err?.error || 'Push registration unavailable';
-    });
+      await PushNotifications.addListener('registrationError', (err) => {
+        fcmError = err?.error || 'Push registration unavailable';
+      });
 
-    await PushNotifications.addListener('pushNotificationReceived', (notification) => {
-      const title = notification?.title || 'Homeward';
-      const body = notification?.body || '';
-      const data = notification?.data || {};
-      if (typeof onForegroundMessage === 'function') {
-        onForegroundMessage({
-          title,
-          body,
-          clientId: data.clientId || null,
-          tab: data.tab || 'today',
-        });
-      }
-    });
+      await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+        const title = notification?.title || 'Homeward';
+        const body = notification?.body || '';
+        const data = notification?.data || {};
+        if (typeof onForegroundMessage === 'function') {
+          onForegroundMessage({
+            title,
+            body,
+            clientId: data.clientId || null,
+            tab: data.tab || 'today',
+          });
+        }
+      });
 
-    await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-      const data = action?.notification?.data || {};
-      if (typeof onOpenTarget === 'function') {
-        onOpenTarget({ clientId: data.clientId || null, tab: data.tab || 'today' });
-      }
-    });
-  } catch {
-    // Safe fallback if FCM plugin isn't configured yet
+      await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const data = action?.notification?.data || {};
+        if (typeof onOpenTarget === 'function') {
+          onOpenTarget({ clientId: data.clientId || null, tab: data.tab || 'today' });
+        }
+      });
+    } catch {
+      // Safe fallback
+    }
   }
 
   // Hardware Android Back button: close dialogs / return to Today instead of quitting immediately
@@ -365,19 +374,25 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
     // Ignore
   }
 
-  // If user already granted permission (or wants push on first launch), register & schedule
+  // Wait briefly for initial UI render before requesting Android 13+ notification permission & scheduling
   const prefs = normalizeNotificationPrefs(store?.getState?.()?.notification_prefs);
   if (prefs.push_enabled) {
-    if (permissionState === 'prompt') {
-      await requestNotificationPermission({
-        onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
-      });
-    } else if (permissionState === 'granted') {
-      await tryRegisterFcm({
-        onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
-      });
-    }
-    if (store) scheduleSyncFromState(store.getState(), { immediate: true });
+    setTimeout(async () => {
+      try {
+        if (permissionState === 'prompt') {
+          await requestNotificationPermission({
+            onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
+          });
+        } else if (permissionState === 'granted' && FCM_ENABLED) {
+          await tryRegisterFcm({
+            onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
+          });
+        }
+        if (store) scheduleSyncFromState(store.getState(), { immediate: true });
+      } catch {
+        // Keep app launch resilient
+      }
+    }, 1200);
   }
 }
 

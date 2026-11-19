@@ -41,11 +41,14 @@ export default defineConfig(({ command, mode }) => {
     process.env.HOMEWARD_OTA_VERSION || env.HOMEWARD_OTA_VERSION || defaultBuildVersion,
   ).trim();
 
+  const fcmEnabled = fs.existsSync(resolve(__dirname, 'android/app/google-services.json'));
+
   return {
     root: '.',
     publicDir: 'public',
     define: {
       __HOMEWARD_APP_VERSION__: JSON.stringify(appVersion),
+      __HOMEWARD_FCM_ENABLED__: JSON.stringify(fcmEnabled),
     },
     plugins: [
       {
