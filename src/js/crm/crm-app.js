@@ -373,7 +373,8 @@ function renderApp(state) {
   });
 
   const filterSection = document.getElementById('crm-filter-section');
-  const hideTodayFilters = loadCrmStyle() === 'pocket' && uiState.activeTab === 'today';
+  const activeStyle = loadCrmStyle();
+  const hideTodayFilters = uiState.activeTab === 'today' && (activeStyle === 'pocket' || activeStyle === 'bento');
   if (filterSection) filterSection.hidden = hideTodayFilters || !FILTER_TABS.has(uiState.activeTab);
   syncFilterSelectOptions(state);
 
@@ -783,9 +784,13 @@ function bindEvents() {
       return;
     }
 
-    const scrollBtn = e.target.closest('[data-scroll-to]');
+    const scrollBtn = e.target.closest('[data-scroll-to], [data-scroll-section]');
     if (scrollBtn) {
-      document.getElementById(scrollBtn.getAttribute('data-scroll-to'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const targetId = scrollBtn.getAttribute('data-scroll-to') || scrollBtn.getAttribute('data-scroll-section');
+      if (targetId) {
+        const cleanId = targetId.replace(/^#/, '');
+        document.getElementById(cleanId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
       return;
     }
 

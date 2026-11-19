@@ -960,6 +960,83 @@ for (const vp of VIEWPORTS) {
       await context.close();
     });
 
+    it('Bento Box: style switch persists, folder-tab views, mobile topbar & full layout pass with 0 overflow and 44px tap targets', async () => {
+      const { page, context, errors } = await openCrm(vp);
+      await setAppStyle(page, 'bento');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'bento');
+
+      // Persists across reload.
+      await page.reload();
+      await page.waitForSelector('#crm-view-root > *');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'bento', 'Bento persists on reload');
+      assert.equal(await page.locator('#crm-filter-section').isHidden(), true, 'filter bar hidden on Bento Today');
+      assert.equal(await page.locator('.crm-bn-grid').count(), 1, 'Bento summary grid renders');
+      const bentoTodayCount = await page.locator('.crm-today-main .crm-bn-folder').count();
+      assert.ok(bentoTodayCount >= 5, 'Bento folder cards render');
+      assert.equal(Number(await page.textContent('.crm-bn-tile-navy .crm-bn-tile-num')), bentoTodayCount, 'navy tile count matches Today client cards');
+      assert.ok(await page.locator('.crm-today-main .crm-bn-tab').count() >= 5, 'peeking folder tabs render');
+
+      if (vp.mobile) {
+        assert.equal(await page.locator('.crm-topbar .crm-bento-badge').isVisible(), true, 'Bento H badge visible');
+        assert.equal(await page.locator('#btn-header-add-client').isVisible(), true, 'Bento + Client butter button visible');
+        const brandBox = await page.locator('.crm-topbar .crm-brand-text-wrap').boundingBox();
+        const firstActionBox = await page.locator('.crm-topbar-actions button:visible').first().boundingBox();
+        assert.ok(brandBox.x + brandBox.width < firstActionBox.x, `Bento topbar brand (${brandBox.x + brandBox.width}) overlaps actions (${firstActionBox.x})`);
+      }
+
+      // Every screen in Bento Box: 0 overflow, 0 mojibake, >= 44px tap targets.
+      for (const tab of ['today', 'pipeline', 'clients', 'showings', 'keydates', 'archived']) {
+        await goTab(page, tab);
+        await openFilters(page);
+        await layoutChecks(page, `bento ${tab} @${vp.width}`, '#crm-view-root');
+        const shellBad = await tapTargetProblems(page, vp.mobile ? '.crm-bottom-nav' : '.crm-sidebar');
+        assert.deepEqual(shellBad, [], `bento ${tab} nav tap targets: ${shellBad.join('; ')}`);
+        const topBad = await tapTargetProblems(page, '.crm-topbar');
+        assert.deepEqual(topBad, [], `bento ${tab} topbar tap targets: ${topBad.join('; ')}`);
+        if (tab === 'pipeline') {
+          if (vp.mobile) {
+            await page.locator('.crm-stage-tab[data-mobile-stage-tab="lead"]').click();
+            assert.ok(await page.locator('.crm-mobile-pipeline-list .crm-bn-pipe-card').count() >= 1, 'mobile Bento pipeline card');
+          } else {
+            assert.ok(await page.locator('.crm-kanban .crm-kcard.is-bento').count() >= 1, 'desktop Bento Kanban card');
+          }
+        } else if (tab === 'clients') {
+          assert.ok(await page.locator('.crm-bn-client-card').count() >= 4, 'Bento client cards');
+        } else if (tab === 'showings') {
+          assert.ok(await page.locator('.crm-bn-showing-card, .crm-bn-listing-card').count() >= 1, 'Bento showing/listing cards');
+        } else if (tab === 'keydates') {
+          assert.equal(await page.locator('.crm-bn-cal').count(), 1, 'Bento calendar');
+        } else if (tab === 'archived') {
+          assert.ok(await page.locator('.crm-bn-archive-card').count() >= 1, 'Bento archive card');
+        }
+      }
+
+      // Client Profile + Settings in Bento Box.
+      await goTab(page, 'clients');
+      await openProfile(page, 'demo-client-mason-sterling');
+      assert.equal(await page.locator('#client-profile-dialog .crm-bn-profile-head').count(), 1, 'Bento profile header');
+      for (const ptab of ['overview', 'notes', 'logs', 'showings', 'liked', 'keydates']) {
+        await page.locator(`#client-profile-dialog [data-profile-tab="${ptab}"]`).click();
+        await layoutChecks(page, `bento profile ${ptab}`, '#client-profile-dialog');
+      }
+      await page.click('#client-profile-dialog [data-close-dialog="client-profile-dialog"]');
+      await page.locator('#btn-open-auth-gate').click();
+      await page.waitForSelector('#auth-gate-dialog[open]');
+      await layoutChecks(page, 'bento settings', '#auth-gate-dialog');
+      await page.click('#auth-gate-dialog [data-close-dialog="auth-gate-dialog"]');
+
+      // Switch cleanly from Bento -> Classic -> Pocket Planner.
+      await setAppStyle(page, 'classic');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'classic');
+      await setAppStyle(page, 'pocket');
+      assert.equal(await page.evaluate(() => document.body.getAttribute('data-style')), 'pocket');
+      await goTab(page, 'today');
+      assert.equal(await page.locator('.crm-pk-spotlight').count(), 1, 'Pocket Planner restored cleanly');
+
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+
     /* ---------- feedback round: calendar, stepper, purchased home, thumbnails ---------- */
 
     it('Key dates calendar: month nav, chips on days, chip opens the client, agenda, add/edit/remove, yearly repeat', async () => {

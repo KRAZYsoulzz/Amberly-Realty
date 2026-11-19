@@ -9,6 +9,7 @@
 .crm-pocket-arch-strip,
 .crm-dock-fab-slot,
 .crm-pocket-ico,
+.crm-bento-badge,
 .crm-modal-kicker,
 .crm-form-section-title {
   display: none;
@@ -2656,6 +2657,2179 @@
   .crm-body[data-style='pocket'] .crm-tabs,
   .crm-body[data-style='pocket'] .crm-pk-tabs,
   .crm-body[data-style='pocket'] .crm-pk-profile-bar {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+
+/* ============================================================================
+ * STYLE: BENTO BOX (`data-style="bento"`)
+ * Stationery-grade bento summary tiles, peeking pastel file-folder tabs,
+ * crisp 1.5px #233142 borders, warm paper canvas (#FBF8F3), slate navy (#344D67),
+ * coral (#E57A5B), butter (#FBE8B2), mint (#DCEBE0), & 3D offset press buttons.
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] {
+  --bg: #fbf8f3;
+  --surface: #ffffff;
+  --bn-ink: #233142;
+  --bn-navy: #344d67;
+  --bn-navy-deep: #1f3144;
+  --bn-coral: #e57a5b;
+  --bn-coral-ink: #b64e30;
+  --bn-blush: #fdeae3;
+  --bn-butter: #fbe8b2;
+  --bn-butter-ink: #7c4a03;
+  --bn-mint: #dcebe0;
+  --bn-mint-ink: #27593a;
+  --bn-slate-tint: #e8eef4;
+  --bn-dash: #e1d9cc;
+  --bn-dash-cool: #c7cfd8;
+  --line: #d6cec1;
+  --ink: #233142;
+  --muted: #5e6c7a;
+  --teal: #344d67;
+  --teal-ink: #1f3144;
+  --teal-tint: #dcebe0;
+  --terra: #e57a5b;
+  --terra-ink: #b64e30;
+  --terra-tint: #fdeae3;
+  --honey: #fbe8b2;
+  --honey-ink: #7c4a03;
+  --honey-tint: #fbe8b2;
+  --radius: 16px;
+  --radius-btn: 12px;
+}
+
+/* Swap storybook raster icons for crisp hairline SVG icons in Bento topbar & bottom rail */
+.crm-body[data-style='bento'] .crm-topbar-actions .crm-classic-ico,
+.crm-body[data-style='bento'] .crm-bottom-nav .crm-classic-ico {
+  display: none;
+}
+.crm-body[data-style='bento'] .crm-topbar-actions .crm-pocket-ico,
+.crm-body[data-style='bento'] .crm-bottom-nav .crm-pocket-ico {
+  display: block;
+}
+
+/* Hide legacy clipart icons inside Bento main & dialog buttons (and empty [data-icon] spans so pills stay centered) */
+.crm-body[data-style='bento'] #crm-main .crm-btn [data-icon],
+.crm-body[data-style='bento'] #crm-main .crm-btn .crm-icon,
+.crm-body[data-style='bento'] .crm-dialog .crm-btn [data-icon],
+.crm-body[data-style='bento'] .crm-dialog .crm-btn .crm-icon,
+.crm-body[data-style='bento'] #btn-header-add-client [data-icon],
+.crm-body[data-style='bento'] #btn-header-add-client .crm-icon {
+  display: none;
+}
+.crm-body[data-style='bento'] #crm-main .crm-kd-contact .crm-icon {
+  display: block;
+}
+.crm-body[data-style='bento'] .crm-view-head [data-open-client-modal]::before,
+.crm-body[data-style='bento'] .crm-view-head [data-open-new-showing]::before,
+.crm-body[data-style='bento'] .crm-view-head [data-open-new-keydate]::before {
+  content: '+';
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* --- 3D Tactile Offset-Shadow Press Buttons & Controls --- */
+
+.crm-body[data-style='bento'] .crm-btn {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 800;
+  border: 1.5px solid var(--bn-ink);
+  box-shadow: 0 3px 0 var(--bn-ink);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+.crm-body[data-style='bento'] .crm-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-btn-primary {
+  background: var(--bn-coral);
+  color: #ffffff !important;
+}
+.crm-body[data-style='bento'] .crm-btn-primary:hover {
+  background: #d86b4c;
+}
+.crm-body[data-style='bento'] .crm-btn-soft {
+  background: var(--bn-mint);
+  color: var(--bn-ink) !important;
+}
+.crm-body[data-style='bento'] .crm-btn-soft:hover {
+  background: #cce2d2;
+}
+.crm-body[data-style='bento'] .crm-btn-outline {
+  background: var(--bg);
+  color: var(--bn-ink) !important;
+}
+.crm-body[data-style='bento'] .crm-btn-outline:hover {
+  background: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-btn-outline.is-on,
+.crm-body[data-style='bento'] .crm-btn-outline[aria-pressed='true'] {
+  background: var(--bn-navy);
+  color: var(--bn-butter) !important;
+}
+.crm-body[data-style='bento'] .crm-btn-danger {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink) !important;
+}
+.crm-body[data-style='bento'] .crm-btn-danger:hover {
+  background: #fadad0;
+}
+.crm-body[data-style='bento'] .crm-btn-ghost {
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--bn-navy) !important;
+}
+.crm-body[data-style='bento'] .crm-btn-ghost:hover {
+  background: var(--bn-slate-tint);
+}
+.crm-body[data-style='bento'] .crm-btn-ghost:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Tactile Press Button Primitives (`.crm-bn-btn` + `.crm-bn-press`) */
+.crm-bn-btn,
+.crm-bn-press {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--bn-ink);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--bn-ink);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+.crm-bn-btn:active:not(:disabled),
+.crm-bn-press:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--bn-ink);
+}
+.crm-bn-btn-grow {
+  flex: 1 1 120px;
+}
+.crm-bn-btn-sq {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex: none;
+}
+.crm-bn-btn.is-coral,
+.crm-bn-press.is-coral {
+  background: var(--bn-coral);
+  color: #ffffff;
+}
+.crm-bn-btn.is-coral:hover,
+.crm-bn-press.is-coral:hover {
+  background: #d86b4c;
+}
+.crm-bn-btn.is-cream,
+.crm-bn-press.is-cream {
+  background: var(--bg);
+  color: var(--bn-ink);
+}
+.crm-bn-btn.is-cream:hover,
+.crm-bn-press.is-cream:hover {
+  background: var(--bn-butter);
+}
+.crm-bn-btn.is-mint,
+.crm-bn-press.is-mint {
+  background: var(--bn-mint);
+  color: var(--bn-ink);
+}
+.crm-bn-btn.is-mint:hover,
+.crm-bn-press.is-mint:hover {
+  background: #cce2d2;
+}
+.crm-bn-btn.is-butter,
+.crm-bn-press.is-butter {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+}
+.crm-bn-btn.is-butter:hover,
+.crm-bn-press.is-butter:hover {
+  background: #f7dc94;
+}
+.crm-bn-btn.is-navy,
+.crm-bn-press.is-navy {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+}
+.crm-bn-btn.is-navy:hover,
+.crm-bn-press.is-navy:hover {
+  background: var(--bn-navy-deep);
+}
+.crm-bn-btn.is-blush,
+.crm-bn-press.is-blush {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+}
+.crm-bn-cal-btn {
+  padding: 0 12px;
+  font-size: 12.5px;
+  flex: none;
+}
+.crm-bn-advance-btn {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.crm-bn-match-btn {
+  justify-self: start;
+  padding: 0 15px;
+}
+
+/* Inputs, Selects, Textareas, Segmented Controls, Chips, & Dropdowns */
+.crm-body[data-style='bento'] .crm-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--bn-navy);
+  margin-bottom: 5px;
+}
+.crm-body[data-style='bento'] .crm-input,
+.crm-body[data-style='bento'] .crm-select,
+.crm-body[data-style='bento'] .crm-textarea {
+  border-radius: 12px;
+  border: 1.5px solid var(--bn-ink);
+  background: #ffffff;
+  color: var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-input:focus,
+.crm-body[data-style='bento'] .crm-select:focus,
+.crm-body[data-style='bento'] .crm-textarea:focus {
+  border-color: var(--bn-navy);
+  outline: 3px solid rgba(52, 77, 103, 0.2);
+  outline-offset: 0;
+}
+.crm-body[data-style='bento'] .crm-seg {
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 14px;
+  border: 1.5px solid var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-dash);
+  gap: 4px;
+}
+.crm-body[data-style='bento'] .crm-seg-opt span {
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+.crm-body[data-style='bento'] .crm-seg-opt input:checked + span {
+  background: var(--bn-navy);
+  border-color: var(--bn-ink);
+  color: var(--bn-butter);
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] .crm-area-toggle,
+.crm-body[data-style='bento'] .crm-chip-btn {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--bn-ink);
+  background: #ffffff;
+  color: var(--bn-ink);
+  font-weight: 700;
+  box-shadow: 0 2px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-area-toggle:hover,
+.crm-body[data-style='bento'] .crm-chip-btn:hover {
+  background: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-area-toggle.is-selected,
+.crm-body[data-style='bento'] .crm-chip-btn.is-selected {
+  background: var(--bn-navy);
+  border-color: var(--bn-ink);
+  color: var(--bn-butter);
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+
+/* Badges, Chips, Avatars, & Custom Dropdowns */
+.crm-body[data-style='bento'] .crm-badge {
+  border-radius: 999px;
+  border: 1px solid rgba(35, 49, 66, 0.22);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 9px;
+}
+.crm-body[data-style='bento'] .crm-badge-neutral {
+  background: var(--bn-slate-tint);
+  color: var(--bn-navy);
+}
+.crm-body[data-style='bento'] .crm-badge-teal {
+  background: var(--bn-mint);
+  color: var(--bn-mint-ink);
+}
+.crm-body[data-style='bento'] .crm-badge-teal-solid {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+  border-color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-badge-terra {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-badge-honey {
+  background: var(--bn-butter);
+  color: var(--bn-butter-ink);
+}
+.crm-body[data-style='bento'] .crm-chip {
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px dashed var(--bn-dash-cool);
+  color: var(--bn-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.crm-body[data-style='bento'] .crm-count {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border: 1px solid rgba(35, 49, 66, 0.25);
+  font-size: 12px;
+  font-weight: 800;
+}
+.crm-body[data-style='bento'] .crm-avatar {
+  border-radius: 12px;
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border: 1.5px solid var(--bn-ink);
+  font-weight: 800;
+}
+.crm-body[data-style='bento'] .crm-avatar-img {
+  border-radius: inherit;
+}
+.crm-body[data-style='bento'] .crm-avatar-teal {
+  background: var(--bn-mint);
+  color: var(--bn-mint-ink);
+}
+.crm-body[data-style='bento'] .crm-avatar-terra {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-demo-mark {
+  background: var(--bn-slate-tint);
+  color: var(--bn-navy);
+  border: 1px solid rgba(35, 49, 66, 0.22);
+}
+
+.crm-body[data-style='bento'] .crm-ms-menu {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 rgba(35, 49, 66, 0.18), 0 14px 32px rgba(35, 49, 66, 0.2);
+}
+.crm-body[data-style='bento'] .crm-ms-opt {
+  border-radius: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.crm-body[data-style='bento'] .crm-ms-opt.is-active {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-ms-backdrop {
+  background: rgba(31, 49, 68, 0.48);
+}
+.crm-body[data-style='bento'] .crm-select.crm-stage-pill,
+.crm-body[data-style='bento'] .crm-stage-pill.crm-ms-trigger {
+  border: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.crm-body[data-style='bento'] .crm-stage-pill.crm-ms-trigger::before {
+  background: var(--bn-slate-tint);
+  border: 1.5px solid var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-stage-pill.crm-ms-trigger:hover::before {
+  background: var(--bn-butter);
+}
+
+/* Demo Banner, Filter Bar, Toast, Quick Outcome, & Shared Surfaces */
+.crm-body[data-style='bento'] .crm-demo-banner {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border-bottom: 1.5px dashed var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-toast {
+  background: var(--bn-navy);
+  color: #fbf8f3;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] .crm-toast.is-error {
+  background: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-quick-outcome-bar {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-left: 5px solid var(--bn-coral);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--bn-ink);
+}
+.crm-body[data-style='bento'] #crm-filter-controls .crm-btn-block {
+  justify-content: center;
+}
+.crm-body[data-style='bento'] .crm-archive-search .crm-icon {
+  display: none;
+}
+.crm-body[data-style='bento'] .crm-archive-search .crm-input {
+  padding-left: 14px;
+}
+.crm-body[data-style='bento'] .crm-view-head {
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.crm-body[data-style='bento'] .crm-view-head .crm-h1 {
+  font-size: 28px;
+  line-height: 1.12;
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-view-head .crm-inline {
+  flex-wrap: nowrap;
+  gap: 8px;
+  flex: none;
+}
+.crm-body[data-style='bento'] .crm-view-head .crm-btn {
+  padding-inline: 14px;
+  white-space: nowrap;
+}
+.crm-body[data-style='bento'] .crm-card {
+  border-radius: 16px;
+  border: 1.5px solid var(--bn-ink);
+  border-left-width: 1.5px;
+  background: #ffffff;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-panel {
+  border-radius: 16px;
+  border: 1.5px solid var(--bn-ink);
+  background: #ffffff;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  padding: 16px;
+}
+.crm-body[data-style='bento'] .crm-empty,
+.crm-body[data-style='bento'] .crm-empty-compact {
+  background: #ffffff;
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 16px;
+  padding: 20px 16px;
+}
+.crm-body[data-style='bento'] .crm-seller-listing {
+  background: var(--bg);
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 4px 0;
+}
+.crm-body[data-style='bento'] .crm-thumb {
+  border-radius: 10px;
+  border: 1.5px solid var(--bn-ink);
+  background: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-suggest {
+  background: var(--bn-butter);
+  border: 1.5px solid var(--bn-ink);
+  color: var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-ink);
+  font-weight: 800;
+  min-height: 44px;
+}
+.crm-body[data-style='bento'] .crm-keychip {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border: 1px solid rgba(35, 49, 66, 0.25);
+  margin-left: 0;
+}
+.crm-body[data-style='bento'] .crm-keychip .crm-icon,
+.crm-body[data-style='bento'] .crm-reason .crm-icon {
+  display: none;
+}
+
+/* ============================================================================
+ * BENTO MOBILE EDITORIAL TOPBAR & CHUNKY 4-TAB TACTILE RAIL (<= 1023.98px)
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] .crm-bento-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 11px;
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+  font-family: var(--font-head);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  border: 1.5px solid var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] #crm-pocket-arch-strip,
+.crm-body[data-style='bento'] #topbar-crest-slot {
+  display: none;
+}
+
+@media (max-width: 1023.98px) {
+  .crm-body[data-style='bento'] .crm-topbar {
+    background: var(--bg);
+    color: var(--bn-ink);
+    border-bottom: 1.5px dashed var(--bn-dash);
+  }
+  .crm-body[data-style='bento'] .crm-topbar-inner {
+    padding: 8px 12px;
+    min-height: 60px;
+    gap: 8px;
+  }
+  .crm-body[data-style='bento'] .crm-topbar .crm-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .crm-body[data-style='bento'] .crm-topbar .crm-brand-title {
+    font-family: var(--font-body);
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--bn-ink);
+    line-height: 1.1;
+  }
+  .crm-body[data-style='bento'] .crm-topbar .crm-brand-sub,
+  .crm-body[data-style='bento'] .crm-topbar .crm-sync-trigger {
+    color: var(--muted);
+    font-size: 11.5px;
+    min-height: 44px;
+    margin: -12px 0 -14px;
+    padding: 0 2px;
+  }
+  .crm-body[data-style='bento'] .crm-topbar-actions {
+    gap: 6px;
+    align-items: center;
+  }
+  .crm-body[data-style='bento'] .crm-topbar-icon {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1.5px solid var(--bn-ink);
+    color: var(--bn-ink) !important;
+    box-shadow: 0 2px 0 var(--bn-ink);
+  }
+  .crm-body[data-style='bento'] .crm-topbar-icon:active {
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 var(--bn-ink);
+  }
+  .crm-body[data-style='bento'] #btn-header-add-client {
+    background: var(--bn-butter);
+    color: var(--bn-ink) !important;
+    border: 1.5px solid var(--bn-ink);
+    box-shadow: 0 3px 0 var(--bn-ink);
+    padding: 0 11px;
+    font-size: 13px;
+    font-weight: 800;
+    gap: 4px;
+  }
+  .crm-body[data-style='bento'] #btn-header-add-client .crm-lbl {
+    display: inline;
+  }
+  .crm-body[data-style='bento'] .crm-content-container {
+    padding: 14px 12px calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Chunky 4-tab Tactile Bottom Rail */
+  .crm-body[data-style='bento'] .crm-dock-fab-slot,
+  .crm-body[data-style='bento'] .crm-bottom-nav-archived {
+    display: none;
+  }
+  .crm-body[data-style='bento'] .crm-bottom-nav {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #ffffff;
+    border: 1.5px solid var(--bn-ink);
+    border-radius: 18px;
+    box-shadow: 0 3px 0 var(--bn-ink);
+    padding: 5px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .crm-body[data-style='bento'] .crm-bottom-nav-btn {
+    min-height: 48px;
+    border-radius: 12px;
+    padding: 4px 2px;
+    gap: 2px;
+    color: #5b6877;
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .crm-body[data-style='bento'] .crm-bottom-nav-btn.is-active {
+    background: var(--bn-navy);
+    color: #fbf8f3;
+    box-shadow: 0 2px 0 var(--bn-navy-deep);
+  }
+  .crm-body[data-style='bento'] .crm-bottom-nav-btn.is-active::before {
+    display: none;
+  }
+  .crm-body[data-style='bento'] .crm-nav-badge {
+    background: var(--bn-coral);
+    color: #ffffff;
+    border: 1px solid var(--bn-ink);
+    box-shadow: none;
+  }
+  .crm-body[data-style='bento'] .crm-toast {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  .crm-body[data-style='bento'] .crm-quick-outcome-bar {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ============================================================================
+ * BENTO TODAY VIEW — BENTO SUMMARY GRID & PEEKING FOLDER-TAB CARDS
+ * ============================================================================ */
+
+.crm-bn-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.crm-bn-tile-navy {
+  grid-column: span 3;
+  background: var(--bn-navy);
+  color: #fbf8f3;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: 0 3px 0 var(--bn-ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.crm-bn-tile-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(251, 248, 243, 0.84);
+}
+.crm-bn-tile-metric,
+.crm-bn-tile-num-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.crm-bn-tile-num {
+  font-family: var(--font-body);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--bn-butter);
+}
+.crm-bn-tile-unit,
+.crm-bn-tile-sub {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(251, 248, 243, 0.92);
+}
+.crm-bn-tile-stack {
+  grid-column: span 2;
+  display: grid;
+  gap: 8px;
+}
+.crm-bn-tile,
+.crm-bn-tile-blush,
+.crm-bn-tile-mint {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--bn-ink);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.crm-bn-tile:active,
+.crm-bn-tile-blush:active,
+.crm-bn-tile-mint:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--bn-ink);
+}
+.crm-bn-tile-blush {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+}
+.crm-bn-tile-mint {
+  background: var(--bn-mint);
+  color: var(--bn-mint-ink);
+}
+.crm-bn-today {
+  min-width: 0;
+}
+.crm-bn-sec {
+  margin-bottom: 18px;
+}
+.crm-bn-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.crm-bn-sec-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bn-navy);
+}
+.crm-bn-sec-count {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.crm-bn-link {
+  border: 0;
+  background: transparent;
+  color: var(--bn-navy);
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.crm-bn-link:hover {
+  background: var(--bn-butter);
+}
+.crm-bn-stack {
+  display: grid;
+  gap: 12px;
+}
+
+/* Peeking File-Folder Card System (`.crm-bn-folder` + `.crm-bn-tab` + `.crm-bn-body`) */
+.crm-bn-folder,
+.crm-bn-side-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+}
+.crm-bn-folder-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.crm-bn-tab {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: calc(100% - 20px);
+  margin: 0 0 0 12px;
+  padding: 4px 12px 3px;
+  border: 1.5px solid var(--bn-ink);
+  border-bottom: 0;
+  border-radius: 11px 11px 0 0;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  position: relative;
+  top: 1.5px;
+  z-index: 1;
+  background: var(--bn-slate-tint);
+  color: var(--bn-navy);
+}
+.crm-bn-folder-top > .crm-bn-tab {
+  align-self: flex-end;
+}
+.crm-bn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.crm-bn-tab-sep {
+  opacity: 0.55;
+}
+.crm-bn-tab-stage {
+  font-weight: 700;
+}
+.crm-bn-tab .crm-reason {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  border-radius: 0;
+}
+.crm-bn-tab.is-overdue {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+}
+.crm-bn-tab.is-due {
+  background: var(--bn-mint);
+  color: var(--bn-mint-ink);
+}
+.crm-bn-tab.is-new,
+.crm-bn-tab.is-touring {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+}
+.crm-bn-tab.is-feedback,
+.crm-bn-tab.is-keydate {
+  background: var(--bn-butter);
+  color: var(--bn-butter-ink);
+}
+.crm-bn-tab.is-neutral {
+  background: var(--bn-slate-tint);
+  color: var(--bn-navy);
+}
+.crm-bn-body {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  min-width: 0;
+}
+.crm-bn-side-folder .crm-bn-side-body {
+  padding: 6px 14px;
+  gap: 0;
+}
+.crm-bn-empty-mini {
+  padding: 12px 4px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.crm-bn-inset {
+  background: var(--bg);
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 12px;
+  padding: 8px 11px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--bn-ink);
+  overflow-wrap: anywhere;
+}
+.crm-bn-inset.crm-bn-inset-compact {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+.crm-bn-inset strong {
+  color: var(--bn-navy);
+}
+.crm-bn-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Featured & Compact Today Folder Cards */
+.crm-bn-feat-head,
+.crm-bn-row,
+.crm-bn-compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.crm-bn-row .crm-avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+.crm-bn-feat-id,
+.crm-bn-row-main,
+.crm-bn-compact-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.crm-bn-folder .crm-name-btn {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--bn-ink);
+  min-height: 44px;
+  margin: -6px 0 -4px;
+}
+.crm-bn-folder.is-compact .crm-name-btn {
+  font-size: 15.5px;
+  margin: -6px 0 -6px;
+}
+.crm-bn-feat-sub,
+.crm-bn-row-sub,
+.crm-bn-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.crm-bn-feat-sub.is-late,
+.crm-bn-age.is-late,
+.crm-bn-sub.is-urgent {
+  color: var(--bn-coral-ink);
+  font-weight: 700;
+}
+.crm-bn-age {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.crm-bn-feat-actions,
+.crm-bn-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.crm-bn-row-actions,
+.crm-bn-compact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.crm-bn-dot-more {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--bn-ink);
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 var(--bn-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.crm-bn-dot-more:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--bn-ink);
+}
+.crm-bn-cal-pill {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 11px;
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 var(--bn-ink);
+  cursor: pointer;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.crm-bn-cal-pill:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--bn-ink);
+}
+
+/* Bento Side Lists (Recent Tours & Key Dates) */
+.crm-body[data-style='bento'] .crm-tour-list,
+.crm-body[data-style='bento'] .crm-kd-list {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 6px 14px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  gap: 0;
+}
+.crm-body[data-style='bento'] .crm-bn-folder .crm-tour-list,
+.crm-body[data-style='bento'] .crm-bn-folder .crm-kd-list {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.crm-body[data-style='bento'] .crm-tour-row,
+.crm-body[data-style='bento'] .crm-kd-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-top: 1.5px dashed var(--bn-dash);
+  padding: 9px 0;
+}
+.crm-body[data-style='bento'] .crm-tour-row:first-child,
+.crm-body[data-style='bento'] .crm-kd-row:first-child {
+  border-top: 0;
+}
+
+/* ============================================================================
+ * BENTO CLIENTS VIEW (FOLDER-TAB COLLAPSIBLE CARDS)
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] .crm-bn-client-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.crm-body[data-style='bento'] .crm-bn-client-card .crm-demo-mark,
+.crm-body[data-style='bento'] .crm-kcard.is-bento .crm-demo-mark {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+.crm-body[data-style='bento'] .crm-card.is-collapsible .crm-card-head,
+.crm-bn-client-head {
+  align-items: flex-start;
+  gap: 10px;
+}
+.crm-bn-client-id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.crm-bn-client-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.crm-bn-stage-row {
+  margin-top: 2px;
+}
+.crm-bn-client-summary {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.crm-bn-client-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+.crm-bn-client-actions > .crm-btn:first-child {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1200px) {
+  .crm-bn-client-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .crm-bn-client-actions > .crm-btn:first-child {
+    grid-column: auto;
+  }
+}
+.crm-body[data-style='bento'] .crm-card-toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1.5px solid var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-dash);
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-card-toggle:hover {
+  background: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-card-chevron {
+  width: 9px;
+  height: 9px;
+  border-right-width: 2.5px;
+  border-bottom-width: 2.5px;
+}
+.crm-body[data-style='bento'] .crm-details {
+  border-top: 1.5px dashed var(--bn-dash);
+}
+
+/* ============================================================================
+ * BENTO PIPELINE — MOBILE FOLDER CARDS & DESKTOP KANBAN
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] .crm-pipe-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  margin-bottom: 14px;
+}
+.crm-body[data-style='bento'] .crm-pipe-tab {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid var(--bn-ink);
+  background: #ffffff;
+  color: var(--bn-ink);
+  font-weight: 800;
+  box-shadow: 0 3px 0 var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-pipe-tab.is-active {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-pipe-tab.is-active .crm-count {
+  background: rgba(251, 232, 178, 0.2);
+  color: var(--bn-butter);
+  border-color: rgba(251, 232, 178, 0.35);
+}
+
+.crm-body[data-style='bento'] .crm-stage-tabs {
+  border-bottom: 0;
+  gap: 6px;
+  padding: 2px 0 10px;
+  margin-bottom: 8px;
+}
+.crm-body[data-style='bento'] .crm-stage-tab {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--bn-ink);
+  background: #ffffff;
+  color: var(--bn-ink);
+  font-size: 13px;
+  font-weight: 800;
+  flex: 0 0 auto;
+  box-shadow: 0 2px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-stage-tab.is-active {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] .crm-stage-tab.is-active::after {
+  display: none;
+}
+.crm-body[data-style='bento'] .crm-stage-tab.is-active .crm-count {
+  background: rgba(251, 232, 178, 0.22);
+  color: var(--bn-butter);
+}
+
+.crm-bn-pipe-card {
+  min-width: 0;
+}
+.crm-bn-pipe-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.crm-bn-pipe-top .crm-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 14px;
+}
+.crm-bn-pipe-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.crm-bn-pipe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.crm-bn-pipe-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.crm-bn-tour-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border: 1px solid rgba(35, 49, 66, 0.22);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .crm-body[data-style='bento'] .crm-pipe-switch {
+    display: inline-grid;
+    min-width: 320px;
+  }
+  .crm-body[data-style='bento'] .crm-kanban {
+    gap: 14px;
+  }
+  .crm-body[data-style='bento'] .crm-kcol {
+    background: #f3ede2;
+    border: 1.5px solid var(--bn-ink);
+    border-radius: 18px;
+    padding: 12px;
+    gap: 10px;
+    box-shadow: 0 4px 0 var(--bn-dash);
+  }
+  .crm-body[data-style='bento'] .crm-kcol.is-drag-over {
+    background: var(--bn-mint);
+    outline: 2.5px dashed var(--bn-navy);
+    outline-offset: -4px;
+  }
+  .crm-body[data-style='bento'] .crm-kcol-head {
+    background: #ffffff;
+    border: 1.5px solid var(--bn-ink);
+    border-radius: 12px;
+    padding: 7px 10px;
+    box-shadow: 0 2px 0 var(--bn-dash);
+  }
+  .crm-body[data-style='bento'] .crm-kcol-title {
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--bn-ink);
+  }
+  .crm-body[data-style='bento'] .crm-kcol-title .crm-icon {
+    display: none;
+  }
+  .crm-body[data-style='bento'] .crm-kcol-empty {
+    border: 1.5px dashed var(--bn-dash-cool);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.65);
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .crm-body[data-style='bento'] .crm-kcard,
+  .crm-body[data-style='bento'] .crm-kcard.is-bento {
+    background: #ffffff;
+    border: 1.5px solid var(--bn-ink);
+    border-left-width: 1.5px;
+    border-radius: 16px;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+    box-shadow: 0 4px 0 var(--bn-dash);
+  }
+  .crm-body[data-style='bento'] .crm-kcard.is-bento.is-overdue {
+    border-top: 4px solid var(--bn-coral);
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-top {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-id {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-sub-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-search {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.38;
+    overflow-wrap: anywhere;
+  }
+  .crm-body[data-style='bento'] .crm-kcard.is-bento .crm-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .crm-body[data-style='bento'] .crm-kcard.is-bento .crm-card-title-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+  }
+  .crm-body[data-style='bento'] .crm-kcard.is-bento .crm-name-btn {
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 800;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+    margin: -6px 0 -4px;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-foot > .crm-bn-btn:first-child,
+  .crm-body[data-style='bento'] .crm-bn-kcard-foot > .crm-bn-press:first-child {
+    flex: 1 1 auto;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .crm-body[data-style='bento'] .crm-bn-kcard-foot > [data-advance-stage] {
+    flex: 1 1 100%;
+    order: 3;
+    padding: 0 10px;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ============================================================================
+ * BENTO SHOWINGS, LISTINGS, KEY DATES, & ARCHIVED
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] .crm-bn-showing-card,
+.crm-body[data-style='bento'] .crm-bn-listing-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.crm-body[data-style='bento'] .crm-bn-showing-card > .crm-bn-body,
+.crm-body[data-style='bento'] .crm-bn-listing-card > .crm-bn-body {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .crm-body[data-style='bento'] .crm-bn-showing-card > .crm-bn-body,
+  .crm-body[data-style='bento'] .crm-bn-listing-card > .crm-bn-body {
+    grid-template-columns: 196px minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .crm-body[data-style='bento'] .crm-bn-showing-card > .crm-bn-body:not(:has(.crm-showing-thumb)),
+  .crm-body[data-style='bento'] .crm-bn-listing-card > .crm-bn-body:not(:has(.crm-showing-thumb)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.crm-bn-media-wrap {
+  min-width: 0;
+}
+.crm-bn-showing-body,
+.crm-bn-listing-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.crm-bn-showing-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.crm-bn-showing-client {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 14px;
+}
+.crm-bn-showing-client .crm-name-btn {
+  min-height: 44px;
+  margin: -8px 0;
+  font-size: 15px;
+}
+.crm-bn-listing-meta {
+  margin: 0;
+  font-size: 14px;
+}
+.crm-bn-instructions-inset {
+  background: var(--bn-butter);
+  border-color: var(--bn-ink);
+  color: var(--bn-ink);
+}
+.crm-bn-feedback-inset {
+  margin: 0;
+  border-left: 3.5px solid var(--bn-coral);
+  font-style: italic;
+}
+.crm-bn-card-bar {
+  margin-top: 2px;
+  gap: 8px;
+}
+.crm-body[data-style='bento'] .crm-showing-thumb {
+  display: block;
+  width: 100%;
+  height: 164px;
+  border-radius: 12px;
+  border: 1.5px solid var(--bn-ink);
+  object-fit: cover;
+  background: var(--bn-butter);
+}
+@media (min-width: 640px) {
+  .crm-body[data-style='bento'] .crm-showing-thumb {
+    height: 140px;
+  }
+}
+.crm-bn-cal {
+  min-width: 0;
+}
+
+/* Bento Key Dates Calendar */
+.crm-body[data-style='bento'] .crm-cal-arrow {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  box-shadow: 0 2px 0 var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-cal-grid {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 18px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  padding: 12px 10px 10px;
+}
+.crm-body[data-style='bento'] .crm-cal-dot.k-birthday {
+  background: var(--bn-coral);
+}
+.crm-body[data-style='bento'] .crm-cal-dot.k-anniv {
+  background: var(--bn-navy);
+}
+.crm-body[data-style='bento'] .crm-cal-dot.k-other {
+  background: #d9971a;
+}
+.crm-body[data-style='bento'] .crm-cal-cell {
+  border-radius: 10px;
+  background: var(--bg);
+}
+.crm-body[data-style='bento'] .crm-cal-cell.has-events {
+  background: #f3ede2;
+}
+.crm-body[data-style='bento'] .crm-cal-cell.is-today {
+  background: var(--bn-butter);
+  box-shadow: inset 0 0 0 1.5px var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-cal-cell.is-today .crm-cal-num {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-cal-cell.is-selected {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 2px var(--bn-ink), 0 3px 0 var(--bn-ink);
+}
+@media (min-width: 1024px) {
+  .crm-body[data-style='bento'] .crm-cal-chip {
+    background: var(--bn-butter);
+    color: var(--bn-ink);
+    border: 1px solid rgba(35, 49, 66, 0.25);
+    border-radius: 8px;
+  }
+  .crm-body[data-style='bento'] .crm-cal-chip.is-birthday {
+    background: var(--bn-blush);
+    color: var(--bn-coral-ink);
+  }
+  .crm-body[data-style='bento'] .crm-cal-chip.is-anniversary,
+  .crm-body[data-style='bento'] .crm-cal-chip.is-closing_anniversary {
+    background: var(--bn-mint);
+    color: var(--bn-mint-ink);
+  }
+}
+.crm-body[data-style='bento'] .crm-month-row {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--bn-dash);
+  min-height: 54px;
+}
+.crm-body[data-style='bento'] .crm-month-row.is-selected {
+  background: var(--bn-butter);
+  box-shadow: 0 3px 0 var(--bn-ink);
+}
+
+/* Bento Agenda & Archived Folder Cards */
+.crm-body[data-style='bento'] .crm-agenda-row.crm-bn-agenda-card,
+.crm-body[data-style='bento'] .crm-archive-row.crm-bn-archive-card,
+.crm-body[data-style='bento'] .crm-bn-agenda-card,
+.crm-body[data-style='bento'] .crm-bn-archive-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.crm-bn-agenda-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.crm-bn-agenda-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.crm-bn-agenda-actions > .crm-btn {
+  flex: 1 1 92px;
+}
+.crm-bn-archive-list {
+  display: grid;
+  gap: 12px;
+}
+.crm-bn-archive-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.crm-bn-archive-note {
+  font-size: 13px;
+}
+.crm-bn-archive-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .crm-bn-archive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* ============================================================================
+ * BENTO MODALS, SHEETS, CLIENT PROFILE, & AUTH / ONBOARDING / SETTINGS
+ * ============================================================================ */
+
+.crm-body[data-style='bento'] .crm-dialog {
+  background: var(--bg);
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-dialog::backdrop {
+  background: rgba(31, 49, 68, 0.52);
+  backdrop-filter: blur(4px);
+}
+@media (max-width: 639.98px) {
+  .crm-body[data-style='bento'] .crm-dialog:not(.crm-sheet) {
+    inset: auto 0 0 0;
+    height: auto;
+    max-height: 94dvh;
+    border-radius: 24px 24px 0 0;
+    border-top: 2px solid var(--bn-ink);
+    box-shadow: 0 -10px 30px rgba(31, 49, 68, 0.25);
+  }
+  .crm-body[data-style='bento'] .crm-dialog:not(.crm-sheet) .crm-dialog-inner {
+    height: auto;
+    max-height: 94dvh;
+  }
+  .crm-body[data-style='bento'] .crm-dialog.crm-sheet {
+    border-radius: 24px 24px 0 0;
+    border-top: 2px solid var(--bn-ink);
+    max-height: 88dvh;
+    box-shadow: 0 -10px 30px rgba(31, 49, 68, 0.25);
+  }
+  .crm-body[data-style='bento'] .crm-dialog-header {
+    padding: 15px 16px 14px;
+  }
+}
+@media (min-width: 640px) {
+  .crm-body[data-style='bento'] .crm-dialog:not(.crm-sheet),
+  .crm-body[data-style='bento'] .crm-dialog.crm-sheet {
+    border-radius: 22px;
+    border: 2px solid var(--bn-ink);
+    box-shadow: 0 8px 0 rgba(35, 49, 66, 0.26), 0 22px 54px rgba(31, 49, 68, 0.28);
+  }
+}
+
+.crm-body[data-style='bento'] .crm-dialog-header,
+.crm-body[data-style='bento'] .crm-modal-head,
+.crm-body[data-style='bento'] .crm-sheet-head {
+  background: #ffffff;
+  border-bottom: 1.5px dashed var(--bn-dash);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.crm-body[data-style='bento'] .crm-dialog-head-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+}
+.crm-body[data-style='bento'] .crm-dialog-title {
+  font-family: var(--font-body);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-dialog-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.crm-body[data-style='bento'] .crm-dialog-close {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.crm-body[data-style='bento'] .crm-dialog-body {
+  background: var(--bg);
+  gap: 14px;
+}
+.crm-body[data-style='bento'] .crm-dialog-footer {
+  background: #ffffff;
+  border-top: 1.5px dashed var(--bn-dash);
+  gap: 10px;
+}
+.crm-body[data-style='bento'] .crm-modal-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-form-section {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 15px;
+  display: grid;
+  gap: 14px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-form-section-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bn-navy);
+}
+.crm-body[data-style='bento'] .crm-form-lead {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.crm-body[data-style='bento'] .crm-confirm-body .crm-sheet-section {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 15px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+
+/* Bento Auth, Sign-in, Sign-up, Set Password, Agent Profile, & Settings */
+.crm-body[data-style='bento'] #auth-gate-dialog .crm-dialog-header,
+.crm-body[data-style='bento'] #set-password-dialog .crm-dialog-header,
+.crm-body[data-style='bento'] #agent-profile-dialog .crm-dialog-header,
+.crm-body[data-style='bento'] .crm-auth-hero {
+  background: var(--bn-navy);
+  color: #fbf8f3;
+  border-bottom: 2px solid var(--bn-ink);
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+.crm-body[data-style='bento'] .crm-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.crm-body[data-style='bento'] .crm-auth-hero .crm-dialog-title {
+  color: #fbf8f3;
+}
+.crm-body[data-style='bento'] .crm-auth-hero .crm-muted,
+.crm-body[data-style='bento'] .crm-auth-hero .crm-dialog-sub {
+  color: rgba(251, 248, 243, 0.84);
+}
+.crm-body[data-style='bento'] .crm-auth-hero .crm-modal-kicker {
+  color: var(--bn-butter);
+}
+.crm-body[data-style='bento'] .crm-auth-hero .crm-btn-outline {
+  background: var(--bn-butter);
+  border-color: var(--bn-ink);
+  color: var(--bn-ink) !important;
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] .crm-auth-hero .crm-brand-mark {
+  border-radius: 10px;
+  border: 1.5px solid var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-signin,
+.crm-body[data-style='bento'] .crm-auth-panel {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  display: grid;
+  gap: 14px;
+}
+.crm-body[data-style='bento'] .crm-auth-panel-head {
+  display: grid;
+  gap: 2px;
+}
+.crm-body[data-style='bento'] .crm-auth-panel .crm-form-section {
+  background: transparent;
+  border: 0;
+  border-top: 1.5px dashed var(--bn-dash);
+  border-radius: 0;
+  padding: 14px 0 0;
+  box-shadow: none;
+}
+.crm-body[data-style='bento'] .crm-auth-panel .crm-form-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.crm-body[data-style='bento'] .crm-auth-identity {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bn-butter);
+  border: 1.5px dashed var(--bn-ink);
+  color: var(--bn-ink);
+  font-weight: 700;
+}
+.crm-body[data-style='bento'] .crm-signin .crm-btn-block,
+.crm-body[data-style='bento'] .crm-auth-panel .crm-btn-block {
+  justify-content: center;
+  min-height: 48px;
+}
+.crm-body[data-style='bento'] .crm-form-error {
+  background: var(--bn-blush);
+  color: var(--bn-coral-ink);
+  border: 1.5px solid var(--bn-coral);
+  border-radius: 12px;
+  padding: 10px 13px;
+}
+.crm-body[data-style='bento'] .crm-form-info {
+  background: var(--bn-mint);
+  color: var(--bn-mint-ink);
+  border: 1.5px solid var(--bn-mint-ink);
+  border-radius: 12px;
+  padding: 10px 13px;
+}
+.crm-body[data-style='bento'] .crm-notif-row {
+  border-bottom: 1.5px dashed var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-notif-toggle {
+  background: var(--bg);
+  border: 1.5px solid var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-notif-toggle:checked {
+  background: var(--bn-navy);
+  border-color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-notif-preview {
+  background: var(--bg);
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 12px;
+}
+
+/* Bento Client Profile Drawer / Modal */
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dialog-header,
+.crm-body[data-style='bento'] .crm-bn-profile-head {
+  background: #ffffff;
+  border-bottom: 1.5px dashed var(--bn-dash);
+}
+.crm-bn-profile-id-text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+.crm-bn-profile-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.crm-bn-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+  border: 1px solid rgba(35, 49, 66, 0.25);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.crm-body[data-style='bento'] .crm-profile-bar,
+.crm-body[data-style='bento'] .crm-bn-profile-bar {
+  background: var(--bg);
+  border-bottom: 1.5px dashed var(--bn-dash);
+  padding: 12px 16px;
+  gap: 10px;
+  justify-content: space-between;
+}
+.crm-bn-profile-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.crm-body[data-style='bento'] .crm-tabs,
+.crm-body[data-style='bento'] .crm-bn-tabs {
+  background: var(--bg);
+  border-bottom: 1.5px solid var(--bn-ink);
+  padding: 10px 16px;
+  gap: 6px;
+}
+.crm-bn-profile-body {
+  background: var(--bg);
+  gap: 14px;
+}
+.crm-bn-profile-card,
+.crm-bn-form-card {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+.crm-bn-note-card,
+.crm-bn-log-card,
+.crm-bn-liked-card,
+.crm-bn-kd-card {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  display: grid;
+  gap: 8px;
+}
+.crm-bn-kd-card .crm-split {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.crm-body[data-style='bento'] .crm-tab {
+  min-height: 44px;
+  padding: 6px 13px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  color: var(--bn-ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-tab.is-active {
+  background: var(--bn-navy);
+  color: var(--bn-butter);
+  box-shadow: 0 2px 0 var(--bn-navy-deep);
+}
+.crm-body[data-style='bento'] .crm-tab.is-active::after {
+  display: none;
+}
+.crm-body[data-style='bento'] .crm-tab.is-active .crm-count {
+  background: var(--bn-butter);
+  color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dl-wide {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 6px 14px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+  gap: 0;
+}
+.crm-body[data-style='bento'] .crm-bn-profile-card .crm-dl-wide {
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dl-wide > div {
+  padding: 10px 0;
+  border-top: 1.5px dashed var(--bn-dash);
+  grid-template-columns: 92px minmax(0, 1fr);
+  min-width: 0;
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dl-wide > div:first-child {
+  border-top: 0;
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dl-wide dt {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bn-navy);
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-dl-wide dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-purchased {
+  background: var(--bn-butter);
+  border: 1.5px solid var(--bn-ink);
+}
+.crm-body[data-style='bento'] #client-profile-dialog .crm-seller-panel {
+  background: var(--bn-mint);
+  border: 1.5px solid var(--bn-ink);
+}
+
+/* Bento Contact, More, Quick Add, Matching Buyers, & Shared Sheets */
+.crm-body[data-style='bento'] .crm-contact-list {
+  background: var(--bg);
+  gap: 12px;
+  padding: 16px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+}
+.crm-body[data-style='bento'] .crm-contact-list .crm-sheet-section:has(.crm-select) {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 14px;
+  gap: 12px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-sheet-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bn-butter);
+  border: 1.5px solid var(--bn-ink);
+  flex: none;
+}
+.crm-body[data-style='bento'] .crm-sheet-ico .crm-icon {
+  width: 24px;
+  height: 24px;
+}
+.crm-body[data-style='bento'] .crm-contact-row {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 14px;
+  min-height: 62px;
+  padding: 9px 14px 9px 10px;
+  gap: 12px;
+  box-shadow: 0 3px 0 var(--bn-dash);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+.crm-body[data-style='bento'] .crm-contact-row:hover {
+  background: var(--bn-butter);
+  box-shadow: 0 3px 0 var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-contact-row.crm-row-danger {
+  background: var(--bn-blush);
+  border-color: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-contact-row.crm-row-danger .crm-contact-text strong {
+  color: var(--bn-coral-ink);
+}
+.crm-body[data-style='bento'] .crm-contact-row.is-disabled {
+  background: #efeae0;
+  border-style: dashed;
+  box-shadow: none;
+}
+.crm-body[data-style='bento'] .crm-contact-row.crm-more-snooze:hover {
+  background: #ffffff;
+  box-shadow: 0 3px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-sms-templates,
+.crm-body[data-style='bento'] .crm-sms-templates.crm-sheet-section {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 16px;
+  padding: 14px;
+  gap: 10px;
+  box-shadow: 0 4px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-sheet-label {
+  margin: 0;
+  color: var(--bn-navy);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.crm-body[data-style='bento'] .crm-sms-chip {
+  background: var(--bg);
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.crm-body[data-style='bento'] .crm-sms-chip:hover {
+  background: var(--bn-butter);
+  border-style: solid;
+  border-color: var(--bn-ink);
+}
+.crm-body[data-style='bento'] .crm-match-summary,
+.crm-body[data-style='bento'] .crm-shared-preview {
+  background: var(--bg);
+  border: 1.5px dashed var(--bn-dash-cool);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: none;
+}
+.crm-body[data-style='bento'] .crm-match-row {
+  background: #ffffff;
+  border: 1.5px solid var(--bn-ink);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 3px 0 var(--bn-dash);
+}
+.crm-body[data-style='bento'] .crm-match-row .crm-name-btn {
+  min-height: 44px;
+  margin: -6px 0 -4px;
+}
+
+/* ============================================================================
+ * BENTO DESKTOP (>= 1024px) SLATE NAVY SIDEBAR & HEADER HARMONY
+ * ============================================================================ */
+
+@media (min-width: 1024px) {
+  .crm-body[data-style='bento'] .crm-view-head .crm-h1 {
+    font-size: 32px;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar {
+    background: var(--bn-navy);
+    color: #fbf8f3;
+    border-right: 2px solid var(--bn-ink);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar .crm-brand-title {
+    color: #fbf8f3;
+    font-family: var(--font-body);
+    font-weight: 800;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar .crm-brand-sub {
+    color: rgba(251, 248, 243, 0.78);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar #btn-sidebar-new-client {
+    background: var(--bn-butter);
+    color: var(--bn-ink) !important;
+    border: 1.5px solid var(--bn-ink);
+    box-shadow: 0 3px 0 var(--bn-navy-deep);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar #btn-sidebar-new-client:hover {
+    background: #f7dc94;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar #btn-sidebar-new-showing {
+    background: rgba(251, 248, 243, 0.14);
+    color: #fbf8f3 !important;
+    border: 1.5px solid rgba(251, 248, 243, 0.35);
+    box-shadow: 0 3px 0 var(--bn-navy-deep);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar #btn-sidebar-new-showing:hover {
+    background: rgba(251, 248, 243, 0.22);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-btn {
+    color: rgba(251, 248, 243, 0.9);
+    border-radius: 12px;
+    border: 1.5px solid transparent;
+    font-weight: 700;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-btn:hover {
+    background: rgba(251, 248, 243, 0.12);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-btn.is-active {
+    background: #ffffff;
+    color: var(--bn-ink);
+    border-color: var(--bn-ink);
+    box-shadow: 0 3px 0 var(--bn-navy-deep);
+    font-weight: 800;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-btn .crm-count-pill {
+    background: rgba(251, 248, 243, 0.2);
+    color: #fbf8f3;
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-btn.is-active .crm-count-pill {
+    background: var(--bn-butter);
+    color: var(--bn-ink);
+    border: 1px solid rgba(35, 49, 66, 0.25);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-foot {
+    border-top: 1.5px dashed rgba(251, 248, 243, 0.24);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-foot .crm-btn-outline {
+    background: rgba(251, 248, 243, 0.14);
+    border-color: rgba(251, 248, 243, 0.35);
+    color: #fbf8f3 !important;
+    box-shadow: 0 2px 0 var(--bn-navy-deep);
+  }
+  .crm-body[data-style='bento'] .crm-sidebar-foot .crm-btn-ghost {
+    color: rgba(251, 248, 243, 0.88) !important;
+  }
+  .crm-body[data-style='bento'] .crm-topbar {
+    background: rgba(251, 248, 243, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1.5px dashed var(--bn-dash);
+  }
+  .crm-body[data-style='bento'] #btn-header-add-client {
+    background: var(--bn-butter);
+    color: var(--bn-ink) !important;
+  }
+  .crm-body[data-style='bento'] .crm-tabs,
+  .crm-body[data-style='bento'] .crm-bn-tabs,
+  .crm-body[data-style='bento'] .crm-bn-profile-bar {
     padding-left: 24px;
     padding-right: 24px;
   }

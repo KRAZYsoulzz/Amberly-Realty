@@ -21,6 +21,16 @@ export const CRM_STYLES = Object.freeze([
     themeColor: '#2F5D50',
   },
   {
+    key: 'bento',
+    label: 'Bento Box',
+    description: 'Navy & butter bento tiles, peeking folder-tab cards & tactile 3D press buttons',
+    topBarColor: '#FBF8F3',
+    lightTopIcons: true, // dark status bar icons on warm paper
+    bottomBarColor: '#FBF8F3',
+    lightBottomIcons: true, // dark nav bar icons on warm paper
+    themeColor: '#344D67',
+  },
+  {
     key: 'classic',
     label: 'Classic',
     description: 'Original warm greige cards & standard bottom bar',
