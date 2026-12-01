@@ -871,12 +871,38 @@ export function openAuthGateModal() {
   const statusText = !push.native
     ? 'Reminders run natively in the Android app.'
     : push.permission === 'denied'
-      ? 'Notifications are blocked in Android Settings.'
-      : !prefs.push_enabled
-        ? 'Reminders are paused.'
-        : push.fcmRegistered
-          ? `Push + device reminders on · ${push.scheduledCount} upcoming`
-          : `Device reminders on · ${push.scheduledCount} upcoming`;
+      ? 'Blocked in Android Settings'
+      : push.permission !== 'granted'
+        ? 'Permission needed to send reminders'
+        : !prefs.push_enabled
+          ? 'Reminders are paused.'
+          : push.fcmRegistered
+            ? `Push + device reminders on · ${push.scheduledCount} upcoming`
+            : `Device reminders on · ${push.scheduledCount} upcoming`;
+  const notifCalloutHtml =
+    push.native && push.permission !== 'granted'
+      ? push.permission === 'denied'
+        ? `<div class="crm-notif-callout is-blocked" id="crm-notif-callout" role="alert">
+            <div class="crm-notif-callout-copy">
+              <strong>Notifications are blocked on this phone</strong>
+              <p>Open your phone's <strong>Settings → Apps → Homeward → Notifications</strong> and switch <strong>Allow notifications</strong> on, then return here.</p>
+            </div>
+            <div class="crm-actions-row">
+              ${
+                push.canOpenSettings
+                  ? `<button type="button" id="btn-notif-open-settings" class="crm-btn crm-btn-primary"><span>Open Android settings</span></button>`
+                  : `<button type="button" id="btn-notif-enable" class="crm-btn crm-btn-primary"><span>Try again</span></button>`
+              }
+            </div>
+          </div>`
+        : `<div class="crm-notif-callout" id="crm-notif-callout">
+            <div class="crm-notif-callout-copy">
+              <strong>Turn on phone reminders</strong>
+              <p>Tap below and choose <strong>Allow</strong> so Homeward can remind you about follow-ups and key dates.</p>
+            </div>
+            <button type="button" id="btn-notif-enable" class="crm-btn crm-btn-primary crm-btn-block"><span>Turn on notifications</span></button>
+          </div>`
+      : '';
   const detailSample = buildTestNotificationSample(state);
   const detailPreviewText = detailSample.largeBody || detailSample.body || '';
   const detailOpts = [
@@ -959,6 +985,7 @@ export function openAuthGateModal() {
           </div>
           <span id="notif-status-line" class="crm-muted crm-small">${escapeHtml(statusText)}</span>
         </div>
+        ${notifCalloutHtml}
         <div class="crm-notif-list">
           ${row('notif-push-enabled', 'push_enabled', 'Push notifications', 'Turn all phone reminders on or off', prefs.push_enabled)}
           ${row('notif-push-followups', 'push_followups_enabled', 'Follow-up reminders', 'Who is due and how long since last contact', prefs.push_followups_enabled, !prefs.push_enabled)}
@@ -992,11 +1019,6 @@ export function openAuthGateModal() {
             <input type="time" id="notif-digest-time" class="crm-input" data-notif-time="1" value="${escapeHtml(prefs.digest_time_local)}"${!prefs.push_enabled ? ' disabled' : ''}>
           </div>
           <div class="crm-actions-row">
-            ${
-              push.native && push.permission !== 'granted'
-                ? `<button type="button" id="btn-notif-enable" class="crm-btn crm-btn-primary"><span>Allow</span></button>`
-                : ''
-            }
             <button type="button" id="btn-notif-test" class="crm-btn crm-btn-outline"><span>Test</span></button>
           </div>
         </div>

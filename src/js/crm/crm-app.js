@@ -90,6 +90,7 @@ import { fetchListingPreview } from './preview.js';
 import {
   initNativeBridge,
   isNativeApp,
+  openNativeNotificationSettings,
   requestNotificationPermission,
   scheduleSyncFromState,
   sendTestNotification,
@@ -1361,20 +1362,54 @@ function bindEvents() {
       return;
     }
 
-    if (e.target.closest('#btn-notif-enable')) {
+    if (e.target.closest('#btn-dismiss-notif-banner')) {
+      uiState.notifBannerDismissed = true;
+      renderApp(store.getState());
+      return;
+    }
+
+    if (e.target.closest('#btn-notif-open-settings') || e.target.closest('#btn-today-notif-settings')) {
+      if (openNativeNotificationSettings()) {
+        showCrmToast('Switch Allow notifications on, then return to Homeward.');
+      } else {
+        openAuthGateModal();
+        requestAnimationFrame(() => {
+          document.getElementById('crm-notif-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+      return;
+    }
+
+    if (e.target.closest('#btn-notif-enable') || e.target.closest('#btn-today-notif-enable')) {
+      const fromToday = Boolean(e.target.closest('#btn-today-notif-enable'));
       requestNotificationPermission({
         onToken: (tok) => store.registerPushToken(tok, 'android'),
       }).then((perm) => {
         scheduleSyncFromState(store.getState(), { immediate: true });
-        openAuthGateModal();
-        (document.getElementById('btn-notif-enable') || document.getElementById('btn-notif-test'))?.focus({ preventScroll: true });
-        showCrmToast(perm === 'granted' ? 'Notifications allowed.' : 'Enable notifications in Android Settings.');
+        renderApp(store.getState());
+        if (document.getElementById('auth-gate-dialog')?.open) {
+          openAuthGateModal();
+          (document.getElementById('btn-notif-enable') || document.getElementById('btn-notif-test'))?.focus({ preventScroll: true });
+        } else if (fromToday && perm !== 'granted') {
+          openAuthGateModal();
+          requestAnimationFrame(() => {
+            document.getElementById('crm-notif-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
+        showCrmToast(
+          perm === 'granted'
+            ? 'Notifications enabled — reminders are scheduled!'
+            : 'Blocked by Android — follow the steps under Notifications.',
+          { duration: 5000 },
+        );
       });
       return;
     }
 
     if (e.target.closest('#btn-notif-test')) {
       sendTestNotification(store.getState()).then((res) => {
+        if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+        renderApp(store.getState());
         showCrmToast(res.message, { isError: !res.ok, duration: 5000 });
       });
       return;
@@ -2098,6 +2133,13 @@ function bootstrapCrm() {
 
   initNativeBridge({
     store,
+    onPermissionChange: (nextPerm, prevPerm) => {
+      renderApp(store.getState());
+      if (document.getElementById('auth-gate-dialog')?.open) openAuthGateModal();
+      if (nextPerm === 'granted' && prevPerm !== 'unknown' && prevPerm !== 'granted') {
+        showCrmToast('Notifications enabled — reminders are scheduled!');
+      }
+    },
     onOpenTarget: ({ clientId, tab, actionId }) => {
       const targetClient = clientId ? store.getState().clients.find((c) => c.id === clientId) : null;
       if (actionId === 'snooze_3d' && targetClient) {

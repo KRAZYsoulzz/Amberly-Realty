@@ -35,7 +35,8 @@ import { getLikedHouseHref, getPurchasedHomeHref } from './liked.js';
 import { buildTodayBuckets, todaySummary } from './today.js';
 import { buildDirectionsUrl, matchBuyersForListing } from './enrichments.js';
 import { loadCrmStyle } from './themes.js';
-import { formatLastContactPhrase } from './notifications.js';
+import { formatLastContactPhrase, normalizeNotificationPrefs } from './notifications.js';
+import { getPushStatus } from './native-push.js';
 import {
   avatar,
   formatDateReadable,
@@ -1101,9 +1102,34 @@ function renderBentoPipelineCard(client, state, todayStr) {
   </article>`;
 }
 
+function renderNotifPromptBanner(state) {
+  const push = getPushStatus();
+  if (!push.native || push.permission === 'granted' || ctx.ui?.notifBannerDismissed) return '';
+  const prefs = normalizeNotificationPrefs(state?.notification_prefs);
+  if (!prefs.push_enabled) return '';
+  const blocked = push.permission === 'denied';
+  return `<div class="crm-notif-banner${blocked ? ' is-blocked' : ''}" id="crm-today-notif-banner" role="region" aria-label="Enable notifications">
+    <div class="crm-notif-banner-copy">
+      <strong>${blocked ? 'Notifications are blocked' : 'Turn on follow-up reminders?'}</strong>
+      <span>${blocked ? 'Allow in Phone Settings → Apps → Homeward → Notifications.' : 'Get a gentle nudge when clients are due or key dates come up.'}</span>
+    </div>
+    <div class="crm-notif-banner-actions">
+      ${
+        blocked
+          ? `<button type="button" id="btn-today-notif-settings" class="crm-btn crm-btn-primary crm-btn-sm"><span>${push.canOpenSettings ? 'Open settings' : 'How to enable'}</span></button>`
+          : `<button type="button" id="btn-today-notif-enable" class="crm-btn crm-btn-primary crm-btn-sm"><span>Turn on</span></button>`
+      }
+      <button type="button" id="btn-dismiss-notif-banner" class="crm-notif-banner-dismiss" aria-label="Dismiss notification reminder">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
 export function renderTodayView(state, todayStr) {
   const filtered = getFilteredClients(state, todayStr);
   const b = buildTodayBuckets(state, todayStr, filtered);
+  const notifBanner = renderNotifPromptBanner(state);
 
   const recent = [...state.showings]
     .filter((s) => {
@@ -1114,10 +1140,10 @@ export function renderTodayView(state, todayStr) {
     .slice(0, 4);
 
   if (isPocket()) {
-    return renderPocketTodayView(state, todayStr, b, recent);
+    return `${notifBanner}${renderPocketTodayView(state, todayStr, b, recent)}`;
   }
   if (isBento()) {
-    return renderBentoTodayView(state, todayStr, b, recent);
+    return `${notifBanner}${renderBentoTodayView(state, todayStr, b, recent)}`;
   }
 
   const tile = (key, label, n, tone) =>
@@ -1132,6 +1158,7 @@ export function renderTodayView(state, todayStr) {
       : '';
 
   return `
+    ${notifBanner}
     <section class="crm-hero" aria-label="Today">
       <div class="crm-hero-copy">
         <h1 class="crm-h1">Good <em>${greetingWord()}</em>${profileFirstName() ? `, ${escapeHtml(profileFirstName())}` : ''}</h1>

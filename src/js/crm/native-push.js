@@ -46,11 +46,31 @@ export function getNativePlatform() {
   }
 }
 
+export function canOpenNativeNotificationSettings() {
+  try {
+    return typeof window !== 'undefined' && typeof window.HomewardNative?.openNotificationSettings === 'function';
+  } catch {
+    return false;
+  }
+}
+
+export function openNativeNotificationSettings() {
+  try {
+    if (canOpenNativeNotificationSettings()) {
+      return Boolean(window.HomewardNative.openNotificationSettings());
+    }
+  } catch {
+    // Ignore bridge errors
+  }
+  return false;
+}
+
 export function getPushStatus() {
   return {
     native: isNativeApp(),
     platform: getNativePlatform(),
     permission: permissionState,
+    canOpenSettings: canOpenNativeNotificationSettings(),
     fcmRegistered: Boolean(fcmToken),
     fcmToken,
     fcmError,
@@ -266,7 +286,7 @@ export async function sendTestNotification(state) {
     return {
       ok: false,
       sample,
-      message: 'Notifications are blocked in Android Settings. Enable them for Homeward to receive reminders.',
+      message: 'Notifications are blocked. Open Phone Settings → Apps → Homeward → Notifications → Allow.',
     };
   }
 
@@ -305,11 +325,18 @@ export async function sendTestNotification(state) {
  *   onBackButton?: () => boolean,
  * }} opts
  */
-export async function initNativeBridge({ store, onOpenTarget, onForegroundMessage, onBackButton, onSharedLink } = {}) {
+export async function initNativeBridge({ store, onOpenTarget, onForegroundMessage, onBackButton, onSharedLink, onPermissionChange } = {}) {
   if (initialized) return;
   initialized = true;
 
   await checkNotificationPermission();
+  if (typeof onPermissionChange === 'function') {
+    try {
+      onPermissionChange(permissionState, 'unknown');
+    } catch {
+      // Keep boot resilient
+    }
+  }
 
   if (!isNativeApp()) return;
 
@@ -415,11 +442,25 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
       }
     });
 
-    // Silently pull fresh cloud changes & refresh scheduled reminders when returning to foreground
-    await CapApp.addListener('appStateChange', ({ isActive }) => {
+    // Silently pull fresh cloud changes, re-check notification permission & refresh reminders on foreground resume
+    await CapApp.addListener('appStateChange', async ({ isActive }) => {
       if (isActive && store) {
         store.syncFromSupabase?.({ silent: true, minIntervalMs: 10_000 });
-        scheduleSyncFromState(store.getState());
+        const prevPerm = permissionState;
+        const nextPerm = await checkNotificationPermission();
+        if (nextPerm === 'granted' && prevPerm !== 'granted' && FCM_ENABLED) {
+          await tryRegisterFcm({
+            onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
+          });
+        }
+        scheduleSyncFromState(store.getState(), { immediate: nextPerm !== prevPerm });
+        if (nextPerm !== prevPerm && typeof onPermissionChange === 'function') {
+          try {
+            onPermissionChange(nextPerm, prevPerm);
+          } catch {
+            // Keep resume resilient
+          }
+        }
       }
     });
   } catch {
@@ -431,6 +472,7 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
   if (prefs.push_enabled) {
     setTimeout(async () => {
       try {
+        const prevPerm = permissionState;
         if (permissionState === 'prompt') {
           await requestNotificationPermission({
             onToken: (tok) => store?.registerPushToken?.(tok, getNativePlatform()),
@@ -441,6 +483,9 @@ export async function initNativeBridge({ store, onOpenTarget, onForegroundMessag
           });
         }
         if (store) scheduleSyncFromState(store.getState(), { immediate: true });
+        if (permissionState !== prevPerm && typeof onPermissionChange === 'function') {
+          onPermissionChange(permissionState, prevPerm);
+        }
       } catch {
         // Keep app launch resilient
       }
