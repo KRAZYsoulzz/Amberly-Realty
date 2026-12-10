@@ -515,7 +515,7 @@
       "listingAgent": "Amberly Plyler",
       "listingOffice": "Century 21 Judge Fite Company",
       "credit": "NTREIS / Listed By: Amberly Plyler, Century 21 Judge Fite Company",
-      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 17:33"
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/3/26 08:25"
     }
   },
   {
@@ -527,12 +527,12 @@
     "state": "TX",
     "zip": "76108",
     "county": "Tarrant County",
-    "price": 339000,
-    "priceFormatted": "$339,000",
+    "price": 320000,
+    "priceFormatted": "$320,000",
     "originalPrice": 349000,
     "originalPriceFormatted": "$349,000",
     "priceReduced": true,
-    "priceDropAmount": 10000,
+    "priceDropAmount": 29000,
     "status": "Active",
     "propertyType": "Residential",
     "bedrooms": 3,
@@ -667,6 +667,10 @@
       }
     ],
     "priceHistory": [
+      {
+        "date": "2026-11-03T08:36:19.000-08:00",
+        "price": 320000
+      },
       {
         "date": "2026-08-05T07:47:40.000-07:00",
         "price": 339000
@@ -931,7 +935,7 @@
       "listingAgent": "Amberly Plyler",
       "listingOffice": "Century 21 Judge Fite Company",
       "credit": "NTREIS / Listed By: Amberly Plyler, Century 21 Judge Fite Company",
-      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 17:33"
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/3/26 08:25"
     }
   },
   {
@@ -1310,7 +1314,7 @@
       "listingAgent": "Jennifer Grimes",
       "listingOffice": "Century 21 Judge Fite Co.",
       "credit": "NTREIS / Listed By: Jennifer Grimes, Century 21 Judge Fite Company; Amberly Plyler, Judge Fite Company",
-      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/2/26 17:33"
+      "disclaimer": "Copyright 2026 North Texas Real Estate Information System (NTREIS). All rights reserved. This information is deemed reliable, but not guaranteed. The information being provided is for consumers’ personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing. Data last updated 11/3/26 08:25"
     }
   }
 ]
